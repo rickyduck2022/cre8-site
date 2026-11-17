@@ -54,7 +54,7 @@ export function EditProfileForm({ onCancel, onSubmit, profile, isSubmitting = fa
     <form aria-busy={isSubmitting} className="edit-profile-form" id={formId} onSubmit={submit}>
       <fieldset className="edit-profile-form__fields" disabled={isSubmitting}>
       <label className="edit-profile-form__field">
-        <span>Artist name</span>
+        <span>Display name</span>
         <input autoFocus maxLength={100} name="displayName" required defaultValue={profile.displayName} />
       </label>
       <label className="edit-profile-form__field">

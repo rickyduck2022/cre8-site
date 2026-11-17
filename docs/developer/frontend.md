@@ -44,7 +44,10 @@ Design colors are maintained together in token
 | [WorkspacePalette](../../packages/ui/src/foundations/WorkspacePalette.css) | Explorer, window/manager state and dependency tones |
 | [ThemePalette](../../packages/ui/src/foundations/ThemePalette.css) | Theme mappings used by the app |
 
-A-List orange identifies the release distribution, not merely an approved artist.
+A-List gold identifies the release distribution, not merely an approved artist.
+Brand actions and artist-approval badges retain their existing orange identity.
+Navigation variants are defined in the shared NavigationPalette: blue
+personal-vault items sit inside their media accordions.
 Media identity, permission checks and audience styling are separate concerns.
 Use existing component variants; do not recolor a single page/card locally.
 Derived color recipes must resolve on the element owning the variant so local

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { TutorialGuide, useMobileLayout, type TutorialLessonId, type TutorialProgress, type TutorialStep } from "@craft/ui";
-import { onboardingLessons } from "./lessons";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { TutorialGuide, useAppMode, useMobileLayout, type TutorialLessonId, type TutorialProgress, type TutorialStep } from "@craft/ui";
+import { getOnboardingLessons, onboardingLessons } from "./lessons";
 import { TutorialFocus } from "./TutorialFocus";
 
 interface ProgressResponse {
@@ -40,6 +40,8 @@ export function Tutorials({ ownerId, isOpen, onOpenChange, onAction, onNavigateS
   onStepChange?: (step: TutorialStep | null) => void;
 }) {
   const mobile = useMobileLayout();
+  const mode = useAppMode();
+  const lessons = useMemo(() => getOnboardingLessons(mode), [mode]);
   const platform = mobile ? "mobile" : "desktop";
   const [progress, setProgress] = useState<ProgressResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -84,14 +86,19 @@ export function Tutorials({ ownerId, isOpen, onOpenChange, onAction, onNavigateS
       if (!controller.signal.aborted) setBusy(false);
     }
   }, [ownerId, platform]);
+  const complete = useCallback(async (lessonId: TutorialLessonId) => {
+    // Reading the optional introduction does not complete Explorer's action lesson.
+    if (mode === "simple" && lessonId === "workspace") return true;
+    return save(lessonId);
+  }, [mode, save]);
   useEffect(() => {
     if (isOpen && progress && !busy && !progress[platform].dismissed && !offered.current.has(platform)) {
       offered.current.add(platform);
       void save();
     }
   }, [isOpen, progress, platform, save, busy]);
-  return <><TutorialGuide key={platform} lessons={onboardingLessons} progress={progress?.[platform] ?? null}
+  return <><TutorialGuide key={platform} lessons={lessons} progress={progress?.[platform] ?? null}
     isOpen={isOpen} onOpenChange={onOpenChange} loading={loading} busy={busy} error={error} pauseForSpace={pauseForSpace}
-    onRetry={() => setReload((value) => value + 1)} onDismiss={save} onComplete={save} onAction={onAction} onStepChange={updateStep} onNavigateStep={onNavigateStep} />
-    <TutorialFocus step={activeStep} onUnavailableSpace={pause} /></>;
+    onRetry={() => setReload((value) => value + 1)} onDismiss={save} onComplete={complete} onAction={onAction} onStepChange={updateStep} onNavigateStep={onNavigateStep} />
+    <TutorialFocus step={activeStep} welcome={!isOpen && !activeStep && Boolean(progress && !progress[platform].dismissed)} onUnavailableSpace={pause} /></>;
 }

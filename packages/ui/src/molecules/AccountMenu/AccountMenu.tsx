@@ -7,14 +7,18 @@ export interface AccountMenuProps {
   userName: string;
   userAvatarUrl?: string;
   onEditProfile: () => void;
+  onAccountSettings?: () => void;
   onLogout: () => void;
   onHelp?: () => void;
+  onExplorer?: () => void;
 }
 
 export function AccountMenu({
   onEditProfile,
+  onAccountSettings,
   onLogout,
   onHelp,
+  onExplorer,
   userName,
   userAvatarUrl,
 }: AccountMenuProps) {
@@ -104,7 +108,9 @@ export function AccountMenu({
         <div aria-label="Account options" className="account-menu__popover" role="menu">
           <span className="account-menu__name">{userName}</span>
           <ThemeToggle menuItem />
+          {onAccountSettings && <button onClick={() => closeAndRun(onAccountSettings)} role="menuitem" type="button">Account settings</button>}
           {onHelp && <button onClick={() => closeAndRun(onHelp)} role="menuitem" type="button">Help &amp; tutorials</button>}
+          {onExplorer && <button onClick={() => closeAndRun(onExplorer)} role="menuitem" type="button">Explorer</button>}
           <button
             onClick={() => closeAndRun(onEditProfile)}
             role="menuitem"

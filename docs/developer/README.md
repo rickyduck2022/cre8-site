@@ -22,6 +22,7 @@ are the final authority when documentation disagrees.
 | Media classification, uploads, packs, licensing, playback, windows/workspaces | [Packs and workspaces](../packs.md) |
 | Tutorial actions, completion, highlighting and limitations | [Onboarding](../onboarding.md) |
 | Crates, retained but not exposed | [Crates status](../features/crates.md) |
+| Group creation, invitations, membership and messaging | [Group conversations](../features/group-conversations.md) |
 | API bootstrap/import, storage modes, push and media limits | [API README](../../apps/api/README.md) |
 | Admin authorization, reviews and local/production entry points | [Admin README](../../apps/admin/README.md) |
 | Typography | [Typography](../typography.md) |

@@ -1,0 +1,29 @@
+.navigation__item--vaults { --navigation-accent: var(--navigation-vaults-accent); }
+
+.navigation__item--vaults {
+  --focus-ring: var(--navigation-selection-text);
+  --navigation-selection-surface: color-mix(in srgb, var(--navigation-accent) 12%, var(--surface-canvas));
+  --navigation-selection-border: color-mix(in srgb, var(--navigation-accent) 45%, var(--border-default));
+  --navigation-selection-text: color-mix(in srgb, var(--navigation-accent) 50%, var(--text-primary));
+}
+
+.navigation .navigation__section .navigation__item--vaults {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-secondary);
+}
+.navigation .navigation__section .navigation__item--vaults:hover,
+.navigation .navigation__section .navigation__item--vaults[aria-current="page"] {
+  background: var(--navigation-selection-surface);
+  border-color: var(--navigation-selection-border);
+  color: var(--navigation-selection-text);
+}
+.navigation .navigation__section .navigation__item--vaults .navigation__badge {
+  background: var(--surface-control);
+  color: var(--text-secondary);
+}
+
+.navigation .navigation__section .navigation__item--vaults:focus-visible {
+  outline: var(--focus-outline-width) solid var(--focus-ring);
+  outline-offset: var(--focus-outline-offset);
+}

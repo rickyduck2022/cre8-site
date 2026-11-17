@@ -16,6 +16,7 @@ Supporting modules:
 | [audioPreview.mjs](../../apps/api/src/audioPreview.mjs) | Bounded FFmpeg preview encoding/cache |
 | [zipStore.mjs](../../apps/api/src/zipStore.mjs) | Streamed stored ZIP output |
 | [push.mjs](../../apps/api/src/push.mjs) | Push configuration, validation and delivery |
+| [accountEmail.mjs](../../apps/api/src/accountEmail.mjs) | Private account capabilities, email normalization and Resend delivery |
 | [windowWorkspace.mjs](../../apps/api/src/windowWorkspace.mjs) | Workspace validation and access pruning |
 | [communityPostgres.mjs](../../apps/api/src/communityPostgres.mjs) | Explicit compatibility store and transaction boundary |
 | [commitEffects.mjs](../../apps/api/src/commitEffects.mjs) | Commit-aware response/side-effect ordering |
@@ -31,6 +32,7 @@ Use same-origin credentials from browsers.
 | --- | --- | --- |
 | Health | `GET /api/health` | Deployment health check |
 | Identity | `POST /api/login`, `/api/register`, `/api/logout` | Community/admin sign-in |
+| Private account/recovery | `GET/PATCH /api/account`, `POST /api/account/verification`, `/api/account/verify`, `/api/forgot-password`, `/api/reset-password` | Registration, Account settings and explicit email-link confirmation |
 | Account snapshot/preferences | `GET /api/community`, `PUT /api/playback`, `GET/PUT /api/workspace`, `GET/PATCH /api/onboarding` | Community and persistence hooks |
 | Discovery/profiles | `GET /api/dubs/search`, `GET /api/members`, profile media route | Search/profile hooks |
 | Upload staging | `POST /api/uploads`, `DELETE /api/uploads/:id` | Upload service |
@@ -41,6 +43,7 @@ Use same-origin credentials from browsers.
 | Public links | `GET /api/public/dubs/:id` plus `/audio`/`/artwork`, `GET /api/public/packs/:id` plus `/artwork` | Shared landing pages |
 | Preview preference | `PATCH /api/dubs/:id/preview` | Uploader external-share controls |
 | Friends/messages | `POST /api/buddies`, `DELETE /api/buddies/:id`, `GET/POST /api/conversations/:id/messages`, message deletion and read actions | Messenger |
+| Private groups | `/api/group-conversations`, invitation/membership actions, paged messages and read state | [Group conversations](../features/group-conversations.md) |
 | Notifications/push | Read/delete notification routes; `/api/push/config`, `/status`, `/subscription` | In-app activity/device settings |
 | A-List/admin | `/api/alist/application`, `/api/admin/overview`, `/api/admin/alist/*` | Submission/admin review |
 | Retained crates | `/api/crates` and `/api/crates/:id/dubs` | Deferred app workflow |
@@ -54,6 +57,12 @@ Do not make helpers unconditionally JSON-decode audio, ZIP or empty responses.
 The `cre8_session` cookie is HttpOnly, SameSite=Lax, Path=/ and Secure in
 production. Sessions expire; clients must handle sign-out/expiry. Login verifies
 salted scrypt hashes. Never expose password/session storage fields in snapshots.
+Email belongs to the private account, separate from public Artist/profile fields.
+Snapshots expose owner-only `account` details. Optional artist status plus verified
+email enables music writes; migrated legacy artists retain upload access. Profile
+images remain available to non-artists. Password reset uses a single-use,
+30-minute link and atomically revokes all credential-versioned sessions and live
+chat connections. See [account setup and contracts](../../apps/api/README.md#private-accounts-verification-and-password-recovery).
 
 Server checks distinguish owner, explicit file grant, published pack grant,
 Worldwide, public A-List and restricted A-List. Classification does not grant
@@ -74,6 +83,11 @@ versioned; legacy payload compatibility must be explicit, not silent replacement
 | --- | --- | --- | --- |
 | Default JSON | In-memory state loaded from JSON; `persist()` atomically replaces the data file | Process-local Map | Single instance; sessions do not survive restart |
 | Explicit `COMMUNITY_STORAGE=postgres` | Ordered records in compatibility JSONB schema; command transaction and singleton lock | Persisted token hashes/expiry/revocation | Full-state commands, serialized access; still one API/media instance |
+
+JSON API commands are serialized and commit through `commitEffects` too: failed
+writes restore account/domain/session state, while mail/notifications/responses
+run only after persistence. Account mail requests survive either store's restart;
+raw reset/verification tokens never enter persisted state.
 
 In PostgreSQL mode, responses/cookies, socket snapshots, push dispatch and
 destructive media cleanup wait until commit. Do not bypass `persist()` or the

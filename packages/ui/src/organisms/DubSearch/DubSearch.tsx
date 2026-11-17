@@ -72,6 +72,7 @@ export interface DubSearchProps {
   query: string;
   onQueryChange: (query: string) => void;
   filters: DubSearchFilters;
+  quickTags?: string[];
   onFiltersChange: (filters: DubSearchFilters) => void;
   onSearch?: () => void;
   fileTypes?: string[];
@@ -146,6 +147,7 @@ export function DubSearch({
   query,
   onQueryChange,
   filters,
+  quickTags = [],
   onFiltersChange,
   onSearch,
   fileTypes = [],
@@ -413,6 +415,16 @@ export function DubSearch({
   const content = (
     <section aria-label={`Search ${noun}`} className={`dub-search${mediaKind === "all" ? "" : ` media-kind--${mediaKind}`}${takeover ? " dub-search--takeover" : ""}`}
       onKeyDown={(event) => { if (expanded && event.key === "Escape") { event.preventDefault(); closeFilters(); } }}>
+      {!expanded && quickTags.length > 0 && <TagSelector
+        className="dub-search__quick-tags"
+        label="Quick styles · match any"
+        options={quickTags}
+        value={filters.tags}
+        onChange={(tags) => {
+          applyFilters({ ...filters, tags });
+          reportActivity({ type: "filters-applied" });
+        }}
+      />}
       <div className="dub-search__row">
         <div className="dub-search__query" ref={queryRef}>
           <SearchField

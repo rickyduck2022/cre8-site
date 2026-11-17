@@ -6,7 +6,7 @@ import { commitContext } from "./commitEffects.mjs";
 export const communityCollections = [
   "users", "artists", "dubs", "friendships", "conversations", "likes",
   "downloads", "crates", "uploads", "dubGrants", "aListApplications",
-  "aListAccessDecisions", "notifications", "dubShares", "pushSubscriptions", "packs",
+  "aListAccessDecisions", "notifications", "dubShares", "pushSubscriptions", "packs", "groupConversations", "accountMail",
 ];
 const hashToken = (token) => createHash("sha256").update(token).digest("hex");
 
@@ -30,9 +30,9 @@ export function readCommunityDatabaseConfig(env = process.env) {
 }
 
 export function validateCommunityState(data) {
-  if (!data || data.schemaVersion !== 7
+  if (!data || data.schemaVersion !== 9
     || Object.keys(data).some((key) => key !== "schemaVersion" && !communityCollections.includes(key))) {
-    throw new Error("Import requires an exact supported version-7 community state.");
+    throw new Error("Import requires an exact supported version-9 community state.");
   }
   for (const key of communityCollections) {
     if (!Array.isArray(data[key]) || data[key].some((item) => !item || typeof item !== "object" || Array.isArray(item))) {
@@ -51,6 +51,41 @@ export function validateCommunityState(data) {
     if (typeof user.id !== "string" || !/^[a-z0-9._-]{3,24}$/i.test(user.username ?? "")
       || !/^[a-f0-9]{32}$/i.test(user.passwordSalt ?? "") || !/^[a-f0-9]{128}$/i.test(user.passwordHash ?? "")) {
       throw new Error("Community users require valid identities and existing password hashes.");
+    }
+    if (typeof user.isArtist !== "boolean" || typeof user.legacyUploadAccess !== "boolean"
+      || !Number.isSafeInteger(user.credentialVersion) || user.credentialVersion < 0) {
+      throw new Error("Community users require explicit account capabilities and credential versions.");
+    }
+    if (user.emailVerifiedAt !== undefined && (!user.email || !Number.isFinite(Date.parse(user.emailVerifiedAt)))) {
+      throw new Error("Verified accounts require a valid email verification timestamp.");
+    }
+    for (const field of ["resetChallenge", "verificationChallenge"]) {
+      const challenge = user[field];
+      if (challenge !== undefined && (!challenge || !/^[a-f0-9]{64}$/.test(challenge.hash ?? "")
+        || !Number.isFinite(challenge.expiresAt) || !Number.isSafeInteger(challenge.version)
+        || typeof challenge.email !== "string"
+        || Object.keys(challenge).some((key) => !["hash", "email", "expiresAt", "version"].includes(key)))) {
+        throw new Error("Invalid private account challenge.");
+      }
+    }
+  }
+  const emails = new Map();
+  for (const user of data.users) for (const field of ["email", "pendingEmail"]) {
+    const email = user[field];
+    if (email === undefined) continue;
+    if (typeof email !== "string" || email !== email.trim().toLowerCase() || email.length > 254
+      || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (emails.has(email) && emails.get(email) !== user.id)) {
+      throw new Error("Community account emails must be normalized and unique.");
+    }
+    emails.set(email, user.id);
+  }
+  for (const job of data.accountMail) {
+    requireReference(users, job.userId);
+    if (!["reset", "verification"].includes(job.purpose) || typeof job.email !== "string"
+      || !Number.isSafeInteger(job.attempts) || job.attempts < 0 || job.attempts > 3
+      || !Number.isFinite(job.nextAttemptAt) || !Number.isFinite(job.createdAt) || !Number.isSafeInteger(job.version)
+      || Object.keys(job).some((key) => !["id", "userId", "purpose", "email", "version", "createdAt", "nextAttemptAt", "attempts"].includes(key))) {
+      throw new Error("Invalid private account mail request.");
     }
   }
   for (const artist of data.artists) requireReference(users, artist.userId);
@@ -85,15 +120,50 @@ export function validateCommunityState(data) {
     requireReference(users, share.recipientId);
   }
   const friendships = new Set(data.friendships.map((item) => item.id));
+  const validateDeliveryRequest = (value) => {
+    if (value !== undefined && (!value || typeof value.id !== "string" || !/^[a-zA-Z0-9:_-]{1,128}$/.test(value.id)
+      || typeof value.signature !== "string" || !/^[a-f0-9]{64}$/.test(value.signature))) throw new Error("Invalid delivery request metadata.");
+  };
   for (const conversation of data.conversations) {
     requireReference(users, conversation.ownerId);
     requireReference(friendships, conversation.buddyId);
+    for (const message of conversation.messages) validateDeliveryRequest(message.deliveryRequest);
+  }
+  for (const group of data.groupConversations) {
+    validateDeliveryRequest(group.creationRequest);
+    requireReference(users, group.creatorId);
+    if (typeof group.id !== "string" || typeof group.name !== "string" || !group.name.trim() || group.name.length > 80
+      || typeof group.archived !== "boolean" || !Array.isArray(group.members) || !Array.isArray(group.invitations)
+      || !Array.isArray(group.messages) || !Number.isInteger(group.nextSequence) || group.nextSequence < 1
+      || group.members.length + group.invitations.length > 20
+      || new Set([...group.members, ...group.invitations].map((item) => item.userId)).size !== group.members.length + group.invitations.length) {
+      throw new Error("Invalid group conversation.");
+    }
+    for (const member of group.members) {
+      requireReference(users, member.userId);
+      if (!Number.isInteger(member.readSequence) || member.readSequence < 0 || member.readSequence >= group.nextSequence) throw new Error("Invalid group read marker.");
+    }
+    if (!group.members.some((member) => member.userId === group.creatorId)) throw new Error("Group creator must remain in the group.");
+    for (const invite of group.invitations) {
+      requireReference(users, invite.userId);
+      if (typeof invite.id !== "string") throw new Error("Invalid group invitation.");
+    }
+    let sequence = 0;
+    for (const message of group.messages) {
+      requireReference(users, message.senderId);
+      if (!Number.isInteger(message.sequence) || message.sequence <= sequence || message.sequence >= group.nextSequence) throw new Error("Invalid group message sequence.");
+      sequence = message.sequence;
+    }
   }
 }
 
 async function migration() {
   const sql = (await readFile(new URL("./community-postgres.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
-  return { sql, checksum: createHash("sha256").update(sql).digest("hex") };
+  const upgrade = (await readFile(new URL("./community-postgres-v8.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
+  const accountUpgrade = (await readFile(new URL("./community-postgres-v9.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
+  return { sql, upgrade, accountUpgrade, previousChecksum: createHash("sha256").update(sql).digest("hex"),
+    groupChecksum: createHash("sha256").update(sql + upgrade).digest("hex"),
+    checksum: createHash("sha256").update(sql + upgrade + accountUpgrade).digest("hex") };
 }
 
 export function createCommunityPostgres(config, { logger = console } = {}) {
@@ -127,7 +197,7 @@ export function createCommunityPostgres(config, { logger = console } = {}) {
   async function check(client, { allowEmpty = false } = {}) {
     const { checksum } = await migration();
     const { rows } = await client.query("SELECT * FROM cre8_community.metadata WHERE singleton = true FOR UPDATE");
-    if (rows.length !== 1 || rows[0].migration_checksum !== checksum || rows[0].data_schema !== 7
+    if (rows.length !== 1 || rows[0].migration_checksum !== checksum || rows[0].data_schema !== 9
       || (!allowEmpty && !rows[0].initialized)) {
       throw new Error("Community database schema/checksum mismatch or missing explicit initialization.");
     }
@@ -155,10 +225,21 @@ export function createCommunityPostgres(config, { logger = console } = {}) {
         if (!existing.rows[0].namespace) {
           const foreign = await client.query("SELECT tablename FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND schemaname NOT LIKE 'pg_toast%'");
           if (foreign.rowCount) throw new Error("Refusing to initialize community storage in a database containing other tables.");
-          const { sql, checksum } = await migration();
+          const { sql, upgrade, accountUpgrade, checksum } = await migration();
           await client.query(sql);
-          await client.query("INSERT INTO cre8_community.metadata(singleton, migration_checksum, data_schema) VALUES (true, $1, 7)", [checksum]);
-        } else await check(client, { allowEmpty: true });
+          await client.query(upgrade);
+          await client.query(accountUpgrade);
+          await client.query("INSERT INTO cre8_community.metadata(singleton, migration_checksum, data_schema) VALUES (true, $1, 9)", [checksum]);
+        } else {
+          const { accountUpgrade, previousChecksum, groupChecksum, checksum } = await migration();
+          const { rows } = await client.query("SELECT * FROM cre8_community.metadata WHERE singleton = true FOR UPDATE");
+          if (rows.length === 1 && ((rows[0].data_schema === 7 && rows[0].migration_checksum === previousChecksum)
+            || (rows[0].data_schema === 8 && rows[0].migration_checksum === groupChecksum))) {
+            // v9 supplies both constraint upgrades without validating an intermediate version against the old metadata row.
+            await client.query(accountUpgrade);
+            await client.query("UPDATE cre8_community.metadata SET data_schema = 9, migration_checksum = $1", [checksum]);
+          } else await check(client, { allowEmpty: true });
+        }
         await client.query("COMMIT");
       } catch (error) {
         try { await client.query("ROLLBACK"); } catch (rollbackError) {
@@ -198,7 +279,7 @@ export function createCommunityPostgres(config, { logger = console } = {}) {
         const client = await pool.connect();
         const context = {
           owner: storage, effects: [], rollbackEffects: [], response: null, status: 200,
-          sessions: new Map(), data: { schemaVersion: 7 }, dirty: false, finished: false,
+          sessions: new Map(), data: { schemaVersion: 9 }, dirty: false, finished: false,
         };
         let discard = false;
         let committing = false;
@@ -210,8 +291,8 @@ export function createCommunityPostgres(config, { logger = console } = {}) {
           for (const row of result.rows) context.data[row.collection].push(row.payload);
           const original = new Map(communityCollections.map((key) => [key, JSON.stringify(context.data[key])]));
           if (/^[a-f0-9]{64}$/.test(token ?? "")) {
-            const result = await client.query("SELECT user_id, expires_at FROM cre8_community.sessions WHERE token_hash = $1 AND expires_at > now()", [hashToken(token)]);
-            if (result.rowCount) context.sessions.set(hashToken(token), { userId: result.rows[0].user_id, expiresAt: result.rows[0].expires_at.getTime() });
+            const result = await client.query("SELECT user_id, expires_at, credential_version FROM cre8_community.sessions WHERE token_hash = $1 AND expires_at > now()", [hashToken(token)]);
+            if (result.rowCount) context.sessions.set(hashToken(token), { userId: result.rows[0].user_id, expiresAt: result.rows[0].expires_at.getTime(), credentialVersion: result.rows[0].credential_version });
           }
           const originalSessions = new Map(context.sessions);
           return await commitContext.run(context, async () => {
@@ -227,7 +308,7 @@ export function createCommunityPostgres(config, { logger = console } = {}) {
               }
               for (const [hash, session] of context.sessions) {
                 if (originalSessions.get(hash) === session) continue;
-                await client.query("INSERT INTO cre8_community.sessions(token_hash, user_id, expires_at) VALUES ($1, $2, $3)", [hash, session.userId, new Date(session.expiresAt)]);
+                await client.query("INSERT INTO cre8_community.sessions(token_hash, user_id, expires_at, credential_version) VALUES ($1, $2, $3, $4)", [hash, session.userId, new Date(session.expiresAt), session.credentialVersion]);
               }
               for (const hash of originalSessions.keys()) {
                 if (!context.sessions.has(hash)) await client.query("DELETE FROM cre8_community.sessions WHERE token_hash = $1", [hash]);

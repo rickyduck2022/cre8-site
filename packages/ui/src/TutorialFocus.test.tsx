@@ -25,6 +25,23 @@ function mask(container: HTMLElement) {
   expect(overlay).toHaveAttribute("aria-hidden", "true");
   return decodeURIComponent(overlay?.style.maskImage ?? "");
 }
+it("frosts the initial welcome with only the welcome card kept clear", () => {
+  const content = (welcome: boolean) => <>
+    <section className="tutorial-guide tutorial-guide--welcome" data-x="10" data-y="300" data-width="200" data-height="100">
+      <button>Get started</button><button>Not now</button>
+    </section>
+    <section className="context" data-x="250" data-y="100" data-width="400" data-height="60" />
+    <TutorialFocus step={null} welcome={welcome} />
+  </>;
+  const view = render(content(true));
+  const svg = mask(view.baseElement);
+  expect(svg).toContain('x="6" y="296" width="208" height="108"');
+  expect(svg).not.toContain('x="246"');
+  expect(view.baseElement.querySelectorAll(".tutorial-focus-outline")).toHaveLength(0);
+  expect(view.container.querySelector(".tutorial-guide")).not.toHaveAttribute("data-tutorial-compact");
+  view.rerender(content(false));
+  expect(view.baseElement.querySelector(".tutorial-focus")).toBeNull();
+});
 it("keeps the guide and contextual components clear without cutting holes for unrelated content", () => {
   const view = render(fixture(step));
   const svg = mask(view.baseElement);

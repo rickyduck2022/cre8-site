@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Button, NowPlaying, ProgressBar, SearchField, TrackArtwork, useReportTutorialActivity, type ArtistOption, type Dub } from "@craft/ui";
+import { Button, NowPlaying, ProgressBar, SearchField, TrackArtwork, PrivateDeliveryField, privateDeliverySummary, privateDeliveryValid, useReportTutorialActivity, type ArtistOption, type Buddy, type Dub, type OnPrivatePublished, type PrivateDeliverySelection } from "@craft/ui";
 import { uploadFile } from "../services/uploadFile";
 import { readAudioDurationSeconds } from "../services/readAudioDuration";
 import { canAddDubToPack, packAudience, packFileCount, packRequest, packTypeLabel, type Pack, type PackDetails } from "../services/packs";
 import { PackTrackFields, packTrackMetadata, type PackTrackValues } from "./PackTrackFields";
 import "./AListApplication.css";
+import { useModeChangeGuard } from "@craft/ui";
 
 interface Props {
   pack: Pack;
@@ -17,6 +18,8 @@ interface Props {
   creating?: boolean;
   onBusyChange?: (busy: boolean) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  buddies?: Buddy[];
+  onPrivatePublished?: OnPrivatePublished;
 }
 interface UploadRow extends PackTrackValues {
   id: number;
@@ -26,7 +29,7 @@ interface UploadRow extends PackTrackValues {
   error?: string;
 }
 
-export function PackEditor({ pack: initial, dubs, artists, approved, onSaved, onClose, onCommunityChange, creating = false, onBusyChange, onDirtyChange }: Props) {
+export function PackEditor({ pack: initial, dubs, artists, approved, onSaved, onClose, onCommunityChange, creating = false, onBusyChange, onDirtyChange, buddies = [], onPrivatePublished }: Props) {
   const reportActivity = useReportTutorialActivity();
   const [pack, setPack] = useState(initial);
   const [details, setDetails] = useState<PackDetails>({
@@ -38,6 +41,7 @@ export function PackEditor({ pack: initial, dubs, artists, approved, onSaved, on
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<UploadRow[]>([]);
   const [pending, setPending] = useState(false);
+  useModeChangeGuard(true, pending, onClose);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -46,6 +50,8 @@ export function PackEditor({ pack: initial, dubs, artists, approved, onSaved, on
   const [itemDirty, setItemDirty] = useState(false);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [refreshNeeded, setRefreshNeeded] = useState<Pack | null>(null);
+  const [delivery, setDelivery] = useState<PrivateDeliverySelection>({ mode: "none" });
+  const pendingDelivery = useRef<PrivateDeliverySelection | null>(null);
   const busy = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const artworkUpload = useRef<{ file: File; id: string } | null>(null);
@@ -146,6 +152,11 @@ export function PackEditor({ pack: initial, dubs, artists, approved, onSaved, on
       throw new Error("Your pack was saved, but the community could not be refreshed. Retry refresh without saving again.");
     }
     setRefreshNeeded(null);
+    if (pendingDelivery.current) {
+      const selectedDelivery = pendingDelivery.current;
+      pendingDelivery.current = null;
+      await onPrivatePublished?.({ kind: "pack", id: updated.id, title: updated.title }, selectedDelivery);
+    }
     reportActivity({ type: "pack-saved", subjectId: updated.id });
     onSaved(updated);
   }
@@ -252,8 +263,12 @@ export function PackEditor({ pack: initial, dubs, artists, approved, onSaved, on
       if (itemDirty) throw new Error("Save or close the file details before publishing.");
       if (selectedIds.length === 0) throw new Error("Add at least one file before publishing.");
       if (details.kind !== "dub" && !details.licence.trim()) throw new Error("Provide usage licence terms before publishing a Sample or Vocal Pack.");
+      const selectedDelivery = details.distribution === "private" ? delivery : { mode: "none" as const };
+      if (!privateDeliveryValid(selectedDelivery)) throw new Error("Choose recipients and a group name before publishing.");
       await save();
       const { pack: updated } = await packRequest<{ pack: Pack }>(`/api/packs/${pack.id}/publish`, "POST");
+      setPack(updated);
+      pendingDelivery.current = selectedDelivery;
       await finish(updated);
     });
   }
@@ -292,6 +307,8 @@ export function PackEditor({ pack: initial, dubs, artists, approved, onSaved, on
               if (value === "worldwide" || value === "private" || value === "alist") change("distribution", value);
             }}><option value="worldwide">Worldwide</option><option value="private">Private</option><option value="alist" disabled={!approved}>A-List</option></select></label>
             <p className="pack-muted">{published ? "The audience is fixed for this published pack." : pack.items.length ? "Remove all saved files before changing the audience." : "Choose the audience before adding files. Existing dubs must match it."} Publishing never broadens a dub's permissions.</p>
+            {!published && details.distribution === "private" && onPrivatePublished && <PrivateDeliveryField value={delivery} onChange={setDelivery}
+              buddies={buddies} title={details.title} pack disabled={pending} />}
             {details.distribution === "alist" && <label className="pack-check"><input type="checkbox" checked={details.aListPublic}
               disabled={published || pack.items.length > 0} onChange={(event) => change("aListPublic", event.currentTarget.checked)} />Public A-List pack</label>}
             {details.kind !== "dub" && <label>Usage licence<textarea ref={licenceInput} aria-label="Usage licence" aria-invalid={Boolean(error && !details.licence.trim())} maxLength={4000} value={details.licence} onChange={(event) => change("licence", event.currentTarget.value)}
@@ -326,6 +343,7 @@ export function PackEditor({ pack: initial, dubs, artists, approved, onSaved, on
           </>}
           {step === 2 && <>
             <h2>{packFileCount(details.kind, selectedIds.length)} · {packAudience(details)}</h2>
+            {!published && details.distribution === "private" && onPrivatePublished && <p role="status">{privateDeliverySummary(delivery)}</p>}
             <p className="pack-muted">Files play in this order. Drag to reorder, or use Move up and Move down. Metadata edits apply everywhere this dub appears.</p>
             {!selectedIds.length && <div className="pack-empty"><p>Add at least one file before publishing.</p><Button variant="secondary" onClick={() => goToStep(1)}>Add files</Button></div>}
             {pendingRows.length > 0 && <p className="pack-notice">{pendingRows.length} {pendingRows.length === 1 ? "file still needs" : "files still need"} uploading. Return to Add files to upload or remove {pendingRows.length === 1 ? "it" : "them"}.</p>}
@@ -374,7 +392,7 @@ export function PackEditor({ pack: initial, dubs, artists, approved, onSaved, on
           {published && <Button variant="tertiary" disabled={pending} onClick={close}>Cancel</Button>}
           {step > 0 && <Button variant="tertiary" disabled={pending} onClick={() => goToStep(step - 1)}>Previous</Button>}
           {step < 2 ? <Button type="submit" disabled={pending || Boolean(refreshNeeded)} loading={pending}>Next</Button>
-            : !published && <Button type="submit" disabled={pending || Boolean(refreshNeeded) || (needsConfirmation && !confirmed)} loading={pending}>Publish pack</Button>}
+            : !published && <Button type="submit" disabled={pending || Boolean(refreshNeeded) || (needsConfirmation && !confirmed) || (details.distribution === "private" && !privateDeliveryValid(delivery))} loading={pending}>Publish pack</Button>}
         </footer>
       </form>
     </section>

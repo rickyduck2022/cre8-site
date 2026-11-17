@@ -9,6 +9,7 @@ import WebSocket from "ws";
 import { createCommunityPostgres, readCommunityDatabaseConfig } from "../src/communityPostgres.mjs";
 import { createPostgresApiServer, createSeedState } from "../src/server.mjs";
 import { afterCommit, afterRollback, respondAfterCommit } from "../src/commitEffects.mjs";
+import { createTestAccountEmail } from "../test/helpers/accountMail.mjs";
 
 const config = readCommunityDatabaseConfig();
 if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(config.connectionString).hostname)
@@ -57,9 +58,10 @@ test("complete community API against real isolated PostgreSQL", async (t) => {
   let artistId;
   let committedResponse = false;
   const original = wave();
+  const accountEmail = createTestAccountEmail();
   const options = { dataPath: jsonPath, mediaDirectory, webDirectory, adminDirectory,
     guidesDirectory: join(directory, "guides"), publicAudioDirectory: join(directory, "public-audio"),
-    adminSeed: {}, pushService: null };
+    adminSeed: {}, pushService: null, accountEmail };
   const start = async (store) => {
     const { server } = await createPostgresApiServer({ ...options, storage: store });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -86,9 +88,13 @@ test("complete community API against real isolated PostgreSQL", async (t) => {
   const snapshot = (cookie = owner) => json("/api/community", { cookie });
   async function register(username) {
     const response = await call("/api/register", { method: "POST", cookie: null,
-      body: { username, displayName: username, password: "synthetic-password-only", genres: ["Jungle"] } });
+      body: { username, displayName: username, email: `${username}@example.test`, isArtist: true, password: "synthetic-password-only", genres: ["Jungle"] } });
     assert.equal(response.status, 201);
     await response.arrayBuffer();
+    const message = await accountEmail.waitFor(`${username}@example.test`);
+    const token = new URLSearchParams(message.url.split("?")[1]).get("token");
+    const verification = await call("/api/account/verify", { method: "POST", cookie: null, body: { token } });
+    assert.equal(verification.status, 200);
     return response.headers.get("set-cookie").split(";")[0];
   }
   async function upload(name = "original.wav", cookie = owner, type) {
@@ -166,6 +172,24 @@ test("complete community API against real isolated PostgreSQL", async (t) => {
       const bytes = await call(`/api/dubs/${dub.id}/audio`, { headers: { range: "bytes=0-43" } });
       assert.equal(bytes.status, 206);
       assert.deepEqual(Buffer.from(await bytes.arrayBuffer()), original.subarray(0, 44));
+    });
+    await t.test("group invitations and canonical messages persist through PostgreSQL and revoke access on removal", async () => {
+      const stranger = (await snapshot(outsider)).member;
+      await json("/api/buddies", { method: "POST", body: { username: stranger.username } });
+      const created = await json("/api/group-conversations", { method: "POST", body: { name: "Database group", userIds: [friendId, stranger.id] } });
+      const path = `/api/group-conversations/${created.groupId}`;
+      assert.equal((await call(`${path}/messages`, { cookie: friend })).status, 404);
+      const invitation = (await snapshot(friend)).groupInvitations.find((invite) => invite.groupId === created.groupId);
+      await json(`${path}/accept`, { method: "POST", cookie: friend, body: { invitationId: invitation.id } });
+      await json(`${path}/messages`, { method: "POST", body: { text: "Stored once", dubId: dub.id } });
+      const history = await json(`${path}/messages`, { cookie: friend });
+      assert.equal(history.messages[0].text, "Stored once");
+      assert.equal(history.messages[0].sender, "them");
+      assert.ok((await json("/api/community", { cookie: friend, target: second.base })).groupConversations.some((group) => group.id === created.groupId));
+      await json(`${path}/remove`, { method: "POST", body: { userId: friendId } });
+      assert.equal((await call(`${path}/messages`, { cookie: friend })).status, 404);
+      await json(`${path}/leave`, { method: "POST", body: { confirm: true } });
+      assert.equal((await snapshot()).groupConversations.find((group) => group.id === created.groupId).archived, true);
     });
     await t.test("guest links use actual clipped bytes and cannot obtain originals", async () => {
       const shared = await json(`/api/public/dubs/${dub.id}`, { cookie: null });
@@ -304,7 +328,7 @@ test("complete community API against real isolated PostgreSQL", async (t) => {
         DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION cre8_community.reject_registration()`);
       try {
         const failed = await call("/api/register", { method: "POST", cookie: null,
-          body: { username: "pg_rollback_user", displayName: "Rollback", password: "synthetic-password-only" } });
+          body: { username: "pg_rollback_user", displayName: "Rollback", email: "pg_rollback@example.test", password: "synthetic-password-only" } });
         assert.equal(failed.status, 503);
         assert.equal(failed.headers.get("set-cookie"), null);
         await failed.arrayBuffer();
@@ -398,6 +422,45 @@ test("complete community API against real isolated PostgreSQL", async (t) => {
       const hash = createHash("sha256").update(outsider.split("=")[1]).digest("hex");
       await storage.pool.query("UPDATE cre8_community.sessions SET expires_at = now() - interval '1 second' WHERE token_hash = $1", [hash]);
       assert.equal((await call("/api/community", { cookie: outsider })).status, 401);
+    });
+    await t.test("password reset is atomic and revokes all durable sessions and live sockets", async () => {
+      const email = "pg_reset@example.test";
+      const originalCookie = await register("pg_reset");
+      const signIn = await call("/api/login", { method: "POST", cookie: null,
+        body: { username: email, password: "synthetic-password-only" } });
+      assert.equal(signIn.status, 200);
+      const secondCookie = signIn.headers.get("set-cookie").split(";")[0];
+      const identity = (await snapshot(originalCookie)).member.id;
+      const socket = await connect(originalCookie);
+      await json("/api/forgot-password", { method: "POST", cookie: null, body: { email } });
+      const message = await accountEmail.waitFor(email, "reset");
+      const token = new URLSearchParams(message.url.split("?")[1]).get("token");
+      await storage.pool.query(`CREATE FUNCTION cre8_community.reject_reset() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN IF NEW.collection='users' AND NEW.payload->>'username'='pg_reset'
+          AND (NEW.payload->>'credentialVersion')::integer > 0 THEN RAISE EXCEPTION 'fixture reset failure'; END IF; RETURN NEW; END $$`);
+      await storage.pool.query(`CREATE CONSTRAINT TRIGGER reject_reset AFTER INSERT ON cre8_community.records
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION cre8_community.reject_reset()`);
+      try {
+        const failed = await call("/api/reset-password", { method: "POST", cookie: null,
+          body: { token, password: "new-synthetic-password" } });
+        assert.equal(failed.status, 503);
+        assert.equal((await snapshot(originalCookie)).member.id, identity);
+        assert.equal(socket.readyState, WebSocket.OPEN);
+      } finally {
+        await storage.pool.query("DROP TRIGGER reject_reset ON cre8_community.records");
+        await storage.pool.query("DROP FUNCTION cre8_community.reject_reset()");
+      }
+      const closed = new Promise((resolve) => socket.once("close", resolve));
+      await json("/api/reset-password", { method: "POST", cookie: null, body: { token, password: "new-synthetic-password" } });
+      await closed;
+      for (const cookie of [originalCookie, secondCookie]) assert.equal((await call("/api/community", { cookie })).status, 401);
+      assert.equal((await call("/api/reset-password", { method: "POST", cookie: null, body: { token, password: "new-synthetic-password" } })).status, 400);
+      const restored = await call("/api/login", { method: "POST", cookie: null, body: { username: email, password: "new-synthetic-password" } });
+      assert.equal(restored.status, 200);
+      assert.equal((await snapshot(restored.headers.get("set-cookie").split(";")[0])).member.id, identity);
+      const state = (await storage.pool.query("SELECT payload FROM cre8_community.records WHERE collection='users' AND payload->>'id'=$1", [identity])).rows[0].payload;
+      assert.equal(state.credentialVersion, 1);
+      assert.equal(state.resetChallenge, undefined);
     });
     await t.test("logout revokes the durable session and closes its WebSocket", async () => {
       const socket = await connect(friend);

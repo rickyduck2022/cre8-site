@@ -6,19 +6,35 @@ async function activate(locator, guide) {
   else await locator.click();
 }
 
-export async function runGuideActions(page, actions, guide, variables, assets, { paced = true } = {}) {
+export async function runGuideActions(page, actions, guide, variables, assets, { paced = true, mailbox } = {}) {
   for (const action of actions) {
+    if (action.type === "openVerificationEmail") {
+      if (!mailbox) throw new Error("Verification actions require the isolated guide mailbox.");
+      const origin = new URL(page.url()).origin;
+      const link = await mailbox.verificationLink(variables.demoEmail, origin);
+      await page.goto(link, { waitUntil: "networkidle" });
+      continue;
+    }
     if (action.type === "navigate") {
+      const destination = action.destination === "library" ? "my-dub-vault" : action.destination;
+      let scope;
       if (guide.hasTouch) {
         const main = page.getByRole("navigation", { name: "Main sections", exact: true });
-        if (["dubs", "samples", "profile", "messenger"].includes(action.destination)) {
-          await activate(main.locator(`a[href="#${action.destination}"]`), guide);
+        if (["dubs", "samples", "profile", "messenger"].includes(destination)) {
+          await activate(main.locator(`a[href="#${destination}"]`), guide);
         } else {
           await activate(main.getByRole("button", { name: "More", exact: true }), guide);
-          await activate(page.getByRole("dialog", { name: "Navigation", exact: true }).locator(`a[href="#${action.destination}"]`), guide);
+          scope = page.getByRole("dialog", { name: "Navigation", exact: true });
         }
       } else {
-        await page.locator(`.navigation__item[href="#${action.destination}"]:visible`).click();
+        scope = page.getByRole("navigation", { name: "Main navigation", exact: true });
+      }
+      if (scope) {
+        const link = scope.locator(`a[href="#${destination}"]`);
+        if (!await link.isVisible()) {
+          await activate(link.locator("..").locator("..").getByRole("button", { name: / menu$/ }), guide);
+        }
+        await activate(link, guide);
       }
       if (paced) await page.waitForTimeout(guide.actionDelayMs);
       continue;

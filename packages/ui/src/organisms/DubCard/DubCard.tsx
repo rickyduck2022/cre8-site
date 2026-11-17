@@ -174,13 +174,7 @@ function TrackDubCard({
     />
   ) : null;
   const downloadAndShare = [
-      variant !== "playlist" && onOpenDub && (
-        <Button key="open" aria-label={`Open ${dub.mediaKind === "vocal" ? "vocal" : dub.mediaKind === "sample" ? "sample" : "dub"}: ${dub.title}`}
-          title="Open in workspace without starting playback" leadingIcon={<WindowRestore />}
-          onClick={() => onOpenDub(dub)} size="small" variant="secondary">
-          {dub.mediaKind === "vocal" ? "Open Vocal" : dub.mediaKind === "sample" ? "Open Sample" : "Open Dub"}
-        </Button>
-      ),
+     
       <Button
         key="download"
         disabled={downloadDisabled}
@@ -196,6 +190,13 @@ function TrackDubCard({
       onShareWithFriend && (
         <Button key="share" aria-label={`Share ${dub.title}`} leadingIcon={<MessageCircle />} onClick={() => onShareWithFriend(dub)} size="small" variant="secondary">
           {!mobile && "Share"}
+        </Button>
+      ),
+      variant !== "playlist" && onOpenDub && (
+        <Button key="open" aria-label={`Open ${dub.mediaKind === "vocal" ? "vocal" : dub.mediaKind === "sample" ? "sample" : "dub"}: ${dub.title}`}
+          title="Open in workspace without starting playback" leadingIcon={<WindowRestore />}
+          onClick={() => onOpenDub(dub)} size="small" variant="secondary">
+          
         </Button>
       ),
   ];

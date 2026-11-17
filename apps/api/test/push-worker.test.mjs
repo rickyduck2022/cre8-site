@@ -43,3 +43,18 @@ test("push worker opens the targeted conversation when the app is closed", async
   await task;
   assert.deepEqual(opened, ["https://example.test/#messenger?buddy=buddy%2F1"]);
 });
+
+test("push worker preserves group identity for existing and new app windows", async () => {
+  for (const existing of [false, true]) {
+    const messages = [];
+    const client = { url: "https://example.test/", postMessage: (value) => messages.push(value), focus: async () => {} };
+    const { handlers, notifications, opened } = worker(existing ? [client] : []);
+    let task;
+    handlers.push({ data: { json: () => ({ title: "Studio", body: "Amber: hello", groupId: "group-1" }) }, waitUntil: (promise) => { task = promise; } });
+    await task;
+    handlers.notificationclick({ notification: { data: notifications[0].options.data, close() {} }, waitUntil: (promise) => { task = promise; } });
+    await task;
+    if (existing) assert.equal(messages[0].groupId, "group-1");
+    else assert.deepEqual(opened, ["https://example.test/#messenger?group=group-1"]);
+  }
+});

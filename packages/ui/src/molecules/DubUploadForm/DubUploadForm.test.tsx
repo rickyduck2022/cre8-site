@@ -4,8 +4,8 @@ import { DubUploadForm } from "./DubUploadForm";
 import type { Buddy, Dub } from "../../types/domain";
 
 const buddies: Buddy[] = [
-  { id: "friend-1", username: "meladee", displayName: "Meladee", presence: "online", genre: "Jungle", role: "DJ", bio: "", groups: [] },
-  { id: "friend-2", username: "holik", displayName: "Holik", presence: "offline", genre: "Jungle", role: "DJ", bio: "", groups: [] },
+  { id: "friend-1", userId: "user-1", username: "meladee", displayName: "Meladee", presence: "online", genre: "Jungle", role: "DJ", bio: "", groups: [] },
+  { id: "friend-2", userId: "user-2", username: "holik", displayName: "Holik", presence: "offline", genre: "Jungle", role: "DJ", bio: "", groups: [] },
 ];
 
 afterEach(() => {
@@ -139,6 +139,7 @@ describe("DubUploadForm", () => {
     render(<DubUploadForm artists={[{ id: "artist-1", name: "Artist" }]} buddies={buddies} onCancel={vi.fn()} onSubmit={vi.fn()} />);
     expect(screen.queryByRole("searchbox", { name: "Search friends" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: "Distribution" }), { target: { value: "private" } });
+    fireEvent.click(screen.getByRole("radio", { name: /Send individually/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: /Meladee/ }));
     fireEvent.change(screen.getByRole("combobox", { name: "Distribution" }), { target: { value: "worldwide" } });
     expect(screen.queryByRole("searchbox", { name: "Search friends" })).not.toBeInTheDocument();

@@ -55,6 +55,46 @@ it.each(["sample", "dub", "vocal"] as const)("scopes the owned %s workspace and 
 });
 
 describe("Pack editor", () => {
+  it.each(["dub", "sample", "vocal"] as const)("delivers a private %s release only on first publication, never on draft save", async (kind) => {
+    const privateDub = { ...dub, distribution: "private" as const, mediaKind: kind };
+    const draft = { ...pack, kind, distribution: "private" as const, licence: "Original works", items: [{ dub: privateDub }] };
+    const published = { ...draft, status: "published" as const };
+    const deliver = vi.fn(async () => {});
+    mocks.request.mockImplementation(async (path: string) => ({ pack: path.endsWith("/publish") ? published : draft }));
+    render(<PackEditor {...editorProps} pack={draft} dubs={[privateDub]} buddies={[
+      { id: "ben", userId: "user-ben", username: "ben", displayName: "Ben", presence: "online", genre: "", role: "", bio: "", groups: [] },
+      { id: "clara", userId: "user-clara", username: "clara", displayName: "Clara", presence: "online", genre: "", role: "", bio: "", groups: [] },
+    ]} onPrivatePublished={deliver} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Create group conversation/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Ben/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Clara/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(editorProps.onSaved).toHaveBeenCalled());
+    expect(deliver).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "3. Arrange & review" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publish pack" }));
+    await waitFor(() => expect(deliver).toHaveBeenCalledWith({ kind: "pack", id: "pack", title: draft.title },
+      { mode: "group", buddyIds: ["ben", "clara"], name: draft.title }));
+    expect(deliver).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("radio", { name: /Create group conversation/ })).not.toBeInTheDocument();
+  });
+
+  it("retains a successful publication checkpoint when refresh fails and retries without republishing", async () => {
+    const draft = { ...pack, distribution: "private" as const, items: [{ dub: { ...dub, distribution: "private" as const } }] };
+    const deliver = vi.fn(async () => {});
+    const refresh = vi.fn().mockRejectedValueOnce(new Error("Offline")).mockResolvedValue(undefined);
+    mocks.request.mockImplementation(async (path: string) => ({ pack: path.endsWith("/publish") ? { ...draft, status: "published" } : draft }));
+    render(<PackEditor {...editorProps} pack={draft} dubs={draft.items.map((item) => item.dub)} onPrivatePublished={deliver} onCommunityChange={refresh} />);
+    fireEvent.click(screen.getByRole("button", { name: "3. Arrange & review" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publish pack" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Retry refresh without saving again");
+    expect(deliver).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Publish pack" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry refresh" }));
+    await waitFor(() => expect(deliver).toHaveBeenCalledOnce());
+    expect(mocks.request.mock.calls.filter(([path]) => path.endsWith("/publish"))).toHaveLength(1);
+  });
+
   it.each(["dub", "sample", "vocal"] as const)("limits the %s existing-file picker to compatible media", (kind) => {
     const files = (["dub", "sample", "vocal"] as const).map((mediaKind) => ({ ...dub, id: mediaKind, title: `${mediaKind} file`, mediaKind }));
     render(<PackEditor {...editorProps} pack={{ ...pack, kind, licence: "Original works.", items: [] }} dubs={files} />);
@@ -95,10 +135,11 @@ describe("Pack editor", () => {
     mocks.upload.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     mocks.request.mockImplementation(async (path: string) => ({ pack: path.endsWith("/tracks") ? uploaded : published }));
     const close = vi.fn(); const externalEdit = vi.fn(); const refresh = vi.fn().mockResolvedValue(undefined);
-    render(<Workspace><PackWindows withinLayer windows={[{ pack: published, openRequest: 0 }]} stack={[pack.id]} username="amber"
+    render(<Workspace mode="explorer"><PackWindows withinLayer windows={[{ pack: published, openRequest: 0 }]} stack={[pack.id]} username="amber"
       editor={{ dubs: [typedDub], artists, approved: true }} authenticated playback={playback} onPlay={vi.fn()} onPlayAll={vi.fn()}
       onSeek={vi.fn()} onVolume={vi.fn()} onDownloadDub={vi.fn()} onCommunityChange={refresh}
       onActivate={vi.fn()} onClose={close} onEdit={externalEdit} /></Workspace>);
+    fireEvent.click(screen.getByRole("button", { name: "Open Workspace", exact: true }));
     const name = `${kind === "vocal" ? "Vocal" : kind === "sample" ? "Sample" : "Dub"} Pack: ${pack.title}`;
     const window = screen.getByRole("dialog", { name });
     fireEvent.click(within(window).getByRole("button", { name: "Edit pack" }));
@@ -133,10 +174,11 @@ describe("Pack editor", () => {
     HTMLDialogElement.prototype.close = function () { this.open = false; };
     const published = { ...pack, status: "published" as const };
     mocks.request.mockRejectedValueOnce(new Error("Connection interrupted.")).mockResolvedValueOnce({ pack: { ...published, ownerUsername: "someone" } });
-    render(<Workspace><PackWindows withinLayer windows={[{ pack: published, openRequest: 0 }]} stack={[pack.id]} username="amber"
+    render(<Workspace mode="explorer"><PackWindows withinLayer windows={[{ pack: published, openRequest: 0 }]} stack={[pack.id]} username="amber"
       editor={{ dubs: [dub], artists, approved: true }} authenticated playback={playback} onPlay={vi.fn()} onPlayAll={vi.fn()}
       onSeek={vi.fn()} onVolume={vi.fn()} onDownloadDub={vi.fn()} onCommunityChange={vi.fn()}
       onActivate={vi.fn()} onClose={vi.fn()} onEdit={vi.fn()} /></Workspace>);
+    fireEvent.click(screen.getByRole("button", { name: "Open Workspace", exact: true }));
     const dialog = screen.getByRole("dialog", { name: `Dub Pack: ${pack.title}` });
     fireEvent.click(within(dialog).getByRole("button", { name: "Edit pack" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Connection interrupted.");

@@ -4,7 +4,8 @@ import type { CommunitySection } from "../types/community";
 import { readPlayerLayout, savePlayerLayout } from "./playerLayoutStorage";
 import { useFloatingPlayerPosition } from "./useFloatingPlayerPosition";
 
-export function usePlayerLayout({ activeSection, hasTrack, enabled, packId = null }: {
+export function usePlayerLayout({ activeSection, hasTrack, enabled, packId = null, simple = false }: {
+  simple?: boolean;
   activeSection: CommunitySection;
   hasTrack: boolean;
   enabled: boolean;
@@ -16,6 +17,7 @@ export function usePlayerLayout({ activeSection, hasTrack, enabled, packId = nul
   const [opacity, setOpacity] = useState(savedLayout.opacity);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const [collapsed, setCollapsed] = useState(false);
+  const [simpleFullscreen, setSimpleFullscreen] = useState(false);
   const desktop = viewportWidth > 760;
   useEffect(() => { setCollapsed(false); }, [packId]);
   const playerRef = useRef<HTMLElement>(null);
@@ -27,19 +29,19 @@ export function usePlayerLayout({ activeSection, hasTrack, enabled, packId = nul
   const wasFullscreen = useRef(false);
   const focusAfterOpening = useRef(false);
   const context = activeSection === "messenger" ? "messenger" : "other";
-  const isMinimized = !desktop && (minimized[context] ?? true);
-  const isHeader = !desktop && !isMinimized && placement[context] === "header";
-  const isFullscreen = !desktop && !isMinimized && placement[context] === "fullscreen";
+  const isMinimized = !simple && !desktop && (minimized[context] ?? true);
+  const isHeader = !simple && !desktop && !isMinimized && placement[context] === "header";
+  const isFullscreen = simple ? simpleFullscreen : !desktop && !isMinimized && placement[context] === "fullscreen";
   const floating = useFloatingPlayerPosition(
     playerRef,
-    enabled && isMinimized && hasTrack && Boolean(playerElement),
+    !simple && enabled && isMinimized && hasTrack && Boolean(playerElement),
     expandAt,
     savedLayout.position,
   );
-  const mobileEdgeDock = viewportWidth <= 760 && isMinimized
+  const mobileEdgeDock = !simple && viewportWidth <= 760 && isMinimized
     && (floating.position === "left-edge" || floating.position === "right-edge")
     ? floating.position : null;
-  const canAdjustOpacity = viewportWidth <= 760 && isMinimized && !floating.isDocked && !mobileEdgeDock;
+  const canAdjustOpacity = !simple && viewportWidth <= 760 && isMinimized && !floating.isDocked && !mobileEdgeDock;
   const positions: PlayerPositionMenuProps["positions"] = desktop
     ? ["footer"]
     : ["fullscreen", "header", "footer", "minimized", "left-edge", "right-edge"];
@@ -48,12 +50,13 @@ export function usePlayerLayout({ activeSection, hasTrack, enabled, packId = nul
     : mobileEdgeDock ?? (viewportWidth <= 760 ? "minimized" : !floating.isDocked ? "floating" : viewportWidth >= 1051 ? "sidebar" : "default");
 
   useEffect(() => {
+    if (simple) return;
     savePlayerLayout({ minimized, placement, position: floating.position, opacity });
-  }, [minimized, placement, floating.position, opacity]);
+  }, [minimized, placement, floating.position, opacity, simple]);
 
   useLayoutEffect(() => {
     if (wasFullscreen.current && !isFullscreen) {
-      playerRef.current?.querySelector<HTMLButtonElement>(".player-position-menu__trigger")?.focus();
+      playerRef.current?.querySelector<HTMLButtonElement>('.player-position-menu__trigger, [aria-label="Fullscreen audio player"]')?.focus();
     }
     wasFullscreen.current = isFullscreen;
   }, [isFullscreen, playerElement]);
@@ -104,6 +107,7 @@ export function usePlayerLayout({ activeSection, hasTrack, enabled, packId = nul
   }
 
   function selectPosition(position: NonNullable<PlayerPositionMenuProps["current"]>) {
+    if (simple) { setSimpleFullscreen(position === "fullscreen"); return; }
     if (desktop) return;
     if (position === "floating" || position === "minimized") {
       if (mobileEdgeDock) floating.reset();
@@ -122,7 +126,7 @@ export function usePlayerLayout({ activeSection, hasTrack, enabled, packId = nul
   }
 
   function changeMinimized(nextMinimized: boolean) {
-    if (desktop) setCollapsed(nextMinimized);
+    if (desktop || simple) setCollapsed(nextMinimized);
     else {
       if (window.innerWidth <= 760 && nextMinimized && floating.isDocked) floating.reset();
       setMinimized((current) => ({ ...current, [context]: nextMinimized }));
@@ -139,15 +143,16 @@ export function usePlayerLayout({ activeSection, hasTrack, enabled, packId = nul
     hasTrack && isMinimized && "community-dashboard-template--player-minimized",
     hasTrack && isMinimized && (floating.isDocked || (floating.isInitial && viewportWidth <= 760)) && "community-dashboard-template--player-docked",
     hasTrack && isHeader && "community-dashboard-template--player-header",
-    hasTrack && desktop && collapsed && "community-dashboard-template--player-collapsed",
+    hasTrack && (desktop || simple) && collapsed && "community-dashboard-template--player-collapsed",
+    simple && "community-dashboard-template--simple",
     hasTrack && isFullscreen && "community-dashboard-template--player-fullscreen",
   ].filter(Boolean).join(" ");
-  const style: CSSProperties = desktop ? {} : { ...floating.style, opacity: canAdjustOpacity ? opacity / 100 : undefined };
+  const style: CSSProperties = desktop || simple ? {} : { ...floating.style, opacity: canAdjustOpacity ? opacity / 100 : undefined };
 
   return {
     playerRef: attachPlayer, floating, isMinimized, isHeader, isFullscreen, mobileEdgeDock, dashboardClassName,
     positions, currentPosition, selectPosition, changeMinimized, openEdgeDock,
-    desktop, collapsed: desktop && collapsed,
+    desktop, simple, collapsed: (desktop || simple) && collapsed,
     opacityControl: canAdjustOpacity ? { value: opacity, onChange: setOpacity } : undefined,
     style,
   };

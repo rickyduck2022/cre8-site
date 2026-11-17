@@ -34,6 +34,7 @@ function community(dubs: typeof dub[], nowPlayingId: string | null) {
       dubs, packs: [], nowPlayingId, isPlaying: false, currentTime: 42, duration: 180,
       sharedDubIds: new Set(), likedDubIds: new Set(), buddies: [], suggestedMembers: [],
       conversations: [],
+      windowWorkspace: { version: 1, mode: "explorer", windows: [], dockWidths: {}, playerTrackId: null },
     },
   };
 }

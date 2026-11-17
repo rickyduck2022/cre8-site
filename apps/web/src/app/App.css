@@ -1,3 +1,29 @@
+.app-upload-activity {
+  display: grid;
+  flex-shrink: 0;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  max-height: 25dvh;
+  min-width: 0;
+  overflow: auto;
+  padding: 1rem;
+}
+.app-upload-activity h2 {
+  font-size: var(--type-size-body);
+  margin: 0;
+}
+.app-upload-activity__result {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.app-upload-activity__result p {
+  flex: 1 1 14rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .app-login {
   align-items: center;
   background: var(--surface-canvas);
@@ -83,6 +109,10 @@
 .app-login__card small {
   color: var(--text-secondary);
   text-align: center;
+}
+
+.app-login__card .button {
+  min-height: 2.75rem;
 }
 
 .start-conversation-list {

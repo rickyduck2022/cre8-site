@@ -4,8 +4,10 @@ import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { createApiServer, initializeData } from "../src/server.mjs";
+import { createTestAccountEmail, attachTestMailbox, detachTestMailbox, verifyTestAccount } from "./helpers/accountMail.mjs";
 
 async function startServer({ approveOwner = false } = {}) {
+  const mailbox = createTestAccountEmail();
   const directory = resolve("apps/api/data", `.pack-test-${randomUUID()}`);
   mkdirSync(directory, { recursive: true });
   if (approveOwner) {
@@ -15,6 +17,7 @@ async function startServer({ approveOwner = false } = {}) {
     writeFileSync(dataPath, JSON.stringify(data));
   }
   const server = createApiServer({
+    accountEmail: mailbox,
     dataPath: join(directory, "community.json"),
     mediaDirectory: join(directory, "audio"),
     publicAudioDirectory: join(directory, "seed-audio"),
@@ -24,12 +27,14 @@ async function startServer({ approveOwner = false } = {}) {
     pushService: null,
   });
   await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  attachTestMailbox(baseUrl, mailbox);
   return {
     server,
     directory,
-    baseUrl: `http://127.0.0.1:${server.address().port}`,
+    baseUrl,
     close: () => new Promise((resolveClose, rejectClose) =>
-      server.close((error) => error ? rejectClose(error) : resolveClose())),
+      server.close((error) => { detachTestMailbox(baseUrl); error ? rejectClose(error) : resolveClose(); })),
   };
 }
 
@@ -49,12 +54,14 @@ async function register(baseUrl, username) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       username,
+      email: `${username}@example.test`, isArtist: true,
       displayName: "Pack Recipient",
       genre: "Garage",
       password: "long-enough-password",
     }),
   });
   assert.equal(response.status, 201);
+  await verifyTestAccount(baseUrl, `${username}@example.test`);
   return response.headers.get("set-cookie").split(";")[0];
 }
 

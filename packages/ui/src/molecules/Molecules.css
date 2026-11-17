@@ -122,19 +122,19 @@
   outline: 2px solid color-mix(in srgb, var(--focus-ring) 25%, transparent);
 }
 
-.artist-registration-form {
+.account-form {
   display: grid;
   gap: 1rem;
 }
 
-.artist-registration-form__field {
+.account-form__field {
   color: var(--text-secondary);
   display: grid;
   font-size: var(--type-size-label);
   gap: 0.4rem;
 }
 
-.artist-registration-form__field input {
+.account-form__field input {
   background: var(--surface-canvas);
   border: 1px solid var(--border-default);
   border-radius: 0.5rem;
@@ -143,30 +143,47 @@
   font: inherit;
   font-size: var(--type-size-input);
   line-height: var(--type-leading-body);
+  min-height: 2.75rem;
   min-width: 0;
   padding: 0.65rem 0.75rem;
 }
 
-.artist-registration-form__field input:focus {
+.account-form__field input:focus {
   border-color: var(--focus-ring);
   outline: 2px solid color-mix(in srgb, var(--focus-ring) 25%, transparent);
 }
 
-.artist-registration-form__field small {
+.account-form__field small {
   color: var(--text-secondary);
 }
 
-.artist-registration-form__error {
-  color: var(--status-error, #ff7777);
+.account-form__error {
+  color: var(--status-error);
   font-size: var(--type-size-caption);
 }
 
-.artist-registration-form__actions {
+.account-form__actions {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 0.625rem;
   justify-content: space-between;
+}
+
+.account-form__choice {
+  align-items: center;
+  display: flex;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+}
+
+.account-form .button {
+  min-height: 2.75rem;
+}
+
+.account-form {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .account-menu {

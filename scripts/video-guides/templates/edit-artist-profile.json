@@ -27,7 +27,7 @@
     {
       "caption": "3. Update your artist name and role. Your account username stays the same.",
       "actions": [
-        { "type": "fill", "target": { "label": "Artist name" }, "value": "{{updatedArtistName}}" },
+        { "type": "fill", "target": { "label": "Display name" }, "value": "{{updatedArtistName}}" },
         { "type": "fill", "target": { "label": "Role" }, "value": "Producer / DJ" }
       ]
     },

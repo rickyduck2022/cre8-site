@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Button, CardActions, DubPackIdentity, DubPackStatistics, PackEditorActions, PackPlaybackButton, SearchField, VaultLabel, getDubSearchFilterCount, matchesOwnedPack, type DubSearchFilters, type PackQueueControls, type ArtistOption, type Buddy, type Dub, type MediaKind } from "@craft/ui";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Button, CardActions, DubPackIdentity, DubPackStatistics, PackEditorActions, PackPlaybackButton, SearchField, VaultLabel, getDubSearchFilterCount, matchesOwnedPack, type DubSearchFilters, type PackQueueControls, type ArtistOption, type Buddy, type Dub, type MediaKind, type OnPrivatePublished } from "@craft/ui";
 import { Folder } from "@craft/icons";
 import { PackEditor } from "./PackEditor";
 import { PackView, type PackPlayback } from "./PackView";
@@ -37,6 +37,8 @@ interface Props extends PackQueueControls {
   onEditPack?: (pack: Pack) => void;
   onBusyChange?: (busy: boolean) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onPrivatePublished?: OnPrivatePublished;
+  renderDeliveryResult?: (id: string) => ReactNode;
 }
 
 export function PackWorkspace(props: Props) {
@@ -131,6 +133,7 @@ export function PackWorkspace(props: Props) {
     else { setQuery(""); setKind("all"); }
   }
   if (selected) return <>
+    {props.renderDeliveryResult?.(selected.id)}
     {error && <p role="alert">{error}</p>}
     {!editing && <Button variant="tertiary" onClick={() => setSelected(null)}>All packs</Button>}
     {notice && <p role="status" className="pack-notice">{notice}</p>}
@@ -141,6 +144,7 @@ export function PackWorkspace(props: Props) {
         <Button variant="tertiary" onClick={() => setEditing(false)}>Back to pack</Button></section>
       : editing ? <PackEditor key={selected.id} pack={selected} creating={creatingPack} dubs={props.dubs.filter((dub) => dub.uploader === props.username)} artists={props.artists} approved={props.approved}
       onBusyChange={setEditorBusy} onDirtyChange={props.onDirtyChange}
+      buddies={props.buddies} onPrivatePublished={props.onPrivatePublished}
       onCommunityChange={props.onCommunityChange} onClose={() => {
         setEditing(false);
         void refresh().catch((failure: unknown) => setError(failure instanceof Error ? failure.message : "The pack could not be refreshed."));

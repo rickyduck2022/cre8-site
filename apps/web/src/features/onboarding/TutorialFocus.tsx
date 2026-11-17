@@ -3,10 +3,10 @@ import { createPortal } from "react-dom";
 import type { TutorialStep } from "@craft/ui";
 import "./TutorialFocus.css";
 
-export function TutorialFocus({ step, onUnavailableSpace }: { step: TutorialStep | null; onUnavailableSpace?: () => void }) {
+export function TutorialFocus({ step, welcome = false, onUnavailableSpace }: { step: TutorialStep | null; welcome?: boolean; onUnavailableSpace?: () => void }) {
   const [focus, setFocus] = useState<{ mask: string; outlines: Array<{ left: number; top: number; width: number; height: number }> }>({ mask: "", outlines: [] });
   useLayoutEffect(() => {
-    if (!step) { setFocus({ mask: "", outlines: [] }); return; }
+    if (!step && !welcome) { setFocus({ mask: "", outlines: [] }); return; }
     let frame = 0;
     let revealedNavigation: Element | null = null;
     let revealedResult: Element | null = null;
@@ -107,7 +107,7 @@ export function TutorialFocus({ step, onUnavailableSpace }: { step: TutorialStep
       const focusedElements = new Set<Element>([...related, ...containers]);
       const currentTargets = new Set<Element>([...focusedElements, ...(guide ? [guide] : [])]);
       const chrome = Array.from(document.querySelectorAll(".workspace-explorer:not(.workspace-explorer--maximized), .workspace-explorer--maximized .workspace-explorer__header button, .window-layer__dock, .audio-player.app-player, .mobile-navigation, dialog[open] .modal__header button, .floating-window[open] .floating-window__header button"));
-      if (guide && ["absolute", "fixed"].includes(getComputedStyle(guide).position)) {
+      if (!welcome && guide && ["absolute", "fixed"].includes(getComputedStyle(guide).position)) {
         guide.removeAttribute("data-tutorial-compact");
         const bounds = guide.getBoundingClientRect();
         const gap = 12;
@@ -191,8 +191,8 @@ export function TutorialFocus({ step, onUnavailableSpace }: { step: TutorialStep
       for (const property of ["--tutorial-left", "--tutorial-top"]) guide?.style.removeProperty(property);
       for (const [stack, inert] of activityStacks) stack.inert = inert;
     };
-  }, [step, onUnavailableSpace]);
-  return step && focus.mask ? createPortal(<>
+  }, [step, welcome, onUnavailableSpace]);
+  return (step || welcome) && focus.mask ? createPortal(<>
     <div className="tutorial-focus" aria-hidden="true" style={{ maskImage: focus.mask }} />
     <div className="tutorial-focus-outlines" aria-hidden="true">
       {focus.outlines.map((bounds, index) => <span className="tutorial-focus-outline" key={index} style={bounds} />)}

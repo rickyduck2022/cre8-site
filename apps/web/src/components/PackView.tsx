@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { AudioPlayer, Button, DubPackIdentity, PackPlaylist, PackPlaybackButton, PreviewNotice, SearchField, type PackQueueControls, type Buddy, type Dub } from "@craft/ui";
+import { AudioPlayer, Button, DubPackIdentity, PackPlaylist, PackPlaybackButton, PreviewNotice, SearchField, useModeChangeGuard, type PackQueueControls, type Buddy, type Dub } from "@craft/ui";
 import { downloadPack, packRequest, packUrl, packTypeLabel, PackSignInRequired, signInForPack, type Pack } from "../services/packs";
 
 export interface PackPlayback {
@@ -40,6 +40,9 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
   const [pending, setPending] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  useModeChangeGuard(sharing || confirmDelete || pending, pending, () => {
+    setSharing(false); setConfirmDelete(false); setRecipients([]); setQuery(""); setConfirmRecipients(false);
+  });
   const linkRef = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
   const publicPack = pack.distribution === "worldwide" || (pack.distribution === "alist" && pack.aListPublic);
@@ -85,9 +88,9 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
     <article className={`pack-view media-kind--${pack.kind}${pack.distribution === "alist" ? " pack-view--alist" : ""}`} aria-label={`${title}: ${pack.title}`}>
       <DubPackIdentity pack={pack} preview={!authenticated} />
       {!authenticated && <PreviewNotice seconds={pack.items.length && uniformPreviewLength ? previewSeconds : undefined} />}
-      {showPlayer && playerTrack && playable && <section className="pack-window__player" aria-label={`${pack.title} window player`}>
+      {showPlayer && playerTrack && playable && <section className="pack-window__player" aria-label={`${pack.title} player`}>
         <AudioPlayer variant="window" mediaKind={pack.kind} distribution={pack.distribution} colorVariant="controller"
-          track={playerTrack} contextLabel={playback.isPlaying ? "Playing from this window" : "Window player"}
+          track={playerTrack} contextLabel={playback.isPlaying ? "Playing from this pack" : "Pack player"}
           playing={Boolean(current && playback.isPlaying)}
           currentTimeSeconds={current ? playback.currentTime : 0} durationSeconds={current ? playback.duration : 0}
           volume={playback.volume} playbackError={playback.playbackError}

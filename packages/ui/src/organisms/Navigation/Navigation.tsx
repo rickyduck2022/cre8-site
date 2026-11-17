@@ -5,6 +5,7 @@ import { Avatar } from "../../atoms/Avatar/Avatar";
 import { Brand } from "../../molecules/Brand/Brand";
 import type { MediaKind } from "../../types/domain";
 import "../../foundations/MediaPalette.css";
+import "../../foundations/NavigationPalette.css";
 import "../Organisms.css";
 import "./Navigation.css";
 
@@ -14,7 +15,7 @@ export interface NavigationItem {
   icon: ReactNode;
   href?: string;
   badge?: string;
-  variant?: "alist" | "private";
+  variant?: "alist" | "private" | "vaults";
   mediaKind?: MediaKind;
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }
@@ -54,6 +55,10 @@ export function Navigation({
   variant = "sidebar",
   hideOnMobile = false,
 }: NavigationProps) {
+  const activeSection = sections.find((section) => section.mediaKind && section.label && section.items.some((item) => item.label === activeItem))?.label ?? null;
+  const [expandedSection, setExpandedSection] = useState<string | null>(activeSection);
+  useEffect(() => { if (activeSection !== null) setExpandedSection(activeSection); }, [activeSection]);
+
   return (
     <nav
       aria-label="Main navigation"
@@ -77,6 +82,8 @@ export function Navigation({
             key={section.label ?? sectionIndex}
             section={section}
             variant={variant}
+            expanded={expandedSection === section.label}
+            onToggle={() => setExpandedSection((current) => current === section.label ? null : section.label ?? null)}
           />
         ))}
       </div>
@@ -99,23 +106,24 @@ interface NavigationSectionViewProps {
   section: NavigationSection;
   activeItem?: string;
   variant: NonNullable<NavigationProps["variant"]>;
+  expanded: boolean;
+  onToggle: () => void;
 }
 
 function NavigationSectionView({
   activeItem,
   section,
   variant,
+  expanded,
+  onToggle,
 }: NavigationSectionViewProps) {
-  const isActive = section.items.some((item) => item.label === activeItem);
-  const [expanded, setExpanded] = useState(isActive);
   const itemsId = useId();
-  useEffect(() => { if (isActive) setExpanded(true); }, [isActive]);
   const collapsible = Boolean(section.mediaKind && section.label);
   return (
     <div className="navigation__section">
       {collapsible ? (
         <Button className={`navigation__section-toggle media-kind--${section.mediaKind}`} variant="audio"
-          leadingIcon={section.icon} aria-label={`${section.label} menu`} aria-expanded={expanded} aria-controls={itemsId} onClick={() => setExpanded((value) => !value)}>
+          leadingIcon={section.icon} aria-label={`${section.label} menu`} aria-expanded={expanded} aria-controls={itemsId} onClick={onToggle}>
           <span>{section.label}</span><ChevronDown aria-hidden="true" className="navigation__section-chevron" />
         </Button>
       ) : section.label && (

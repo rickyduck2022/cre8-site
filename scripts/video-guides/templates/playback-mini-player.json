@@ -28,9 +28,9 @@
       ]
     },
     {
-      "caption": "3. Open My Library. Playback continues when you leave the Dub Vault.",
+      "caption": "3. Open My Dub Vault. Playback continues when you leave the Dub Vault.",
       "actions": [
-        { "type": "navigate", "destination": "library" },
+        { "type": "navigate", "destination": "my-dub-vault" },
         { "type": "waitFor", "target": { "role": "button", "name": "Pause" } }
       ]
     },

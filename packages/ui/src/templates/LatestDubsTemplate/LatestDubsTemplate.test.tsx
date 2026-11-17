@@ -31,6 +31,29 @@ describe("LatestDubsTemplate ownership controls", () => {
     likedDubIds: new Set<string>(), nowPlayingId: null, isPlaying: false,
     onDownload: vi.fn(), onOpenProfile: vi.fn(), onPlay: vi.fn(), onPlayPack: vi.fn(), onOpenPack: vi.fn(),
   };
+  it("includes A List Sample Packs containing only vocals without leaking other pack scopes", () => {
+    const vocal = { ...dub, mediaKind: "vocal" as const, distribution: "alist" as const };
+    const release = { ...pack, kind: "sample" as const, distribution: "alist" as const, items: [{ dub: vocal }] };
+    const view = render(<LatestDubsTemplate {...packProps} aListOnly mediaKind="sample" dubs={[]} packs={[
+      release, { ...release, id: "public", title: "Not A List", distribution: "worldwide" },
+      { ...release, id: "vocals", title: "Vocal Only Pack", kind: "vocal" },
+    ]} />);
+    expect(screen.getByRole("article", { name: "Sample Pack: Night Sessions" })).toBeVisible();
+    expect(screen.queryByRole("article", { name: /Not A List|Vocal Only Pack/ })).not.toBeInTheDocument();
+    view.rerender(<LatestDubsTemplate {...packProps} aListOnly mediaKind="sample" query="missing" dubs={[]} packs={[release]} />);
+    expect(screen.queryByRole("article", { name: "Sample Pack: Night Sessions" })).not.toBeInTheDocument();
+  });
+  it("mixes A List files and packs without duplicate members or worldwide releases", () => {
+    const member = { ...dub, distribution: "alist" as const };
+    const single = { ...member, id: "single", title: "Standalone Release" };
+    render(<LatestDubsTemplate {...packProps} aListOnly dubs={[member, single, { ...dub, id: "public", title: "Worldwide" }]}
+      packs={[{ ...pack, distribution: "alist", items: [{ dub: member }] }]} />);
+    expect(screen.getByRole("article", { name: "Dub Pack: Night Sessions" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Audio player: Standalone Release" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Audio player: Worldwide" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("region", { name: "Audio player: My Dub" })).toHaveLength(1);
+    expect(screen.getByRole("region", { name: "Audio player: My Dub" }).closest(".dub-pack-card")).not.toBeNull();
+  });
   it("distinguishes standalone file playback from pack playback callbacks", () => {
     const onPlaySingle = vi.fn();
     const onPlay = vi.fn();
@@ -46,7 +69,7 @@ describe("LatestDubsTemplate ownership controls", () => {
     expect(onPlay).toHaveBeenCalledWith(playable);
     expect(onPlaySingle).toHaveBeenCalledTimes(1);
   });
-  it.each(["dub", "sample"] as const)("keeps %s mobile search compact, accessible and stateful", (kind) => {
+  it.each(["dub", "sample", "vocal"] as const)("keeps %s mobile search compact, accessible and stateful", (kind) => {
     vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({
       matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     }));
@@ -54,16 +77,18 @@ describe("LatestDubsTemplate ownership controls", () => {
       const [query, setQuery] = useState("");
       const [filters, setFilters] = useState(createEmptyDubSearchFilters);
       return <LatestDubsTemplate {...packProps} compactHeader mediaKind={kind} dubs={[dub, second]} packs={[{ ...pack, kind }]}
-        query={query} onQueryChange={setQuery} filters={filters} onFiltersChange={setFilters} searchError="Search unavailable" />;
+        query={query} onQueryChange={setQuery} filters={filters} onFiltersChange={setFilters} quickTags={["Jungle"]} searchError="Search unavailable" />;
     }
     render(<Vault />);
     const toggle = screen.getByRole("button", { name: "Search and filters" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Quick styles · match any" })).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Search unavailable");
     fireEvent.click(screen.getByRole("tab", { name: "Packs" }));
     expect(screen.getByRole("tab", { name: "Packs" })).toHaveAttribute("aria-selected", "true");
     fireEvent.click(toggle);
+    expect(screen.getByRole("group", { name: "Quick styles · match any" })).toBeVisible();
     const search = screen.getByRole("searchbox");
     fireEvent.change(search, { target: { value: "Night" } });
     expect(toggle).toHaveAccessibleName("Search and filters, 1 active");
@@ -73,6 +98,7 @@ describe("LatestDubsTemplate ownership controls", () => {
     expect(toggle).toHaveAccessibleName("Search and filters, 2 active");
     fireEvent.click(toggle);
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Quick styles · match any" })).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Search unavailable");
     fireEvent.click(toggle);
     expect(screen.getByRole("searchbox")).toHaveValue("Night");

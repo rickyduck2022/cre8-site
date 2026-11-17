@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { Dub, DubPack } from "./types/domain";
+import type { AccountDetails, Dub, DubPack, GroupConversation } from "./types/domain";
 import type { WindowWorkspace } from "./organisms/Window/Window";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../../../apps/web/src/app/App";
@@ -56,6 +56,7 @@ afterEach(() => {
 });
 
 function community(nowPlayingId: string | null, queuePackId?: string) {
+  const account: AccountDetails = { email: "amber@example.test", pendingEmail: null, emailVerified: true, isArtist: true, canUpload: true, canOptOut: false };
   return {
     loading: false,
     unreadCount: 0,
@@ -68,12 +69,60 @@ function community(nowPlayingId: string | null, queuePackId?: string) {
     downloadDub: vi.fn(),
     state: {
       member: { id: "user", username: "amber", displayName: "Amber", genre: "Jungle" },
+      account,
       dubs: [dub], packs: [pack], nowPlayingId, queuePackId, isPlaying: false, currentTime: 42, duration: 180,
       sharedDubIds: new Set(), likedDubIds: new Set(), buddies: [], suggestedMembers: [], conversations: [],
       artists: [],
+      windowWorkspace: { version: 1, mode: "explorer", windows: [], dockWidths: {}, playerTrackId: null } as WindowWorkspace,
     },
   };
 }
+
+it.each([
+  [false, "header"],
+  [false, "file"],
+  [false, "pack"],
+] as const)("redirects blocked music creation to private Account settings (artist=%s, entry=%s)", async (isArtist, entry) => {
+  const data = community(null);
+  data.state.account = { email: "amber@example.test", pendingEmail: null, emailVerified: false, isArtist, canUpload: false, canOptOut: true };
+  const notify = vi.fn();
+  const refreshAccount = vi.fn(async () => data.state.account);
+  mocks.community.mockReturnValue({ ...data, notify, refreshAccount, updateAccount: vi.fn() });
+  window.history.replaceState(null, "", entry === "header" ? "/#dubs" : "/#my-dubs");
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: entry === "header" ? "Upload" : entry === "file" ? "Add Dub" : "Add Pack", exact: true }));
+  expect(screen.getByRole("dialog", { name: "Account settings" })).toBeVisible();
+  expect(screen.queryByRole("dialog", { name: "Upload", exact: true })).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "Add Dub", exact: true })).not.toBeInTheDocument();
+  expect(screen.getByText(/Become an artist to upload/)).toBeVisible();
+  expect(refreshAccount).toHaveBeenCalledOnce();
+  expect(notify).toHaveBeenCalledWith(expect.stringMatching(/Account settings/), "info");
+});
+
+it.each([null, "amber@example.test"])("allows opted-in artist uploads without email verification (email=%s)", (email) => {
+  const data = community(null);
+  data.state.account = { ...data.state.account, email, emailVerified: false };
+  mocks.community.mockReturnValue(data);
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "Upload", exact: true }));
+  expect(screen.getByRole("dialog", { name: "Upload", exact: true })).toBeVisible();
+  expect(screen.queryByRole("dialog", { name: "Account settings" })).not.toBeInTheDocument();
+});
+
+it("redirects blocked Messenger uploads to Account settings without opening an upload form", () => {
+  const data = community(null);
+  const buddy = { id: "friend", username: "ben", displayName: "Ben", presence: "online" as const, genre: "Jungle", role: "DJ", bio: "", groups: [] };
+  mocks.community.mockReturnValue({ ...data, notify: vi.fn(), refreshAccount: vi.fn(async () => data.state.account), state: {
+    ...data.state, account: { ...data.state.account, isArtist: false, canUpload: false }, buddies: [buddy],
+    conversations: [{ buddyId: "friend", messages: [] }],
+  } });
+  window.history.replaceState(null, "", "/#messenger?buddy=friend");
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "Share one of My Dubs", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Upload and share a dub", exact: true }));
+  expect(screen.getByRole("dialog", { name: "Account settings" })).toBeVisible();
+  expect(screen.queryByRole("dialog", { name: "Add Dub", exact: true })).not.toBeInTheDocument();
+});
 
 it.each(["dub", "sample", "vocal"] as const)("opens a standalone %s card in a reusable workspace window without autoplay", async (kind) => {
   const data = community(null);
@@ -150,7 +199,7 @@ it("restores a saved profile in its named conversation group", () => {
   const data = community(null);
   const buddy = { id: "friend", username: "ben", displayName: "Ben", presence: "online" as const, genre: "Jungle", role: "DJ", bio: "", groups: [] };
   const frame = { placement: "floating" as const, position: "initial" as const, size: null };
-  const workspace: WindowWorkspace = { version: 1, playerTrackId: null, dockWidths: {}, windows:
+  const workspace: WindowWorkspace = { version: 1, mode: "explorer", playerTrackId: null, dockWidths: {}, windows:
     ["conversation:friend", "profile:ben"].map((id, order) => ({
       id, title: null, group: "user:ben", groupTitle: "Ben's studio", order, dockOrder: order, minimized: true, frame, restoreFrame: null,
     })) };
@@ -187,6 +236,59 @@ it("lets the global Upload action choose media and release format with guarded t
   expect(within(format).getByRole("option", { name: "Single file" })).toBeDisabled();
   expect(within(upload).getByText(/Samples are uploaded through a Sample Pack/)).toBeVisible();
   expect(mocks.request).toHaveBeenCalledWith("/api/packs", "POST", expect.objectContaining({ kind: "sample" }));
+});
+
+it.each([
+  ["explorer", "group"], ["explorer", "individual"], ["explorer", "none"],
+  ["simple", "group"], ["simple", "individual"], ["simple", "none"],
+] as const)("keeps %s private upload %s delivery on the release result and retries without uploading again", async (appMode, mode) => {
+  const friends = ["ben", "clara"].map((username) => ({ id: username, userId: `user-${username}`, username, displayName: username,
+    presence: "online" as const, genre: "", role: "", bio: "", groups: [] }));
+  const privateDub = { ...dub, distribution: "private" as const };
+  const add = vi.fn(async () => privateDub);
+  const send = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValue(true);
+  const create = vi.fn().mockResolvedValueOnce(null).mockResolvedValue("created-group");
+  const data = { ...community(null), addDub: add, sendMessage: send, createGroupConversation: create, notify: vi.fn(),
+    state: { ...community(null).state, buddies: friends, groupConversations: [] as GroupConversation[],
+      windowWorkspace: { ...community(null).state.windowWorkspace, mode: appMode } } };
+  mocks.community.mockReturnValue(data);
+  const file = new File(["audio"], "release.wav", { type: "audio/wav" });
+  vi.stubGlobal("FormData", class {
+    get(name: string) { return ({ title: dub.title, artistId: "artist", audioFile: file } as Record<string, unknown>)[name] ?? ""; }
+  });
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "Upload", exact: true }));
+  const upload = screen.getByRole("dialog", { name: "Upload", exact: true });
+  fireEvent.change(within(upload).getByLabelText("Track title"), { target: { value: dub.title } });
+  fireEvent.change(within(upload).getByRole("combobox", { name: "Distribution" }), { target: { value: "private" } });
+  if (mode !== "none") {
+    fireEvent.click(within(upload).getByRole("radio", { name: mode === "group" ? /Create group conversation/ : /Send individually/ }));
+    fireEvent.click(within(upload).getByRole("checkbox", { name: "ben @ben" }));
+    fireEvent.click(within(upload).getByRole("checkbox", { name: "clara @clara" }));
+  }
+  fireEvent.submit(within(upload).getByLabelText("Track title").closest("form")!);
+  await waitFor(() => expect(add).toHaveBeenCalledOnce());
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Upload", exact: true })).not.toBeInTheDocument());
+  expect(window.location.hash).toBe("#my-dubs");
+  if (mode === "none") {
+    expect(create).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    return;
+  }
+  const result = await screen.findByRole("region", { name: `Delivery for ${dub.title}` });
+  fireEvent.click(await within(result).findByRole("button", { name: "Retry delivery" }));
+  expect(await within(result).findByRole("button", { name: mode === "group" ? "Open conversation" : "Open Messenger" })).toBeVisible();
+  expect(add).toHaveBeenCalledOnce();
+  if (mode === "group") {
+    expect(send).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create.mock.calls[0]).toEqual(create.mock.calls[1]);
+    expect(create.mock.calls[0][2]).toEqual({ requestId: expect.any(String), initialShare: { dubId: dub.id, confirmAccess: true } });
+  } else {
+    expect(create).not.toHaveBeenCalled();
+    expect(send.mock.calls.map(([id]) => id)).toEqual(["ben", "clara", "clara"]);
+    expect(send.mock.calls[1]).toEqual(send.mock.calls[2]);
+  }
 });
 
 it.each(["dub", "sample", "vocal"] as const)("offers only Add media and Add Pack on the owned %s page", async (kind) => {
@@ -267,11 +369,31 @@ it("adds shared tracks to the existing conversation tab group", () => {
   expect(document.querySelectorAll(".conversation-window")).toHaveLength(1);
 });
 
+it("restores a group conversation window and removes it when membership disappears", () => {
+  const data = community(null);
+  const group = { id: "studio", name: "Studio group", creatorId: "user", archived: false, unread: 0, invitations: [],
+    members: [{ userId: "user", username: "you", displayName: "You" }], messages: [], hasMoreMessages: false };
+  const initial: WindowWorkspace = { version: 1, mode: "explorer", playerTrackId: null, dockWidths: {}, windows: [{
+    id: "conversation:group:studio", title: null, frame: { placement: "floating", position: "initial", size: null },
+    restoreFrame: null, minimized: false, group: null, order: 0, dockOrder: 0,
+  }] };
+  const save = vi.fn().mockResolvedValue(undefined);
+  mocks.community.mockReturnValue({ ...data, saveWindowWorkspace: save, state: { ...data.state, windowWorkspace: initial, groupConversations: [group] } });
+  window.history.replaceState(null, "", "/#messenger?group=studio");
+  const app = render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "Load previous workspace: Draft Workspace" }));
+  const groupWindow = screen.getByRole("dialog", { name: "Group: Studio group" });
+  expect(within(groupWindow).getByRole("textbox", { name: "Message Studio group" })).toBeVisible();
+  mocks.community.mockReturnValue({ ...data, saveWindowWorkspace: save, state: { ...data.state, windowWorkspace: initial, groupConversations: [] } });
+  app.rerender(<App />);
+  expect(screen.queryByRole("dialog", { name: "Group: Studio group" })).not.toBeInTheDocument();
+});
+
 
 
 it("restores an account's open, renamed and minimized pack after remount", async () => {
   const data = community(null);
-  const workspace: WindowWorkspace = { version: 1, playerTrackId: null, dockWidths: { ":right": 430 }, windows: [{
+  const workspace: WindowWorkspace = { version: 1, mode: "explorer", playerTrackId: null, dockWidths: { ":right": 430 }, windows: [{
     id: `pack:${pack.id}`, title: "Saved studio", frame: { placement: "right", position: "initial", size: null },
     restoreFrame: null, minimized: true, group: null, order: 0, dockOrder: 1,
   }] };
@@ -402,7 +524,7 @@ it("keeps an available restored window active when the saved top window is unava
   vi.stubGlobal("innerWidth", 390);
   const data = community(null);
   const frame = { placement: "floating" as const, position: "initial" as const, size: null };
-  const workspace: WindowWorkspace = { version: 1, playerTrackId: "deleted-track", dockWidths: {}, windows: [
+  const workspace: WindowWorkspace = { version: 1, mode: "explorer", playerTrackId: "deleted-track", dockWidths: {}, windows: [
     { id: `pack:${pack.id}`, title: null, frame, restoreFrame: null, minimized: false, group: null, order: 0, dockOrder: 1 },
     { id: "player", title: null, frame, restoreFrame: null, minimized: false, group: null, order: 1, dockOrder: 2 },
   ] };

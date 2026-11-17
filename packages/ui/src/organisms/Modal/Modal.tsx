@@ -4,6 +4,7 @@ import { Button } from "../../atoms/Button/Button";
 import { ModalFooterOutlet } from "../../molecules/ModalFooter/ModalFooter";
 import { cn } from "../../utils/cn";
 import { FloatingWindow, useFeatureWindowSystem, type FeatureWindowSystem } from "../Window/Window";
+import { useAppMode, useModeChangeGuard } from "../../foundations/AppModeContext";
 import "../Organisms.css";
 
 /**
@@ -21,6 +22,8 @@ export interface ModalProps {
   presentation?: "feature" | "modal";
   nonModal?: boolean;
   openRequest?: number;
+  guardModeChange?: boolean;
+  onModeChangeClose?: () => void;
 }
 
 function FeatureDialogWindow({ title, onClose, closeDisabled, className, children, system, openRequest = 1 }: Omit<ModalProps, "isOpen"> & { system: FeatureWindowSystem }) {
@@ -46,7 +49,9 @@ function FeatureDialogWindow({ title, onClose, closeDisabled, className, childre
 
 export function Modal(props: ModalProps) {
   const system = useFeatureWindowSystem();
-  if (system && props.presentation !== "modal") {
+  const mode = useAppMode();
+  useModeChangeGuard(props.isOpen && props.guardModeChange !== false, Boolean(props.closeDisabled), props.onModeChangeClose ?? props.onClose);
+  if (mode === "explorer" && system && props.presentation !== "modal") {
     return props.isOpen ? <FeatureDialogWindow {...props} system={system} /> : null;
   }
   return <BlockingModal key={props.nonModal ? "non-modal" : "modal"} {...props} />;

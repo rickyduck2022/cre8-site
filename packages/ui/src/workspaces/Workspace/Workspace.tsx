@@ -8,6 +8,7 @@ import { WorkspaceRoutingContext, type WindowLayerContext, type WorkspaceAdditio
 import { type SavedWorkspace, type WindowWorkspace } from "../../organisms/Window/workspace";
 import { useMobileLayout } from "../../utils/useMobileLayout";
 import { BrowseChromeContext } from "../../foundations/BrowseChromeContext";
+import { type AppMode } from "../../foundations/AppModeContext";
 import { useTutorialNavigation } from "../../foundations/TutorialNavigationContext";
 import { useReportTutorialActivity } from "../../foundations/TutorialActivityContext";
 import "../../foundations/WorkspacePalette.css";
@@ -23,8 +24,8 @@ const previousSelection = (layout: WindowWorkspace) => layout.openedDependencies
   ?? layout.windows.filter((entry) => !entry.minimized && !entry.id.startsWith("workspace:")).map((entry) => entry.id);
 const draftSelection = (layout: WindowWorkspace) => layout.openedDependencies
   ?? layout.windows.filter((entry) => !entry.id.startsWith("workspace:")).map((entry) => entry.id);
-const restoredWorkspaceId = (layout?: WindowWorkspace | null) => layout?.mode === "simple" ? ""
-  : layout?.workspaces?.find((record) => record.id === layout.viewedWorkspaceId)?.id ?? "";
+const restoredWorkspaceId = (layout?: WindowWorkspace | null) =>
+  layout?.workspaces?.find((record) => record.id === layout.viewedWorkspaceId)?.id ?? "";
 const restoredRecords = (layout?: WindowWorkspace | null) => (layout?.workspaces ?? []).map((record) => ({
   ...record, layout: flatLayout(record.layout), savedLayout: flatLayout(record.savedLayout ?? record.layout),
 }));
@@ -53,6 +54,8 @@ const layoutSignature = (layout: WindowWorkspace) => {
 
 export interface WorkspaceDependency { id: string; title: string; onOpen: () => void }
 type Props = ComponentProps<typeof WindowLayer> & {
+  mode?: AppMode;
+  onModeChange?: (mode: AppMode) => void;
   activityWindows?: ReactNode;
   dependencies?: WorkspaceDependency[];
   activeWindowId?: string;
@@ -80,10 +83,12 @@ function savedSnapshot(owner: string, snapshot: WorkspaceSnapshot): WorkspaceSna
   };
 }
 
-export function Workspace({ children, initialWorkspace, onWorkspaceChange, dependencies = [], activeWindowId, activityWindows, onSuspendPlayback, sidebarContent, sidebarCollapsed = false, restoreOnEntry = false, restorationReady = true, ...props }: Props) {
+export function Workspace({ children, initialWorkspace, onWorkspaceChange, dependencies = [], activeWindowId, activityWindows, onSuspendPlayback, sidebarContent, sidebarCollapsed = false, restoreOnEntry = false, restorationReady = true, mode: controlledMode, onModeChange, ...props }: Props) {
   const reportActivity = useReportTutorialActivity();
   const mobile = useMobileLayout();
-  const [mode, setMode] = useState<"simple" | "explorer">(initialWorkspace?.mode ?? (initialWorkspace?.workspaces?.length ? "explorer" : "simple"));
+  const [internalMode, setMode] = useState<AppMode>(initialWorkspace?.mode ?? (initialWorkspace?.workspaces?.length ? "explorer" : "simple"));
+  const mode = controlledMode ?? internalMode;
+  const enabled = mode === "explorer";
   const [introduced, setIntroduced] = useState(initialWorkspace?.explorerIntroduced ?? Boolean(initialWorkspace?.workspaces?.length));
   const [records, setRecords] = useState<SavedWorkspace[]>(() => restoredRecords(initialWorkspace));
   const [root, setRoot] = useState(() => flatLayout(initialWorkspace ?? emptyLayout()));
@@ -92,7 +97,7 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const [layers, setLayers] = useState<Record<string, WindowLayerContext>>({});
   const [workspaceId, setWorkspaceId] = useState(() => restoredWorkspaceId(initialWorkspace));
-  const [running, setRunning] = useState<string | null>(mode === "simple" ? "" : null);
+  const [running, setRunning] = useState<string | null>(mode === "simple" ? initialWorkspace?.activeWorkspaceId ?? "" : null);
   const [view, setView] = useState<"workspaces" | "dependencies">("dependencies");
   const [browserOpen, setBrowserOpen] = useState(!mobile || restoreOnEntry);
   const [opened, setOpened] = useState<Record<string, string[]>>(() => Object.fromEntries([
@@ -116,10 +121,11 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
   const [blankPrompt, setBlankPrompt] = useState(false);
   const [blankName, setBlankName] = useState("");
   const [startingBlank, setStartingBlank] = useState<{ ids: string[]; draft: WindowWorkspace; title: string | null } | null>(null);
-  const entryPending = restoreOnEntry && !entryHandled;
+  const entryPending = enabled && restoreOnEntry && !entryHandled;
   const [tutorialBrowser, setTutorialBrowser] = useState(false);
   const tutorialOpenedBrowser = useRef(false);
   useTutorialNavigation((surface) => {
+    if (!enabled) return;
     if (entryPending) return;
     if (surface === "workspace") {
       if (!browserOpen) tutorialOpenedBrowser.current = true;
@@ -142,6 +148,7 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
       : { ...previous, [owner]: [...previous[owner] ?? [], id] });
   }, []);
   const publish = useRef(onWorkspaceChange);
+  const canPublish = Boolean(onWorkspaceChange);
   publish.current = onWorkspaceChange;
   const hydrated = useRef(Boolean(initialWorkspace));
   const [hydratedSource, setHydratedSource] = useState(initialWorkspace);
@@ -170,6 +177,7 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
     setHydratedSource(initialWorkspace);
     sessions.current.clear();
     const nextMode = initialWorkspace.mode ?? (initialWorkspace.workspaces?.length ? "explorer" : "simple");
+    previousMode.current = controlledMode ?? nextMode;
     setMode(nextMode); setIntroduced(initialWorkspace.explorerIntroduced ?? Boolean(initialWorkspace.workspaces?.length));
     setRoot(flatLayout(initialWorkspace));
     setRecords(restoredRecords(initialWorkspace));
@@ -177,19 +185,19 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
     setOpened(Object.fromEntries([["", nextMode === "simple" ? draftSelection(initialWorkspace) : previousSelection(initialWorkspace)], ...(initialWorkspace.workspaces ?? []).map((record) => [record.id, previousSelection(record.layout)])]));
     const restoredId = restoredWorkspaceId(initialWorkspace);
     setWorkspaceId(restoredId); current.current = restoredId;
-    setRunning(nextMode === "simple" ? "" : null);
+    setRunning(nextMode === "simple" ? initialWorkspace.activeWorkspaceId ?? "" : null);
     setView("dependencies"); setBrowserOpen(true);
   }, [initialWorkspace]);
 
   useEffect(() => {
-    if (entryPending || startingBlank) return;
+    if (entryPending || startingBlank || !restorationReady) return;
     const ownedLayout = (layout: WindowWorkspace, owner: string): WindowWorkspace => {
       const windows = layout.windows.filter((entry) => (owners[entry.id] ?? "") === owner);
       return { ...layout, windows, openedDependencies: (opened[owner] ?? previousSelection(layout)).filter((id) => windows.some((entry) => entry.id === id)) };
     };
     publish.current?.({ ...ownedLayout(root, ""), mode, explorerIntroduced: introduced, viewedWorkspaceId: workspaceId, activeWorkspaceId: running,
       workspaces: records.map((record) => ({ ...record, dependencies: [], layout: ownedLayout(record.layout, record.id) })) });
-  }, [root, records, owners, mode, introduced, opened, workspaceId, running, entryPending, startingBlank]);
+  }, [root, records, owners, mode, introduced, opened, workspaceId, running, entryPending, startingBlank, restorationReady, canPublish]);
 
   function bindContext(id: string) {
     if (!callbacks.current.has(id)) callbacks.current.set(id, (layer) => setLayers((previous) => {
@@ -265,17 +273,26 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
   }
   function showWorkspaces() { setView("workspaces"); setBrowserOpen(true); setSaving(false); setConfirmDelete(null); setDeleting(null); setClosePrompt(false); setClosing(null); setName(""); setMessage(""); reportActivity({ type: "workspace-opened" }); }
   function changeMode(next: "simple" | "explorer") {
-    revealWindows();
-    pauseWorkspace(running); setMode(next); setIntroduced(true); setWorkspaceId(""); current.current = "";
-    setSaving(false); setMessage("");
-    if (next === "simple") { setRunning(""); setView("dependencies"); setBrowserOpen(false); }
-    else { setRunning(null); showWorkspaces(); }
+    if (onModeChange) onModeChange(next);
+    else setMode(next);
   }
+  const previousMode = useRef(mode);
+  useEffect(() => {
+    if (previousMode.current === mode) return;
+    previousMode.current = mode;
+    setIntroduced(true);
+    if (!enabled) { setBrowserOpen(false); return; }
+    setEntryHandled(true);
+    if (running !== null && layoutFor(running).windows.length) {
+      revealWindows(); setBrowserOpen(false);
+    } else showWorkspaces();
+  }, [mode]);
   function hidden(id: string) {
+    if (!enabled) return true;
     if (entryPending) return true;
     if (id.startsWith("workspace:")) return true;
     const owner = owners[id] ?? "";
-    return windowsHidden || running !== owner || (mode === "simple" && owner !== "") || !(opened[owner] ?? []).includes(id);
+    return windowsHidden || running !== owner || !(opened[owner] ?? []).includes(id);
   }
   const visibleEntries = running === null ? [] : layers[running]?.windows.filter((entry) => (opened[running] ?? []).includes(entry.id)) ?? [];
   function minimizeAll() {
@@ -285,7 +302,7 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
     disabled={!visibleEntries.some((entry) => !entry.minimized)} leadingIcon={<WindowMinimizeAll />} onClick={minimizeAll} />;
   const lastGroup = useRef("");
   useEffect(() => {
-    const entries = running === null || windowsHidden ? [] : layers[running]?.windows.filter((entry) => (opened[running] ?? []).includes(entry.id) && !entry.minimized) ?? [];
+    const entries = !enabled || running === null || windowsHidden ? [] : layers[running]?.windows.filter((entry) => (opened[running] ?? []).includes(entry.id) && !entry.minimized) ?? [];
     const active = entries.find((entry) => entry.id === activeWindowId) ?? [...entries].sort((a, b) => b.order - a.order)[0];
     const layer = running === null ? undefined : layers[running];
     const group: ActiveWindowGroup | null = active && layer ? {
@@ -295,7 +312,7 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
     } : null;
     const serialized = JSON.stringify(group);
     if (lastGroup.current !== serialized) { lastGroup.current = serialized; props.onActiveGroupChange?.(group); }
-  }, [layers, running, opened, windowsHidden, activeWindowId, props.onActiveGroupChange]);
+  }, [layers, running, opened, windowsHidden, activeWindowId, props.onActiveGroupChange, enabled]);
 
   function transfer(id: string, owner: string) {
     const sourceOwner = owners[id] ?? "";
@@ -713,7 +730,7 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
       </>}
       <details className="workspace-explorer-settings"><summary>Explorer settings</summary>
         <Button size="small" variant="secondary" aria-pressed={mode === "simple"} onClick={() => changeMode(mode === "simple" ? "explorer" : "simple")}>Simple mode {mode === "simple" ? "(on)" : "(off)"}</Button>
-        <p className="workspace-description">Simple mode uses Draft Workspace only. Your other workspaces and drafts are preserved.</p>
+        <p className="workspace-description">Simple mode uses pages and dialogs without window management. Your Explorer session is preserved.</p>
       </details>
       </>}
     </div>
@@ -735,9 +752,10 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
   const focusedWindow = !windowsHidden ? visibleEntries.find((entry) => entry.id === activeWindowId && entry.visible && !entry.minimized)
     ?? [...visibleEntries].filter((entry) => entry.visible && !entry.minimized).sort((a, b) => b.order - a.order)[0] : undefined;
   const managerExpanded = managerOpen;
-  const manager = (running !== null || deleting !== null || closing !== null) && <nav aria-label="Window manager" className="workspace-runtime workspace-palette--charcoal" data-window-system data-workspace-navigator>
-    <header><div className="workspace-explorer__heading"><span className="workspace-description">Window manager · {runtimeGroups.length} {runtimeGroups.length === 1 ? "group" : "groups"}</span><h2>{running === null ? "Window manager" : title(running)}</h2></div>{minimizeAllControl}<Button size="small" variant="tertiary" aria-label={managerExpanded ? "Minimize window manager" : "Show window manager"} aria-expanded={managerExpanded} onClick={() => setManagerOpen(!managerExpanded)} leadingIcon={managerExpanded ? <WindowMinimize /> : <WindowRestore />} /></header>
-    {windowsHidden && <Button size="small" variant="secondary" onClick={() => revealWindows()}>Show windows</Button>}
+  const mobileManagerCollapsed = mobile && !managerExpanded;
+  const manager = (running !== null || deleting !== null || closing !== null) && <nav aria-label="Window manager" className={`workspace-runtime workspace-palette--charcoal${mobileManagerCollapsed ? " workspace-runtime--icon" : ""}`} data-window-system data-workspace-navigator>
+    <header>{!mobileManagerCollapsed && <><div className="workspace-explorer__heading"><span className="workspace-description">Window manager · {runtimeGroups.length} {runtimeGroups.length === 1 ? "group" : "groups"}</span><h2>{running === null ? "Window manager" : title(running)}</h2></div>{minimizeAllControl}</>}<Button ref={mobileManagerCollapsed ? launcher : undefined} size="small" variant="tertiary" aria-label={managerExpanded ? "Minimize window manager" : "Show window manager"} title={mobileManagerCollapsed ? `Show window manager: ${running === null ? "Window manager" : title(running)}` : undefined} aria-expanded={managerExpanded} onClick={() => setManagerOpen(!managerExpanded)} leadingIcon={managerExpanded ? <WindowMinimize /> : mobile ? <Folder /> : <WindowRestore />} /></header>
+    {windowsHidden && (!mobile || managerExpanded) && <Button size="small" variant="secondary" onClick={() => revealWindows()}>Show windows</Button>}
     <div className="workspace-runtime__body" hidden={!managerExpanded}><ul aria-label="Open workspace windows" className="workspace-runtime__sections">{runtimeSections.map((section) => <li key={section.kind}>
       <header className="workspace-runtime__section-header"><h3>{section.label}</h3><span className="workspace-description">{section.groups.length} {section.groups.length === 1 ? "group" : "groups"}</span></header>
       <ul aria-label={section.kind === "other" ? section.label : `${section.label} windows`} className="workspace-runtime__list">{section.groups.map(({ id, members, kind }) => {
@@ -785,26 +803,26 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
   const narrowSidebar = sidebarCollapsed && !browserOpen;
   const workspaceControls = <>
     {!browserOpen && (!narrowSidebar || mobile) && manager}
-    {!browserOpen && <>
+    {!browserOpen && !(mobileManagerCollapsed && manager) && <>
       <Button ref={launcher} size="small" variant="secondary" aria-label="Workspaces" title="Workspaces" leadingIcon={<Folder />}
-        onClick={showWorkspaces}>{narrowSidebar && !mobile ? undefined : "Workspaces"}</Button>
-      {mode === "simple" && (!narrowSidebar || mobile) && <Button size="small" variant="tertiary" onClick={showWorkspaces}>Explorer</Button>}
+        onClick={showWorkspaces}>{mobileManagerCollapsed || narrowSidebar && !mobile ? undefined : "Workspaces"}</Button>
+      {mode === "simple" && !mobileManagerCollapsed && (!narrowSidebar || mobile) && <Button size="small" variant="tertiary" onClick={showWorkspaces}>Explorer</Button>}
     </>}
   </>;
-  const hasSidebar = !mobile;
+  const hasSidebar = enabled && !mobile;
   return <BrowseChromeContext.Provider value={{ compact: browseCompact, setCompact: setBrowseCompact }}><WorkspaceRoutingContext.Provider value={{ current, openOwner: (id) => managedOpens.current.get(id) ?? live.current.running ?? "", owners, layers, bind, active: () => false, hidden, hideWindows, revealWindows, actions, additions, added,
-    workspaceDropTarget: () => null, moveIntoWorkspace: transfer, featureWindows: props.featureWindows, tracklistControl: props.tracklistControl }}>
+    workspaceDropTarget: () => null, moveIntoWorkspace: transfer, featureWindows: enabled ? props.featureWindows : undefined, tracklistControl: props.tracklistControl }}>
     <div className={`workspace-root${hasSidebar ? " workspace-root--sidebar" : ""}${hasSidebar && narrowSidebar ? " workspace-root--sidebar-collapsed" : ""}`}><div className="workspace-stage" ref={setStage}>
       {stage && <>
-        <WindowLayer {...props} initialWorkspace={flatLayout(initialWorkspace ?? emptyLayout())} onContext={bindContext("")} childrenInPage container={stage}
+        <WindowLayer {...props} suspended={!enabled} featureWindows={enabled ? props.featureWindows : undefined} initialWorkspace={flatLayout(initialWorkspace ?? emptyLayout())} onContext={bindContext("")} childrenInPage container={stage}
           onWorkspaceChange={(layout) => updateLayout("", layout)} onActiveGroupChange={undefined} windowManager={null}>{children}</WindowLayer>
         {records.map((record) => <WorkspaceLayer key={record.id} record={record} stage={stage} onContext={bindContext(record.id)}
-          onChange={(layout) => updateLayout(record.id, layout)} featureWindows={props.featureWindows} tracklistControl={props.tracklistControl} />)}
+          onChange={(layout) => updateLayout(record.id, layout)} suspended={!enabled} featureWindows={enabled ? props.featureWindows : undefined} tracklistControl={props.tracklistControl} />)}
       </>}
-      <div className="workspace-activity-stack" data-window-system data-workspace-navigator>
-        {activityWindows}{mobile && workspaceControls}
-      </div>
-      {stage && browserOpen && mobile && <WorkspaceSheet context={`${workspaceId}:${view}`} nonModal={!entryPending && tutorialBrowser} onClose={() => { setBrowserOpen(false); setTutorialBrowser(false); tutorialOpenedBrowser.current = false; }}>{browser}</WorkspaceSheet>}
+      {enabled && <div className="workspace-activity-stack" data-window-system data-workspace-navigator>
+        {enabled && activityWindows}{enabled && mobile && workspaceControls}
+      </div>}
+      {enabled && stage && browserOpen && mobile && <WorkspaceSheet context={`${workspaceId}:${view}`} nonModal={!entryPending && tutorialBrowser} onClose={() => { setBrowserOpen(false); setTutorialBrowser(false); tutorialOpenedBrowser.current = false; }}>{browser}</WorkspaceSheet>}
     </div>{hasSidebar && <aside aria-label="Workspace and player" className="workspace-sidebar" data-window-system data-workspace-navigator>
       <div className="workspace-sidebar__controls">{workspaceControls}</div>
       {stage && browserOpen && browser}
@@ -813,12 +831,13 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
   </WorkspaceRoutingContext.Provider></BrowseChromeContext.Provider>;
 }
 
-function WorkspaceLayer({ record, stage, onContext, onChange, featureWindows, tracklistControl }: {
+function WorkspaceLayer({ record, stage, onContext, onChange, featureWindows, tracklistControl, suspended }: {
+  suspended: boolean;
   record: SavedWorkspace; stage: HTMLElement; onContext: (layer: WindowLayerContext) => void; onChange: (layout: WindowWorkspace) => void;
   featureWindows: ComponentProps<typeof WindowLayer>["featureWindows"]; tracklistControl: ComponentProps<typeof WindowLayer>["tracklistControl"];
 }) {
   const initial = useRef(record.layout);
-  return <WindowLayer initialWorkspace={initial.current} container={stage} childrenInPage onContext={onContext} onWorkspaceChange={onChange}
+  return <WindowLayer suspended={suspended} initialWorkspace={initial.current} container={stage} childrenInPage onContext={onContext} onWorkspaceChange={onChange}
     featureWindows={featureWindows} tracklistControl={tracklistControl} windowManager={null}>{null}</WindowLayer>;
 }
 

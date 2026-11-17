@@ -8,6 +8,16 @@
 export type Presence = "online" | "away" | "offline";
 export type MediaKind = "dub" | "sample" | "vocal";
 
+/** Owner-only account data; never part of a public member profile. */
+export interface AccountDetails {
+  email: string | null;
+  pendingEmail: string | null;
+  emailVerified: boolean;
+  isArtist: boolean;
+  canUpload: boolean;
+  canOptOut: boolean;
+}
+
 export type AListRole = "DJ" | "Producer" | "DJ & Producer" | "MC / Vocalist" | "Other";
 
 export type AListProvider = "instagram" | "tiktok" | "facebook" | "soundcloud";
@@ -138,7 +148,52 @@ export interface ChatMessage {
   dubId?: string;
   packId?: string;
   unsent?: boolean;
+  author?: GroupPerson;
 }
+
+export interface GroupPerson {
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarUrl?: string;
+  aListApproved?: boolean;
+}
+
+export interface GroupConversation {
+  id: string;
+  name: string;
+  creatorId: string;
+  archived: boolean;
+  members: GroupPerson[];
+  invitations: (GroupPerson & { id: string })[];
+  unread: number;
+  messages: ChatMessage[];
+  hasMoreMessages: boolean;
+  unsentMessageIds?: string[];
+}
+
+export interface GroupInvitation {
+  id: string;
+  groupId: string;
+  name: string;
+  inviter: string;
+}
+
+export type ConversationTarget = { kind: "direct"; buddyId: string } | { kind: "group"; groupId: string };
+export type GroupAction = "accept" | "decline" | "invite" | "cancel" | "remove" | "rename" | "leave" | "read";
+
+export type PrivateDeliverySelection =
+  | { mode: "none" }
+  | { mode: "individual"; buddyIds: string[] }
+  | { mode: "group"; buddyIds: string[]; name: string };
+
+export interface PublishedMedia {
+  kind: "dub" | "pack";
+  id: string;
+  title: string;
+}
+
+export type OnPrivatePublished = (media: PublishedMedia, delivery: PrivateDeliverySelection) => Promise<void>;
 
 export interface Conversation {
   buddyId: string;

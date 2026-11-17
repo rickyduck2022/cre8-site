@@ -1,4 +1,4 @@
-import type { TutorialActivityType, TutorialLesson, TutorialStep } from "@craft/ui";
+import type { AppMode, TutorialActivityType, TutorialLesson, TutorialStep } from "@craft/ui";
 
 const interactible = ':is(button, input:not([type="hidden"]), select, textarea, a[href], summary, [role="slider"], [role="tab"])';
 const controls = (scope: string) => `${scope} ${interactible}`;
@@ -35,6 +35,7 @@ const packEditor = ['.owned-media__actions > button:last-child',
   '.pack-editor > button:not([aria-label^="Remove"])', '.pack-editor .pack-item-editor button'];
 const fileForm = ['.dub-upload-form :is(input, select, textarea, button[type="submit"], button[aria-pressed])',
   '.feature-window:has(.dub-upload-form) .modal__footer button[type="submit"]',
+  '.modal:has(.dub-upload-form) .modal__footer button[type="submit"]',
   '.dub-upload-form .friend-picker button'];
 const audience = ['.dub-search__distributions input', '.dub-search__toggle', '.dub-search-toolbar [aria-label^="Search and filters"]'];
 const filterDecision = ['.dub-search__actions button:first-child', '.dub-search__actions button[type="submit"]', '.dub-search__toggle'];
@@ -46,7 +47,8 @@ const share = [
   ...shareDialog,
 ];
 const friends = ['.buddy-list-template button[aria-label^="Add "]', '.friend-lookup input'];
-const messages = ['.messenger__conversations .conversation-link', '.chat-compose :is(input, button)',
+const messages = ['.messenger__conversations .conversation-link', '.messenger__friend-list .messenger__friend',
+  '.messenger__list-tabs [role="tab"]', '.messenger__back', '.chat-compose :is(input, button)',
   '.messenger__sidebar button[aria-label="Start a conversation"]', controls(".start-conversation-list")];
 
 const mediaJourneys: TutorialStep[] = ([
@@ -54,7 +56,7 @@ const mediaJourneys: TutorialStep[] = ([
   { label: "Samples", vault: "samples", owned: "my-samples", shared: "shared-samples", icon: "samples", detail: "Samples are production sounds and loops. Published Sample Packs classify their files as samples; draft membership alone does not." },
   { label: "Vocals", vault: "vocals", owned: "my-vocals", shared: "shared-vocals", icon: "vocals", detail: "Vocals are voices, hooks and acapellas. Vocal Packs contain vocals only; Sample Packs can also include vocals." },
 ] as const).flatMap((domain): TutorialStep[] => {
-  const group = { id: domain.vault, label: domain.label, description: "Same pattern, separate music: Vault → Your uploads → Shared with you. Skip this journey if familiar; skipped actions stay incomplete." };
+  const group = { id: domain.vault, label: domain.label, description: "Each media menu includes discovery, shared music, your saved vault and your uploads. Skip this journey if familiar; skipped actions stay incomplete." };
   const visit = (destination: string, label: string) => ({
     label: `Visit ${label}`, events: [{ type: "navigate" as const, value: destination }],
     focusTargets: [...navigationTo(destination), more], focusStrategy: "single" as const,
@@ -78,11 +80,11 @@ const mediaJourneys: TutorialStep[] = ([
       title: `${domain.label}: your uploads`, group, focusStrategy: "single",
       journey: { destination: domain.owned, surface: "browse" },
       focusTargets: [...navigationTo(domain.owned), more],
-      requirements: [visit(domain.owned, `Your ${domain.label}`), ...tabs],
-      visual: [{ icon: domain.icon, label: `Your ${domain.label}` }, { icon: "upload", label: "You own" }, { icon: "folder", label: "Drafts & packs" }],
-      description: `Your ${domain.label} manages the ${domain.label.toLowerCase()} you own, including private uploads and drafts. It is separate from the discovery vault and received shares. My Uploads brings all three domains together; My Library is your download history.`,
-      task: `Open Your ${domain.label}, then select ${domain.label} and Packs. Inspect only; no upload, publish or delete action is required.`,
-      action: { label: `Open Your ${domain.label}`, id: domain.owned },
+      requirements: [visit(domain.owned, `My Uploaded ${domain.label}`), ...tabs],
+      visual: [{ icon: domain.icon, label: `My Uploaded ${domain.label}` }, { icon: "upload", label: "You own" }, { icon: "folder", label: "Drafts & packs" }],
+      description: `My Uploaded ${domain.label} manages the ${domain.label.toLowerCase()} you own, including private uploads and drafts. All Uploads brings the three domains together. Your personal vault instead combines downloads and likes; received shares have their own entry.`,
+      task: `Open My Uploaded ${domain.label}, then select ${domain.label} and Packs. Inspect only; no upload, publish or delete action is required.`,
+      action: { label: `Open My Uploaded ${domain.label}`, id: domain.owned },
     },
     {
       title: `${domain.label}: shared with you`, group, focusStrategy: "single",
@@ -231,7 +233,7 @@ const lessons: TutorialLesson[] = [
         visual: [{ icon: "folder", label: "Add Pack" }, { icon: "music", label: "Details" }, { icon: "done", label: "Save draft" }],
         requirements: [{ label: "Save a pack draft or publish a pack", events: [{ type: "pack-saved" }] }],
         journey: { destination: "my-samples", surface: "browse" },
-        focusTargets: [...packEditor, ".feature-window:has(.upload-choices) .floating-window__close"],
+        focusTargets: [...packEditor, ".feature-window:has(.upload-choices) .floating-window__close", ".modal:has(.upload-choices) .modal__header button"],
         description: "Choose a Dub, Sample or Vocal Pack. Sample Packs can contain samples and vocals; Vocal Packs cannot contain samples. Pack membership and distribution must be compatible. Draft membership alone does not publish or reclassify a file as a sample.",
         task: "Use Add Pack, give the pack useful details and Save draft. Publishing also counts, but is not required.",
         action: { label: "Go to Your Samples", id: "my-samples" },
@@ -285,25 +287,25 @@ const lessons: TutorialLesson[] = [
         journey: { destination: "alist", surface: "browse" },
         focusTargets: [...navigationTo("alist"), ...navigationTo("alist-application"), more,
           '.feature-window:has(.share-dub-dialog__success) .modal__footer button', '.pack-share:has([role="status"]) .modal__footer button:first-child'],
-        description: "A-List access is approved separately. Some releases are visible to approved members; others need a specific grant. A tutorial, friendship or public preview never bypasses those rules.",
+        description: "Gold identifies A-List releases. Use this lesson's Explore A-List action to check your access. Approval is separate; a tutorial, friendship or public preview never bypasses access rules.",
         task: "Open A-List to see your current access or application options. You do not need to apply during this lesson.",
         action: { label: "Explore A-List", id: "alist" },
       },
     ],
   },
   {
-    id: "community", title: "Keep and connect", summary: "Use your Library, friends and Messenger.",
+    id: "community", title: "Keep and connect", summary: "Use your personal vaults, friends and Messenger.",
     steps: [
       {
-        title: "Return to your downloads",
+        title: "Return to your saved music",
         focusStrategy: "single",
-        visual: [{ icon: "download", label: "Downloads" }, { icon: "folder", label: "My Library" }, { icon: "restore", label: "Return" }],
-        requirements: [{ label: "Visit My Library", events: [{ type: "navigate", value: "library" }] }],
-        journey: { destination: "library", surface: "browse" },
-        focusTargets: [...navigationTo("library"), more],
-        description: "My Library is your download history. Full Library shows every accessible track, including uploads and shared music. My Uploads manages music you own.",
-        task: "Open My Library and inspect the available downloads. An empty history is normal for a new account.",
-        action: { label: "Open My Library", id: "library" },
+        visual: [{ icon: "download", label: "Downloads + likes" }, { icon: "folder", label: "My Dub Vault" }, { icon: "restore", label: "Return" }],
+        requirements: [{ label: "Visit a personal vault", events: ["my-dub-vault", "my-sample-vault", "my-vocal-vault", "library"].map((value) => ({ type: "navigate" as const, value })) }],
+        journey: { destination: "my-dub-vault", surface: "browse" },
+        focusTargets: [...navigationTo("my-dub-vault"), ...navigationTo("my-sample-vault"), ...navigationTo("my-vocal-vault"), more],
+        description: "Each media menu has a blue personal vault combining downloaded and liked tracks, with one copy per file. Full Library shows every accessible track. Uploaded entries manage music you own.",
+        task: "Open My Dub Vault, My Sample Vault or My Vocal Vault. Download or like music to save it; a new account may have an empty vault.",
+        action: { label: "Open My Dub Vault", id: "my-dub-vault" },
       },
       {
         title: "Find your community",
@@ -322,7 +324,7 @@ const lessons: TutorialLesson[] = [
         requirements: [{ label: "Successfully send a message", events: [{ type: "message-sent" }] }],
         journey: { destination: "messenger", surface: "browse" },
         focusTargets: messages,
-        description: "Messenger holds your conversations and shared music. Open a conversation to read it; attaching a file or pack and sending a message are deliberate actions. This guide never sends anything.",
+        description: "Messenger separates Friends from Conversations. Choose a friend to start chatting, or open a conversation to read it. When space is tight, switch between the Friends and Conversations tabs. Attaching a file or pack and sending a message are deliberate actions. This guide never sends anything.",
         task: "Choose a recipient, write and review your message, then Send. This sends a real message; Skip if you do not want to contact anyone.",
         action: { label: "Open Messenger", id: "messenger" },
       },
@@ -373,3 +375,20 @@ export const onboardingLessons: TutorialLesson[] = lessons.map((lesson) => ({
     })),
   })),
 }));
+
+export function getOnboardingLessons(mode: AppMode): TutorialLesson[] {
+  if (mode === "explorer") return onboardingLessons;
+  return onboardingLessons.map((lesson) => lesson.id === "workspace" ? {
+    ...lesson, title: "Optional: Explorer", summary: "Simple mode does not need windows or workspaces.",
+    steps: [{
+      title: "Choose how you work",
+      description: "Simple mode opens music in dialogs and profiles and conversations in pages. Explorer is optional: enable it for grouped windows and saved arrangements. Your music and permissions stay the same.",
+      task: "Continue in Simple mode, or choose Explore Explorer to learn about window mode. Nothing switches automatically.",
+      action: { label: "Explore Explorer", id: "enable-explorer" },
+    }],
+  } : {
+    ...lesson, steps: lesson.steps.map((step) => ({
+      ...step, description: step.description?.replace("Open shows a file or pack window.", "Open shows file or pack details without starting audio."),
+    })),
+  });
+}

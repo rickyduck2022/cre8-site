@@ -1,7 +1,7 @@
 {
   "id": "download-to-library",
-  "title": "Download and My Library",
-  "description": "Download a dub, understand its like, and find the saved track in My Library.",
+  "title": "Download and My Dub Vault",
+  "description": "Download a dub, understand its like, and find downloaded and liked music in My Dub Vault.",
   "variables": { "artistName": "Demo Artist", "trackTitle": "Night Drive" },
   "assets": {
     "audio": { "env": "GUIDE_AUDIO_PATH" },
@@ -29,10 +29,10 @@
       "actions": [{ "type": "waitFor", "target": { "role": "button", "name": "Download again" } }]
     },
     {
-      "caption": "2. Open My Library to find the dubs you have downloaded.",
+      "caption": "2. Open My Dub Vault to find downloaded and liked dubs.",
       "actions": [
-        { "type": "navigate", "destination": "library" },
-        { "type": "waitFor", "target": { "role": "list", "name": "Downloaded dubs" } }
+        { "type": "navigate", "destination": "my-dub-vault" },
+        { "type": "waitFor", "target": { "role": "list", "name": "Downloaded and liked tracks" } }
       ]
     },
     {
@@ -49,8 +49,8 @@
     {
       "caption": "Repeat downloads keep one library card and count your like only once.",
       "actions": [
-        { "type": "waitFor", "target": { "role": "heading", "name": "My Library" } },
-        { "type": "waitFor", "target": { "text": "1 dub" } }
+        { "type": "waitFor", "target": { "role": "heading", "name": "My Dub Vault" } },
+        { "type": "waitFor", "target": { "text": "1 file" } }
       ],
       "holdMs": 5500
     }

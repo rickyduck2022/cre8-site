@@ -69,6 +69,20 @@ const luminance = (rgb) => rgb.map((value) => {
 }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
 const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
 
+it("keeps gold release and blue saved-vault states readable without replacing media accents", () => {
+  const navigation = readFileSync(resolve("src", "foundations", "NavigationPalette.css"), "utf8");
+  expect(navigation).toContain("--navigation-accent: var(--navigation-vaults-accent)");
+  expect(navigation).not.toContain("--media-accent:");
+  expect(navigation).toContain("background: var(--navigation-selection-surface)");
+  for (const shade of ["gold-400", "gold-500", "gold-600"]) {
+    expect(contrast(color(shade), color("neutral-950"))).toBeGreaterThanOrEqual(4.5);
+  }
+  for (const foreground of ["neutral-950", "neutral-50"]) {
+    const blue = color("blue-400").map((channel, index) => channel * 0.5 + color(foreground)[index] * 0.5);
+    expect(contrast(blue, color(foreground === "neutral-950" ? "neutral-50" : "neutral-950"))).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
 it("keeps the charcoal workspace distinct from the app with readable primary and secondary text", () => {
   const surface = color("neutral-700");
   const text = color("neutral-50");

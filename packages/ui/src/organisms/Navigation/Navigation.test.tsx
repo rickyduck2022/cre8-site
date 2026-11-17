@@ -5,7 +5,20 @@ import { Navigation } from "./Navigation";
 afterEach(cleanup);
 
 describe("Navigation", () => {
-  it("collapses media menus independently and reveals a newly active destination", () => {
+  it("auto-opens the media parent for uploaded and personal-vault destinations without extra parent groups", () => {
+    const sections = [
+      { label: "Dubs", mediaKind: "dub" as const, items: [{ label: "My Uploaded Dubs", href: "#my-dubs", icon: <span />, mediaKind: "dub" as const }] },
+      { label: "Samples", mediaKind: "sample" as const, items: [{ label: "My Sample Vault", href: "#my-sample-vault", icon: <span />, variant: "vaults" as const }] },
+    ];
+    const app = render(<Navigation sections={sections} activeItem="My Uploaded Dubs" />);
+    expect(screen.getByRole("button", { name: "Dubs menu" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "My Uploaded Dubs", current: "page" })).toBeVisible();
+    app.rerender(<Navigation sections={sections} activeItem="My Sample Vault" />);
+    expect(screen.getByRole("button", { name: "Dubs menu" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Samples menu" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "My Sample Vault", current: "page" })).toHaveClass("navigation__item--vaults");
+  });
+  it("opens only one media menu at a time and reveals a newly active destination", () => {
     const sections = (["dub", "sample", "vocal"] as const).map((mediaKind) => ({
       label: `${mediaKind}s`, mediaKind, items: [{ label: `${mediaKind} vault`, href: `#${mediaKind}`, icon: <span /> }],
     }));
@@ -17,9 +30,19 @@ describe("Navigation", () => {
     expect(screen.queryByRole("link", { name: "sample vault" })).not.toBeInTheDocument();
     fireEvent.click(samples);
     expect(screen.getByRole("link", { name: "sample vault" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "dubs menu" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: "dub vault" })).not.toBeInTheDocument();
+    const vocals = screen.getByRole("button", { name: "vocals menu" });
+    fireEvent.click(vocals);
+    expect(samples).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("link", { name: "vocal vault" })).toBeVisible();
+    fireEvent.click(vocals);
+    expect(screen.queryByRole("link", { name: "vocal vault" })).not.toBeInTheDocument();
     fireEvent.click(samples);
+    fireEvent.click(screen.getByRole("button", { name: "dubs menu" }));
     app.rerender(<Navigation sections={sections} activeItem="sample vault" />);
     expect(screen.getByRole("link", { name: "sample vault", current: "page" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "dubs menu" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: "vocals menu" })).toHaveAttribute("aria-expanded", "false");
   });
   it("keeps the brand and navigation labels when opting into a vault descriptor", () => {

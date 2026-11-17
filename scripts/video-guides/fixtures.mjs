@@ -1,7 +1,24 @@
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 
-export async function prepareGuideFixture(context, origin, guide, variables, assets) {
+export function createGuideMailbox() {
+  const messages = [];
+  return {
+    origin: "http://127.0.0.1",
+    async send(message) { messages.push(message); },
+    async verificationLink(email, origin) {
+      for (let attempt = 0; attempt < 300; attempt++) {
+        const message = messages.findLast((item) => item.to === email && item.purpose === "verification");
+        if (message) return `${origin}/${new URL(message.url).hash}`;
+        await delay(10);
+      }
+      throw new Error("The isolated guide verification email did not arrive.");
+    },
+  };
+}
+
+export async function prepareGuideFixture(context, origin, guide, variables, assets, mailbox) {
   if (!guide.fixture) return;
   const sessions = new Map();
   async function call(username, path, body, method = "POST", headers = {}) {
@@ -17,7 +34,10 @@ export async function prepareGuideFixture(context, origin, guide, variables, ass
     return result;
   }
   for (const [username, displayName] of [["guideadmin", "Community Admin"], ["demoartist", "Demo Artist"], ["demorecipient", "Demo Listener"], ["newartist", "New Artist"]]) {
-    await call(username, "/api/register", { username, displayName, genre: "Jungle", password: variables.demoPassword });
+    const email = `${username}@example.test`;
+    await call(username, "/api/register", { username, displayName, email, isArtist: username !== "demorecipient", genre: "Jungle", password: variables.demoPassword });
+    const link = await mailbox.verificationLink(email, origin);
+    await call(username, "/api/account/verify", { token: new URLSearchParams(link.split("?")[1]).get("token") });
   }
   const fields = {
     artistName: "Demo Artist", roles: ["DJ", "Producer"], djExperience: "8 years of clubs and community radio",

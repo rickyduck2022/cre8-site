@@ -35,16 +35,20 @@ it("offers welcome once for each platform and reloads saved dismissals", async (
   }));
   const view = render(<Tutorials {...props()} />);
   expect(await screen.findByRole("region", { name: "Welcome to cre8" })).toHaveTextContent("desktop progress");
+  expect(document.querySelector(".tutorial-focus")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Not now" }));
   await waitFor(() => expect(screen.queryByRole("region", { name: "Welcome to cre8" })).not.toBeInTheDocument());
+  expect(document.querySelector(".tutorial-focus")).not.toBeInTheDocument();
   act(() => { mobile = true; listeners.forEach((listener) => listener()); });
   expect(await screen.findByRole("region", { name: "Welcome to cre8" })).toHaveTextContent("mobile progress");
+  expect(document.querySelector(".tutorial-focus")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Not now" }));
   await waitFor(() => expect(api.get().mobile.dismissed).toBe(true));
   view.unmount();
   render(<Tutorials {...props()} />);
   await waitFor(() => expect(api.fetcher).toHaveBeenCalledTimes(4));
   expect(screen.queryByRole("region", { name: "Welcome to cre8" })).not.toBeInTheDocument();
+  expect(document.querySelector(".tutorial-focus")).not.toBeInTheDocument();
   expect(api.get().desktop.completed).toEqual([]);
 });
 it("stores a completed lesson with account ownership and allows replay", async () => {
@@ -102,6 +106,7 @@ it("retains welcome and permits retry when saving fails", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Not now" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Save unavailable.");
   expect(api.get().desktop.dismissed).toBe(false);
+  expect(document.querySelector(".tutorial-focus")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Not now" }));
   await waitFor(() => expect(screen.queryByRole("region", { name: "Welcome to cre8" })).not.toBeInTheDocument());
 });

@@ -15,9 +15,10 @@ export interface FriendPickerProps {
   sharedIds?: string[];
   allowSharedIds?: string[];
   label?: string;
+  selectionLimit?: number;
 }
 
-export function FriendPicker({ buddies, selectedIds, onChange, disabled = false, disabledIds = [], sharedIds = [], allowSharedIds = [], label = "friends" }: FriendPickerProps) {
+export function FriendPicker({ buddies, selectedIds, onChange, disabled = false, disabledIds = [], sharedIds = [], allowSharedIds = [], label = "friends", selectionLimit }: FriendPickerProps) {
   const [query, setQuery] = useState("");
   const [reshareIds, setReshareIds] = useState<string[]>([]);
   const needle = query.trim().toLocaleLowerCase();
@@ -39,7 +40,7 @@ export function FriendPicker({ buddies, selectedIds, onChange, disabled = false,
                   <label className="friend-picker__identity">
                     <input
                       checked={selectedIds.includes(buddy.id)}
-                      disabled={sent || alreadyShared}
+                      disabled={sent || alreadyShared || (selectionLimit !== undefined && selectedIds.length >= selectionLimit && !selectedIds.includes(buddy.id))}
                       onChange={(event) => onChange(event.currentTarget.checked
                         ? [...selectedIds, buddy.id]
                         : selectedIds.filter((id) => id !== buddy.id))}

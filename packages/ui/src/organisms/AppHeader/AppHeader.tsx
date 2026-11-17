@@ -17,8 +17,10 @@ export interface AppHeaderProps {
   onCreate?: () => void;
   createLabel?: string;
   onEditProfile?: () => void;
+  onAccountSettings?: () => void;
   onLogout?: () => void;
   onHelp?: () => void;
+  onExplorer?: () => void;
   onNotifications?: () => void;
   onMessages?: () => void;
   unreadMessageCount?: number;
@@ -44,8 +46,10 @@ export function AppHeader({
   onCreate,
   createLabel = "Share a dub",
   onEditProfile,
+  onAccountSettings,
   onLogout,
   onHelp,
+  onExplorer,
   onMessages,
   onNotifications,
   notifications = [],
@@ -122,6 +126,8 @@ export function AppHeader({
         />
         {onEditProfile && onLogout && (
           <AccountMenu
+            onExplorer={onExplorer}
+            onAccountSettings={onAccountSettings}
             onHelp={onHelp}
             onEditProfile={onEditProfile}
             onLogout={onLogout}

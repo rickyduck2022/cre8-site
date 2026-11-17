@@ -10,10 +10,12 @@ export interface ChatComposerProps {
   onChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   disabled?: boolean;
+  readOnly?: boolean;
 }
 
 export function ChatComposer({
   disabled = false,
+  readOnly = false,
   onChange,
   onSubmit,
   recipientName,
@@ -28,6 +30,7 @@ export function ChatComposer({
       <input
         id={messageId}
         maxLength={2000}
+        readOnly={readOnly}
         onChange={(event) => onChange(event.currentTarget.value)}
         placeholder="Write a message..."
         value={value}
@@ -35,7 +38,7 @@ export function ChatComposer({
       <Button
         aria-label="Send message"
         className="chat-compose__send"
-        disabled={disabled || !value.trim()}
+        disabled={disabled || readOnly || !value.trim()}
         hideLabelOnMobile
         leadingIcon={<Send />}
         size="small"

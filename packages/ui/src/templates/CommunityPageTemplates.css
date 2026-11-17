@@ -216,6 +216,9 @@ button {
   top: 0;
   z-index: 3;
 }
+.community-dashboard-template .dashboard-template__header:has(.account-menu__popover) {
+  z-index: var(--layer-popover);
+}
 
 .app-header-player-slot {
   height: calc(var(--measured-app-player-height, 8.25rem) + var(--app-player-tab-height));
@@ -1405,6 +1408,16 @@ button {
 }
 
 .app-player__actions { align-items: center; display: flex; gap: var(--spacing-1); justify-content: center; }
+.community-dashboard-template--simple .app-player.app-player--collapsed > .audio-player__timeline,
+.community-dashboard-template--simple .app-player.app-player--collapsed > .audio-player__volume,
+.community-dashboard-template--simple .app-player.app-player--collapsed > .audio-player__end-action,
+.community-dashboard-template--simple .app-player.app-player--collapsed .app-player__pack { display: none; }
+.community-dashboard-template--simple .app-player:not(.app-player--collapsed) { max-height: 55dvh; }
+.community-dashboard-template--simple .app-player > .audio-player__metadata {
+  max-height: 25dvh;
+  min-height: 0;
+  overflow-y: auto;
+}
 @media (min-width: 761px) {
   .community-dashboard-template .app-player.audio-player--controller.app-player--collapsed {
     align-items: center;
@@ -2463,6 +2476,13 @@ button {
   }
 }
 .library-template { display: grid; gap: 1.25rem; min-width: 0; }
+
+@media (max-width: 760px) and (max-height: 600px) {
+  .library-template--vault .page-intro .eyebrow,
+  .library-template--vault .page-intro p {
+    display: none;
+  }
+}
 .dub-card-list { list-style: none; margin: 0; padding: 0; }
 .dub-card-list > li { min-width: 0; }
 .dub-card-list__downloaded { color: var(--text-secondary); display: block; font-size: var(--type-size-label); margin: 0; }

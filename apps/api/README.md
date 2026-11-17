@@ -11,6 +11,75 @@ proxies `/api` requests to it.
 During development, the web app loads the UI package from source so player and
 other component changes are reflected without rebuilding the UI bundle.
 
+## Private accounts, verification and password recovery
+
+Email is private account data, never public Artist/profile metadata. Anyone can
+register with a display name, optional email and 8-128 character password. `isArtist` is
+an optional boolean, defaulting to false. Members can browse, listen, message and
+upload profile images immediately. Opted-in artists can upload
+audio/artwork and create/edit/publish music and packs without email verification. Editable profile
+roles and A-List status never grant this capability.
+Email verification enables password recovery only; accounts without an email sign
+in with their generated username and can add a recovery email in Account settings.
+
+Configure these on the API service using deployment secrets/settings:
+
+- `RESEND_API_KEY`: Resend transactional email secret.
+- `ACCOUNT_EMAIL_FROM`: sender address on your Resend-verified sending domain.
+- `PUBLIC_APP_URL`: canonical web origin, e.g. `https://community.example.com`
+  (no path/query/fragment; HTTPS required in production). Links never use request
+  Host or forwarded headers.
+
+Complete Resend domain/DNS verification before enabling delivery. Without all
+three settings, mail-dependent routes return **503**; email-free signup and existing logins still work.
+Do not paste credentials into chat or log reset links. Verify a real inbox delivery
+after deployment; captured-mail tests do not establish DNS/provider deliverability.
+
+| Route | Contract |
+| --- | --- |
+| `POST /api/register` | `{ displayName, email?, password, isArtist? }`; starts a session; omitted/blank email needs no mail service; supplied email is validated and queues verification |
+| `POST /api/login` | Existing `{ username, password }`; `username` accepts email or username, case-insensitively |
+| `GET /api/account` | Owner-only email/pending-email/verification, artist and upload/opt-out capabilities |
+| `PATCH /api/account` | `{ email, password }` confirms current password before queuing an address change; or `{ isArtist }` |
+| `POST /api/account/verification` | Signed in: targets own pending/unverified email; signed out: `{ email }`; generic 202 |
+| `POST /api/account/verify` | `{ token }`; explicit single-use activation, 24-hour expiry |
+| `POST /api/forgot-password` | `{ email }`; identical generic 202 for unknown, unverified and eligible accounts |
+| `POST /api/reset-password` | `{ token, password }`; single-use reset, 30-minute expiry, no automatic login |
+
+Community snapshots contain a separate owner-only `account` object, not private
+fields on the reusable public `member`. Email normalization lowercases/trims;
+there is no provider-specific dot/plus rewriting. Addresses, including pending
+changes, are reserved uniquely. A current verified address stays active until the
+new one verifies; activation invalidates old reset challenges.
+
+Reset increments the account credential version atomically, making every old
+JSON/PostgreSQL HTTP session and WebSocket upgrade invalid, and closes existing
+live chat connections after commit. Account identity, content and access grants
+are unchanged. Email scanners cannot activate/reset on GET. Only token hashes are
+stored; purpose-bound challenges are latest-only and never returned through API.
+
+Mail requests persist with the account mutation and are processed **after commit**.
+Startup resumes pending deliveries. Delivery tries at most three times with
+increasing delays, replacing the challenge on retry; terminal failures are logged
+without addresses, tokens or provider response bodies. Obsolete jobs cannot revive
+an old email or credential version. Failed/expired request metadata is pruned after
+seven days. A 202 acknowledges acceptance, not confirmed delivery.
+
+Limits apply equally to unknown identifiers: three recovery requests/hour/address,
+one verification request/minute/address and twenty signup/account-mail requests/15 minutes
+per socket source address. Limit storage is bounded and process-local; a restart
+resets it. Forwarded-IP headers are deliberately **not trusted**. Behind a reverse
+proxy, source limits are shared by that proxy's clients; account limits still apply.
+Configure upstream trusted-proxy rate limiting if higher traffic needs individual
+source quotas; do not enable arbitrary client IP overrides.
+
+Schema v9 migrates existing artists/release owners without changing IDs/passwords
+and preserves their upload access. Existing users without verified email have
+**no email recovery** until they add/verify one while signed in through private
+Account settings. Seeded logins remain usable; no emails are fabricated.
+Artist opt-in creates/reuses an identity; opt-out is blocked while any owned track
+or pack (including drafts) remains. It never deletes identity references.
+
 Tutorial progress is account-owned and stored on the user record in both
 compatibility storage modes. `GET /api/onboarding` returns version-1 progress
 with independent `desktop` and `mobile` objects, each containing `dismissed`
@@ -114,7 +183,11 @@ pnpm.cmd --filter @craft/api db:migrate
 ```
 
 The migration refuses a database containing other tables on first creation.
-Subsequent runs verify the migration checksum. It does not import or seed
+Subsequent runs verify the migration checksum. Recognized v7/v8 schemas upgrade
+transactionally to v9 (group conversations, private accounts and versioned
+sessions); unknown checksums are rejected.
+Stop application writers and take a verified backup before this explicit upgrade.
+It does not import or seed
 records, and startup refuses an uninitialized database. Normal `DATABASE_URL`
 and `SPIKE_DATABASE_URL` are never used as fallbacks. The A/B fixtures and
 health-only staging Blueprint are separate and cannot initialize this mode.
@@ -696,6 +769,20 @@ Adding a private recipient requires `confirmPackAccess: true` (otherwise 409)
 and preserves existing grants. Restricted A-List recipients must be approved.
 Revocation sanitizes inaccessible pack attachments from conversation responses.
 Unsend clears the attachment without revoking any previously granted access.
+
+Private [group conversations](../../docs/features/group-conversations.md) use
+separate `/api/group-conversations` routes and canonical group history. They
+require accepted invitations, reserve at most 20 member/invitation places and
+validate media sharing against every current recipient before writing any grants.
+New members see prior history with existing attachment permissions unchanged.
+First-publish Private group delivery can provide a confirmed `initialShare`
+and `requestId` to create the group, invitations, attachment and explicit release
+grants together. Only that selected release is granted to pending invitees;
+conversation history still requires acceptance. Group creation and direct sends
+support keyed, payload-checked retries without duplicate side effects. See the
+linked group-conversation contract for request fields and replay metadata.
+Schema v8 adds an empty group collection when normalizing v7 JSON; existing direct
+conversations are preserved.
 
 Crate owners can create crates, rename them with `PATCH /api/crates/:crateId`,
 delete them with `DELETE /api/crates/:crateId`, and add or remove dubs with the

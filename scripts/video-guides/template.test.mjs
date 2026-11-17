@@ -78,6 +78,25 @@ test("touch recording taps without desktop hover", async () => {
   assert.deepEqual(calls, ["scroll", "tap"]);
 });
 
+test("signup opens captured verification email and explicitly confirms instead of bypassing account checks", async () => {
+  const actions = loadTemplate("add-dub").setup;
+  assert.ok(actions.some((action) => action.target?.label === "Email" && action.value === "{{demoEmail}}"));
+  const open = actions.find((action) => action.type === "openVerificationEmail");
+  assert.ok(open);
+  assert.equal(actions[actions.indexOf(open) + 1].target.name, "Verify email");
+  const visits = [];
+  const page = { url: () => "http://127.0.0.1:1234/", goto: async (url) => visits.push(url) };
+  await assert.rejects(runGuideActions(page, [open], {}, {}, {}, { paced: false }), /isolated guide mailbox/);
+  await runGuideActions(page, [open], {}, { demoEmail: "fixture@example.test" }, {}, {
+    paced: false,
+    mailbox: { verificationLink: async (email, origin) => {
+      assert.equal(email, "fixture@example.test");
+      return `${origin}/#/verify-email?token=synthetic`;
+    } },
+  });
+  assert.deepEqual(visits, ["http://127.0.0.1:1234/#/verify-email?token=synthetic"]);
+});
+
 test("the signup template is valid and supplies reusable recording defaults", () => {
   const guide = loadTemplate("signup-get-started");
   assert.equal(guide.viewport.width, 1440);
@@ -124,7 +143,7 @@ test("updated UX journeys demonstrate direct reset, profile links and unique lib
     const edit = loadTemplate("edit-artist-profile", profile).steps.flatMap((step) => step.actions);
     assert.ok(edit.some((action) => action.type === "fill" && action.target?.label === "Other website / custom link"));
     const library = loadTemplate("download-to-library", profile).steps.flatMap((step) => step.actions);
-    assert.ok(library.some((action) => action.target?.text === "1 dub"));
+    assert.ok(library.some((action) => action.target?.text === "1 file"));
   }
 });
 
@@ -190,7 +209,7 @@ test("private sharing waits for publishing to finish before navigating away", as
 test("shared setup fragments expand before validating variables and assets", () => {
   const guide = loadTemplate("find-dub");
   assert.ok(guide.setup.every((action) => action.type !== "include"));
-  assert.equal(guide.setup[0].target.name, "Sign up as an artist");
+  assert.equal(guide.setup[0].target.name, "Create account");
   assert.ok(guide.setup.some((action) => action.type === "upload"));
   assert.throws(() => expandActions([{ type: "include", fragment: "unknown" }]), /Unknown guide fragment/);
   assert.throws(() => validateTemplate({ ...guide, variables: {} }), /Unknown variable/);
@@ -202,7 +221,10 @@ test("shared setup fragments expand before validating variables and assets", () 
 
 test("responsive navigation opens More only for secondary mobile sections", async () => {
   const calls = [];
-  const target = { tap: async () => calls.push("tap") };
+  const target = {
+    tap: async () => calls.push("tap"),
+    isVisible: async () => true,
+  };
   const page = {
     getByRole: (role, options) => {
       calls.push([role, options.name]);
@@ -220,11 +242,35 @@ test("responsive navigation opens More only for secondary mobile sections", asyn
   assert.deepEqual(calls, [
     ["navigation", "Main sections"], 'a[href="#samples"]', "tap",
     ["navigation", "Main sections"], ["button", "More"], "tap",
-    ["dialog", "Navigation"], 'a[href="#library"]', "tap",
+    ["dialog", "Navigation"], 'a[href="#my-dub-vault"]', "tap",
     ["navigation", "Main sections"], ["button", "More"], "tap",
     ["dialog", "Navigation"], 'a[href="#my-dubs"]', "tap",
   ]);
 });
+
+for (const hasTouch of [false, true]) {
+  test(`guide navigation expands collapsed media menus on ${hasTouch ? "mobile" : "desktop"}`, async () => {
+    const calls = [];
+    const group = { click: async () => calls.push("expand"), tap: async () => calls.push("expand") };
+    const parent = { locator: () => parent, getByRole: () => group };
+    const link = {
+      isVisible: async () => false,
+      locator: () => parent,
+      click: async () => calls.push("select"),
+      tap: async () => calls.push("select"),
+    };
+    const scope = {
+      locator: (selector) => { calls.push(selector); return link; },
+      getByRole: () => ({ tap: async () => calls.push("more") }),
+    };
+    await runGuideActions({ getByRole: () => scope }, [
+      { type: "navigate", destination: "my-sample-vault" },
+    ], { hasTouch }, {}, {}, { paced: false });
+    assert.deepEqual(calls, [
+      ...(hasTouch ? ["more"] : []), 'a[href="#my-sample-vault"]', "expand", "select",
+    ]);
+  });
+}
 
 test("fixture and entry routes are restricted to supported local journeys", () => {
   const guide = loadTemplate("admin-review");

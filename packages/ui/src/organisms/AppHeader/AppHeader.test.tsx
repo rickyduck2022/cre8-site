@@ -5,6 +5,16 @@ import { AppHeader } from "./AppHeader";
 afterEach(cleanup);
 
 describe("AppHeader", () => {
+  it("keeps private Account settings separate from public Edit profile", () => {
+    const settings = vi.fn();
+    const profile = vi.fn();
+    render(<AppHeader userName="Amber" onAccountSettings={settings} onEditProfile={profile} onLogout={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Account menu for Amber" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Account settings" }));
+    expect(settings).toHaveBeenCalledOnce();
+    expect(profile).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
   it("wires Help to the account menu", () => {
     const onHelp = vi.fn();
     render(<AppHeader userName="Amber" onEditProfile={vi.fn()} onLogout={vi.fn()} onHelp={onHelp} />);

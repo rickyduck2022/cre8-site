@@ -1,5 +1,5 @@
 ﻿import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { Button, FloatingWindow, WindowLayer, packTypeLabel, type ArtistOption, type Dub, type DubPack, type WindowWorkspace, type ActiveWindowGroup, type WindowTracklistControl } from "@craft/ui";
+import { Button, FloatingWindow, WindowLayer, packTypeLabel, useModeChangeGuard, type ArtistOption, type Dub, type DubPack, type WindowWorkspace, type ActiveWindowGroup, type WindowTracklistControl, type OnPrivatePublished } from "@craft/ui";
 import { PackView } from "./PackView";
 import { PackEditor } from "./PackEditor";
 import { packRequest } from "../services/packs";
@@ -32,6 +32,8 @@ interface Props extends Omit<ComponentProps<typeof PackView>, "pack" | "owner" |
   tracklistControl?: WindowTracklistControl;
   withinLayer?: boolean;
   editor?: { dubs: Dub[]; artists: ArtistOption[]; approved: boolean };
+  onPrivatePublished?: OnPrivatePublished;
+  renderDeliveryResult?: (id: string) => ReactNode;
 }
 
 type PackWindowProps = Omit<Props, "windows" | "children" | "initialWorkspace" | "onWorkspaceChange" | "playerTrackId" | "onActiveGroupChange" | "tracklistControl" | "withinLayer"> & PackWindowState;
@@ -45,13 +47,14 @@ export function PackWindows({ windows, children, initialWorkspace, onWorkspaceCh
 }
 
 function PackWindow({ pack: originalPack, openRequest, groupWith, stack, username, onActivate, onClose, onEdit, onCommunityChange,
-  contexts = {}, onActivateWindowQueue, onWindowSettingsChange, audibleContextId, editor, ...playback }: PackWindowProps) {
+  contexts = {}, onActivateWindowQueue, onWindowSettingsChange, audibleContextId, editor, onPrivatePublished, renderDeliveryResult, ...playback }: PackWindowProps) {
   const [pack, setPack] = useState(originalPack);
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
+  useModeChangeGuard(editing, busy || loading, () => setEditing(false));
   const request = useRef<AbortController | null>(null);
   useEffect(() => { setPack(originalPack); }, [originalPack]);
   useEffect(() => () => request.current?.abort(), []);
@@ -95,12 +98,14 @@ function PackWindow({ pack: originalPack, openRequest, groupWith, stack, usernam
       active={pack.id === activeId} order={Math.max(0, stack.indexOf(pack.id))} openRequest={openRequest}
       onActivate={() => onActivate(pack.id)} onClose={close} closeDisabled={busy || loading}
       className={`pack-window media-kind--${pack.kind}${pack.distribution === "alist" ? " pack-view--alist" : ""}`}>
+      {renderDeliveryResult?.(pack.id)}
       {editing && editor ? loading ? <section aria-label="Loading pack editor"><p role="status">Loading the latest pack details...</p>
           <Button variant="tertiary" onClick={() => { request.current?.abort(); setLoading(false); setEditing(false); }}>Cancel</Button></section>
         : error ? <section aria-label="Pack editor unavailable"><p role="alert">{error}</p>
           <Button onClick={() => void edit()}>Retry loading pack</Button>
           <Button variant="tertiary" onClick={() => setEditing(false)}>Back to pack</Button></section>
         : <PackEditor pack={pack} dubs={editor.dubs.filter((dub) => dub.uploader === username)} artists={editor.artists} approved={editor.approved}
+          buddies={playback.buddies} onPrivatePublished={onPrivatePublished}
           onBusyChange={setBusy} onDirtyChange={setDirty} onCommunityChange={onCommunityChange}
           onClose={() => setEditing(false)} onSaved={(updated) => { setPack(updated); setEditing(false); }} />
         : <PackView {...playback} pack={pack} owner={pack.ownerUsername === username} showPlayer

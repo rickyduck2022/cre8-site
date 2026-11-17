@@ -1,10 +1,16 @@
 {
   "signed-in": [
-    { "type": "click", "target": { "role": "button", "name": "Sign up as an artist" } },
-    { "type": "fill", "target": { "label": "Artist" }, "value": "{{artistName}}" },
+    { "type": "click", "target": { "role": "button", "name": "Create account" } },
+    { "type": "fill", "target": { "label": "Display name" }, "value": "{{artistName}}" },
+    { "type": "fill", "target": { "label": "Email" }, "value": "{{demoEmail}}" },
+    { "type": "click", "target": { "role": "checkbox", "name": "I'm an artist" } },
     { "type": "fill", "target": { "label": "Password" }, "value": "{{demoPassword}}" },
     { "type": "fill", "target": { "label": "Confirm password" }, "value": "{{demoPassword}}" },
-    { "type": "click", "target": { "role": "button", "name": "Create artist account" } },
+    { "type": "click", "target": { "role": "button", "name": "Create account" } },
+    { "type": "waitFor", "target": { "role": "heading", "name": "Dub Vault" } },
+    { "type": "openVerificationEmail" },
+    { "type": "click", "target": { "role": "button", "name": "Verify email" } },
+    { "type": "click", "target": { "role": "button", "name": "Continue to cre8" } },
     { "type": "waitFor", "target": { "role": "heading", "name": "Dub Vault" } }
   ],
   "add-holik": [

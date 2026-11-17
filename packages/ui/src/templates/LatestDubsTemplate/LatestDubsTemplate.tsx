@@ -11,6 +11,7 @@ import { FilterTab } from "../../atoms/FilterTab/FilterTab";
 import { Pagination, usePagination } from "../../molecules/Pagination/Pagination";
 import type { Dub } from "../communityTypes";
 import type { MediaKind } from "../../types/domain";
+import { matchesOwnedFile, matchesOwnedPack } from "../../utils/collectionFilters";
 import { formatLocalTimestamp, formatRelativeTime } from "../templateFormatters";
 import { TrackArtwork } from "../shared/TrackArtwork";
 import { DubCard } from "../../organisms/DubCard/DubCard";
@@ -57,6 +58,7 @@ export interface LatestDubsTemplateProps {
   query?: string;
   onQueryChange?: (query: string) => void;
   filters?: DubSearchFilters;
+  quickTags?: string[];
   onFiltersChange?: (filters: DubSearchFilters) => void;
   fileTypes?: string[];
   isSearching?: boolean;
@@ -72,6 +74,7 @@ export interface LatestDubsTemplateProps {
   showIntro?: boolean;
   compactHeader?: boolean;
   prioritizeAList?: boolean;
+  aListOnly?: boolean;
   queryAlreadyFiltered?: boolean;
   showDistributionFilter?: boolean;
   currentUsername?: string;
@@ -115,6 +118,7 @@ export function LatestDubsTemplate({
   query = "",
   onQueryChange,
   filters = createEmptyDubSearchFilters(),
+  quickTags,
   onFiltersChange,
   fileTypes,
   isSearching,
@@ -130,6 +134,7 @@ export function LatestDubsTemplate({
   showIntro = true,
   compactHeader = false,
   prioritizeAList = false,
+  aListOnly = false,
   queryAlreadyFiltered = false,
   showDistributionFilter = true,
   currentUsername,
@@ -157,6 +162,7 @@ export function LatestDubsTemplate({
       .filter((pack) => pack.status === "published" && `${pack.title} ${pack.description} ${pack.kind === "vocal" ? "Vocal Pack" : pack.kind === "sample" ? "Sample Pack" : "Dub Pack"}`.toLocaleLowerCase().includes(needle))
       .flatMap((pack) => pack.items.map(({ dub }) => dub.id)) : []);
     return [...dubs]
+      .filter((dub) => !aListOnly || dub.distribution === "alist")
       .filter(
         (dub) =>
           queryAlreadyFiltered || !needle || matchingPackDubIds.has(dub.id) ||
@@ -170,11 +176,26 @@ export function LatestDubsTemplate({
           ? Date.parse(b.uploadedAt) - Date.parse(a.uploadedAt)
           : b.likes - a.likes),
       );
-  }, [dubs, order, query, prioritizeAList, queryAlreadyFiltered, packs, crateId, onPlayPack, onOpenPack]);
+  }, [dubs, order, query, prioritizeAList, aListOnly, queryAlreadyFiltered, packs, crateId, onPlayPack, onOpenPack]);
   const visibleDubIds = useMemo(() => new Set(visibleDubs.map((dub) => dub.id)), [visibleDubs]);
   const entries = useMemo(() => {
     type Entry = { type: "dub"; dub: Dub } | { type: "pack"; pack: DubPack };
     if (hasViewSwitch && !packsView) return visibleDubs.map((dub): Entry => ({ type: "dub", dub }));
+    if (aListOnly) {
+      const packFilters = { ...filters, distributions: ["alist" as const], mediaKind };
+      const matchingPacks = packs.filter((pack) => pack.status === "published" && pack.distribution === "alist"
+        && (!mediaKind || pack.kind === mediaKind) && (matchesOwnedPack(pack, query, packFilters)
+          || pack.items.some(({ dub }) => matchesOwnedFile(dub, query, { ...packFilters, mediaKind: undefined, distributions: [dub.distribution ?? "worldwide"] }))));
+      const members = new Set(matchingPacks.flatMap((pack) => pack.items.map(({ dub }) => dub.id)));
+      const result: Entry[] = [
+        ...matchingPacks.map((pack): Entry => ({ type: "pack", pack })),
+        ...(!packsView ? visibleDubs.filter((dub) => !members.has(dub.id)).map((dub): Entry => ({ type: "dub", dub })) : []),
+      ];
+      const score = (entry: Entry) => order === "liked"
+        ? entry.type === "dub" ? entry.dub.likes : entry.pack.items.reduce((total, { dub }) => total + dub.likes, 0)
+        : Date.parse(entry.type === "dub" ? entry.dub.uploadedAt : entry.pack.createdAt);
+      return result.sort((a, b) => score(b) - score(a));
+    }
     const result: Entry[] = [];
     const added = new Set<string>();
     const packsByDub = new Map<string, DubPack[]>();
@@ -197,7 +218,7 @@ export function LatestDubsTemplate({
       }
     }
     return result;
-  }, [visibleDubs, packs, crateId, onPlayPack, onOpenPack, hasViewSwitch, packsView, mediaKind]);
+  }, [visibleDubs, packs, crateId, onPlayPack, onOpenPack, hasViewSwitch, packsView, mediaKind, aListOnly, filters, query, order]);
   const pagination = usePagination(entries, `${query}|${order}|${crateId ?? ""}|${JSON.stringify(filters)}|${view}`);
 
   const browseControls = (
@@ -242,7 +263,7 @@ export function LatestDubsTemplate({
                 <ChevronDown aria-hidden="true" />
               </label>
             </div>
-            <DubSearch mediaKind={mediaKind} resultLabel={packsView ? "packs" : undefined} query={query} onQueryChange={(value) => onQueryChange?.(value)} filters={filters} onFiltersChange={(value) => onFiltersChange?.(value)} onSearch={onSearch} fileTypes={fileTypes} resultCount={packsView ? entries.length : visibleDubs.length} isSearching={isSearching} error={searchError} showDistributionFilter={showDistributionFilter} />
+            <DubSearch mediaKind={mediaKind} resultLabel={packsView ? "packs" : undefined} query={query} onQueryChange={(value) => onQueryChange?.(value)} filters={filters} quickTags={quickTags} onFiltersChange={(value) => onFiltersChange?.(value)} onSearch={onSearch} fileTypes={fileTypes} resultCount={packsView ? entries.length : visibleDubs.length} isSearching={isSearching} error={searchError} showDistributionFilter={showDistributionFilter} />
           </>
         )}
       </DubSearchToolbar>

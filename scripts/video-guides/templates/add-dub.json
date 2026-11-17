@@ -69,7 +69,7 @@
       "caption": "9. Open Your Dubs to find and manage your upload.",
       "actions": [
         { "type": "navigate", "destination": "my-dubs" },
-        { "type": "waitFor", "target": { "role": "heading", "name": "Your Dubs" } },
+        { "type": "waitFor", "target": { "role": "heading", "name": "My Uploaded Dubs" } },
         { "type": "waitFor", "target": { "role": "region", "name": "Audio player: {{trackTitle}}" } }
       ],
       "holdMs": 6500

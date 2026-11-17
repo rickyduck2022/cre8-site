@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
-import { layers, lightThemeTokens, semanticTokens } from "../../tokens/src/index";
+import { layers, lightThemeTokens, semanticTokens, themeColors } from "../../tokens/src/index";
 import tokens from "../../tokens/src/tokens.json";
 
 it("keeps tutorial sheets above app chrome and below the focus overlay with synchronized layer tokens", () => {
@@ -16,6 +16,7 @@ it("keeps tutorial sheets above app chrome and below the focus overlay with sync
 
 it("keeps every semantic colour role identical in CSS, TypeScript and JSON", () => {
   expect(tokens.semantic).toEqual(semanticTokens);
+  expect(tokens.color).toEqual(themeColors);
   const css = readFileSync(resolve("..", "tokens", "src", "theme.css"), "utf8");
   const style = document.createElement("style");
   style.textContent = css;
@@ -23,6 +24,11 @@ it("keeps every semantic colour role identical in CSS, TypeScript and JSON", () 
   try {
     const root = Array.from(style.sheet?.cssRules ?? []).find((rule) => rule instanceof CSSStyleRule && rule.selectorText === ":root");
     if (!(root instanceof CSSStyleRule)) throw new Error("Missing semantic token root");
+    for (const [group, shades] of Object.entries(themeColors)) {
+      for (const [shade, value] of Object.entries(shades)) {
+        expect(root.style.getPropertyValue(`--color-${group}-${shade}`).trim()).toBe(value);
+      }
+    }
     for (const [group, roles] of Object.entries(semanticTokens)) {
       for (const [role, value] of Object.entries(roles)) {
         expect(root.style.getPropertyValue(`--${group}-${role}`).trim(), `--${group}-${role}`).toBe(value);

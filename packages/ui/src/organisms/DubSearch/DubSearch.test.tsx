@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { createEmptyDubSearchFilters, DubSearch, getDubSearchFilterCount } from "./DubSearch";
 
 beforeAll(() => {
@@ -14,6 +15,52 @@ afterEach(() => {
 });
 
 describe("DubSearch", () => {
+  it("applies quick styles immediately and synchronizes them with draft Apply, Cancel and Clear", () => {
+    const changed = vi.fn();
+    const onSearch = vi.fn();
+    const initial = { ...createEmptyDubSearchFilters(), minBpm: "170", fileType: "WAV" };
+    function Search() {
+      const [filters, setFilters] = useState(initial);
+      return <DubSearch query="Break" onQueryChange={vi.fn()} quickTags={["Jungle", "Liquid"]}
+        filters={filters} onFiltersChange={(next) => { changed(next); setFilters(next); }} onSearch={onSearch} resultCount={3} />;
+    }
+    render(<Search />);
+    const quick = () => within(screen.getByRole("group", { name: "Quick styles · match any" }));
+    fireEvent.click(quick().getByRole("button", { name: "Jungle" }));
+    fireEvent.click(quick().getByRole("button", { name: "Liquid" }));
+    expect(changed).toHaveBeenLastCalledWith({ ...initial, tags: ["Jungle", "Liquid"] });
+    expect(onSearch).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("searchbox")).toHaveValue("Break");
+    fireEvent.click(quick().getByRole("button", { name: "Jungle" }));
+    expect(changed).toHaveBeenLastCalledWith({ ...initial, tags: ["Liquid"] });
+    fireEvent.click(screen.getByRole("button", { name: "Filters, 3 active" }));
+    expect(screen.queryByRole("group", { name: "Quick styles · match any" })).not.toBeInTheDocument();
+    const draft = within(screen.getByRole("group", { name: "Tags · match any" }));
+    expect(draft.getByRole("button", { name: "Liquid" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(draft.getByRole("button", { name: "Jungle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(quick().getByRole("button", { name: "Jungle" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Filters, 3 active" }));
+    fireEvent.click(screen.getByRole("button", { name: "Jungle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    expect(quick().getByRole("button", { name: "Jungle" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Remove Jungle filter" }));
+    expect(quick().getByRole("button", { name: "Jungle" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(quick().getByRole("button", { name: "Liquid" }));
+    expect(changed).toHaveBeenLastCalledWith(initial);
+    fireEvent.click(quick().getByRole("button", { name: "Jungle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(changed).toHaveBeenLastCalledWith(createEmptyDubSearchFilters());
+    expect(quick().getByRole("button", { name: "Jungle" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("omits quick styles unless nonempty collection choices are supplied", () => {
+    const props = { query: "", onQueryChange: vi.fn(), filters: createEmptyDubSearchFilters(), onFiltersChange: vi.fn(), resultCount: 0 };
+    const { rerender } = render(<DubSearch {...props} />);
+    expect(screen.queryByRole("group", { name: "Quick styles · match any" })).not.toBeInTheDocument();
+    rerender(<DubSearch {...props} quickTags={[]} />);
+    expect(screen.queryByRole("group", { name: "Quick styles · match any" })).not.toBeInTheDocument();
+  });
   it("applies selected distribution, tag, BPM, format, and bitrate filters only on submit", () => {
     const onFiltersChange = vi.fn();
     render(<DubSearch query="" onQueryChange={vi.fn()} filters={createEmptyDubSearchFilters()} onFiltersChange={onFiltersChange} fileTypes={["MP3", "WAV"]} resultCount={12} />);

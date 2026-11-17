@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useContext, useState, type ComponentProps } from "react";
 import { BrowseChromeContext } from "../../foundations/BrowseChromeContext";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -18,7 +18,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const frame = { placement: "floating" as const, position: "initial" as const, size: null };
 const savedWindow = (id: string, order: number, extra: Partial<SavedWindow> = {}): SavedWindow =>
   ({ id, order, dockOrder: order, title: null, frame, restoreFrame: null, group: null, minimized: false, ...extra });
-const layout = (windows: SavedWindow[] = []): WindowWorkspace => ({ version: 1, windows, dockWidths: {}, playerTrackId: null });
+const layout = (windows: SavedWindow[] = []): WindowWorkspace => ({ version: 1, mode: "explorer", windows, dockWidths: {}, playerTrackId: null });
 const studio = (): WindowWorkspace => ({
   ...layout([savedWindow("pack:root", 1)]), mode: "explorer", explorerIntroduced: true,
   workspaces: [
@@ -43,7 +43,7 @@ function Harness({ initial, save = vi.fn(), onGroup = vi.fn(), pause = vi.fn(), 
     setOpened((previous) => [...new Set([...previous, id])]); activate(id);
     setRequests((previous) => ({ ...previous, [id]: (previous[id] ?? 0) + 1 }));
   };
-  return <Workspace initialWorkspace={initial} onWorkspaceChange={save} activeWindowId={stack.at(-1)} onActiveGroupChange={onGroup}
+  return <Workspace mode={initial?.mode ?? "explorer"} initialWorkspace={initial} onWorkspaceChange={save} activeWindowId={stack.at(-1)} onActiveGroupChange={onGroup}
     restoreOnEntry={restoreOnEntry} restorationReady={restorationReady}
     featureWindows={{ stack, onActivate: activate }}
     dependencies={["pack:root", "pack:one", "track:two", "track:new", "pack:other", "pack:reference", "pack:new"].map((id) => ({ id, title: id, onOpen: () => open(id) }))}>
@@ -66,7 +66,10 @@ function browse(title: string) {
   fireEvent.click(within(explorer()).getByRole("button", { name: `Manage workspace: ${title}`, exact: true }));
 }
 function openSelected() { fireEvent.click(within(explorer()).getByRole("button", { name: "Open Workspace", exact: true })); }
-function workspaces() { fireEvent.click(screen.getByRole("button", { name: "Workspaces", exact: true })); }
+function workspaces() {
+  if (!screen.queryByRole("button", { name: "Workspaces", exact: true })) fireEvent.click(screen.getByRole("button", { name: "Show window manager" }));
+  fireEvent.click(screen.getByRole("button", { name: "Workspaces", exact: true }));
+}
 
 it("starts mobile workspace controls minimized and keeps manual state independent of browsing and focus", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
@@ -74,7 +77,7 @@ it("starts mobile workspace controls minimized and keeps manual state independen
     const browse = useContext(BrowseChromeContext)!;
     return <><button onClick={() => browse.setCompact(true)}>Browse down</button><button onClick={() => browse.setCompact(false)}>Browse up</button></>;
   }
-  render(<Workspace initialWorkspace={{ ...layout(), mode: "simple" }}><BrowseControls /></Workspace>);
+  render(<Workspace initialWorkspace={layout()} restoreOnEntry><BrowseControls /></Workspace>);
   const toggle = () => screen.getByRole("button", { name: /^(Show|Minimize) window manager$/ });
   expect(screen.queryByRole("navigation", { name: "Workspace Explorer", exact: true })).not.toBeInTheDocument();
   expect(toggle()).toHaveAttribute("aria-expanded", "false");
@@ -98,12 +101,44 @@ it("does not collapse mobile workspace naming while browsing", () => {
     const browse = useContext(BrowseChromeContext)!;
     return <button onClick={() => browse.setCompact(true)}>Browse down</button>;
   }
-  render(<Workspace initialWorkspace={{ ...layout(), mode: "simple" }}><BrowseDown /></Workspace>);
+  render(<Workspace initialWorkspace={layout()} restoreOnEntry><BrowseDown /></Workspace>);
   fireEvent.click(screen.getByRole("button", { name: "Show window manager" }));
   fireEvent.click(screen.getByRole("button", { name: "Save Workspace", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Browse down" }));
   expect(screen.getByRole("textbox", { name: "Workspace name" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Show workspace controls" })).not.toBeInTheDocument();
+});
+
+it("collapses mobile workspace controls to one icon without closing windows or losing drafts", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const pause = vi.fn();
+  render(<Harness initial={layout([savedWindow("pack:one", 0)])} pause={pause} playing />);
+  workspaces(); browse("Draft Workspace"); openSelected();
+  const manager = screen.getByRole("navigation", { name: "Window manager" });
+  const draft = screen.getByLabelText("pack:one draft");
+  fireEvent.change(draft, { target: { value: "Still editing" } });
+  const expectIconOnly = () => {
+    expect(manager).toHaveClass("workspace-runtime--icon");
+    expect(within(manager).getAllByRole("button")).toHaveLength(1);
+    expect(within(manager).getByRole("button", { name: "Show window manager" }).textContent).toBe("");
+    expect(screen.queryByRole("button", { name: "Workspaces", exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Explorer", exact: true })).not.toBeInTheDocument();
+  };
+  expectIconOnly();
+  fireEvent.click(within(manager).getByRole("button", { name: "Show window manager" }));
+  expect(manager).not.toHaveClass("workspace-runtime--icon");
+  expect(screen.getByRole("button", { name: "Workspaces", exact: true })).toBeVisible();
+  fireEvent.click(within(manager).getByRole("button", { name: "Minimize window manager" }));
+  expectIconOnly();
+  expect(screen.getByLabelText("pack:one draft")).toBe(draft);
+  expect(draft).toHaveValue("Still editing");
+  expect(screen.getByRole("dialog", { name: "pack:one", exact: true })).toBeVisible();
+  expect(pause).not.toHaveBeenCalled();
+  fireEvent.pointerDown(screen.getByRole("button", { name: "New app window" }));
+  expectIconOnly();
+  expect(screen.queryByRole("button", { name: "Show windows", exact: true })).not.toBeInTheDocument();
+  fireEvent.click(within(manager).getByRole("button", { name: "Show window manager" }));
+  expect(within(manager).getByRole("button", { name: "Show windows", exact: true })).toBeVisible();
 });
 
 it.each([390, 1440])("groups manager entries by media with clear headers without splitting mixed tabs at %ipx", (width) => {
@@ -121,7 +156,7 @@ it.each([390, 1440])("groups manager entries by media with clear headers without
   const initial: WindowWorkspace = { ...layout(entries.map((entry, order) => savedWindow(entry.id, order, {
     ...(entry.id.startsWith("mixed-") ? { group: "mixed", groupTitle: "Production" } : {}),
     minimized: entry.id === "dub-two",
-  }))), mode: "simple" };
+  }))), mode: "explorer" };
   function MediaManager() {
     const [opened, setOpened] = useState(entries);
     return <Workspace initialWorkspace={initial}>
@@ -132,14 +167,14 @@ it.each([390, 1440])("groups manager entries by media with clear headers without
     </Workspace>;
   }
   render(<MediaManager />);
-  if (width > 760) fireEvent.click(within(explorer()).getByRole("button", { name: "Minimize Workspace Explorer" }));
+  browse("Draft Workspace"); openSelected();
   const manager = screen.getByRole("navigation", { name: "Window manager" });
   const show = within(manager).queryByRole("button", { name: "Show window manager" });
   if (show) fireEvent.click(show);
   expect(within(manager).getAllByRole("heading", { level: 3 }).map((entry) => entry.textContent)).toEqual(["Dubs", "Samples", "Vocals", "Mixed & other windows"]);
   const dubs = within(manager).getByRole("list", { name: "Dubs windows" });
   expect(within(dubs).getByRole("button", { name: "Focus dub-one", exact: true })).toBeVisible();
-  expect(within(dubs).getByRole("button", { name: "Restore dub-two", exact: true })).toBeVisible();
+  expect(within(dubs).getByRole("button", { name: "Focus dub-two", exact: true })).toBeVisible();
   expect(within(dubs).queryByRole("button", { name: "Focus mixed-dub", exact: true })).not.toBeInTheDocument();
   expect(within(within(manager).getByRole("list", { name: "Samples windows" })).getByRole("button", { name: "Focus sample", exact: true })).toBeVisible();
   const vocals = within(manager).getByRole("list", { name: "Vocals windows" });
@@ -302,32 +337,33 @@ it("keeps dependencies after closing a window and reopens them without duplicati
   ]) })));
 });
 
-it("starts Simple mode directly in Draft and introduces Explorer before enabling it", () => {
-  render(<Harness />);
-  expect(screen.getByRole("dialog", { name: "pack:root" })).toBeVisible();
-  expect(within(explorer()).getByRole("heading", { name: "Draft Workspace" })).toBeVisible();
-  fireEvent.click(within(explorer()).getByRole("button", { name: "Minimize Workspace Explorer" }));
-  fireEvent.click(screen.getByRole("button", { name: "Explorer", exact: true }));
-  expect(within(explorer()).getByRole("heading", { name: "Choose how you work" })).toBeVisible();
-  fireEvent.click(within(explorer()).getByRole("button", { name: "Enable Explorer" }));
-  expect(within(explorer()).getByRole("button", { name: "Open workspace: Draft Workspace" })).toBeVisible();
+it("keeps all window-manager surfaces and restored dialogs suspended in Simple mode", () => {
+  render(<Harness initial={{ ...studio(), mode: "simple" }} restoreOnEntry />);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Window manager" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Workspace Explorer", exact: true })).not.toBeInTheDocument();
+  expect(screen.queryByRole("complementary", { name: "Workspace and player" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "New app window" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-it("switches modes without discarding independent drafts or saved dependency membership", () => {
-  render(<Harness initial={studio()} />);
+it("switches controlled modes without discarding independent drafts or saved dependency membership", () => {
+  let switchMode: (mode: "simple" | "explorer") => void;
+  function Controlled() {
+    const [mode, setMode] = useState<"simple" | "explorer">("explorer");
+    switchMode = setMode;
+    return <Workspace mode={mode} initialWorkspace={studio()}><FloatingWindow windowId="track:two" title="track:two" onClose={() => undefined}>
+      <label>track:two draft<input defaultValue="Keep my draft" /></label>
+    </FloatingWindow></Workspace>;
+  }
+  render(<Controlled />);
   browse("Studio"); openSelected();
   const draft = screen.getByLabelText("track:two draft");
   fireEvent.change(draft, { target: { value: "Preserved" } });
-  workspaces();
-  fireEvent.click(within(explorer()).getByText("Explorer settings"));
-  fireEvent.click(within(explorer()).getByRole("button", { name: "Simple mode (off)" }));
-  expect(screen.getByRole("dialog", { name: "pack:root" })).toBeVisible();
+  act(() => switchMode("simple"));
   expect(screen.queryByRole("dialog", { name: "track:two" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Explorer", exact: true }));
-  fireEvent.click(within(explorer()).getByText("Explorer settings"));
-  fireEvent.click(within(explorer()).getByRole("button", { name: "Simple mode (on)" }));
-  browse("Studio"); openSelected();
+  expect(screen.queryByRole("navigation", { name: "Workspace Explorer", exact: true })).not.toBeInTheDocument();
+  act(() => switchMode("explorer"));
   expect(screen.getByLabelText("track:two draft")).toBe(draft);
   expect(draft).toHaveValue("Preserved");
 });
@@ -397,9 +433,9 @@ it("saves a named workspace without closing its windows or changing its drafts",
   expect(screen.queryByRole("navigation", { name: "Workspace Explorer", exact: true })).not.toBeInTheDocument();
 });
 
-it("names and saves a running Simple Draft without hiding or recreating its windows", () => {
+it("names and saves a running Draft without hiding or recreating its windows", () => {
   const save = vi.fn();
-  render(<Harness initial={{ ...layout([savedWindow("pack:root", 1)]), mode: "simple" }} save={save} />);
+  render(<Harness initial={layout([savedWindow("pack:root", 1)])} save={save} />);
   openSelected();
   const manager = screen.getByRole("navigation", { name: "Window manager" });
   const draft = screen.getByLabelText("pack:root draft");
@@ -618,7 +654,7 @@ it("does not prompt after reloading an unchanged saved workspace", () => {
 
 it("retains a saved Draft checkpoint after ownership migration and closes it without prompting", async () => {
   const save = vi.fn();
-  render(<Harness initial={{ ...layout([savedWindow("pack:root", 1)]), mode: "simple" }} save={save} />);
+  render(<Harness initial={layout([savedWindow("pack:root", 1)])} save={save} />);
   openSelected();
   const manager = screen.getByRole("navigation", { name: "Window manager" });
   fireEvent.click(within(manager).getByRole("button", { name: "Save Workspace", exact: true }));
@@ -702,7 +738,7 @@ it.each(["Save", "Discard"])("closes a named workspace with %s and persists the 
 
 it("saves and closes Draft after prompting for a workspace name", async () => {
   const save = vi.fn();
-  render(<Harness initial={{ ...layout([savedWindow("pack:root", 1)]), mode: "simple" }} save={save} />);
+  render(<Harness initial={layout([savedWindow("pack:root", 1)])} save={save} />);
   openSelected();
   const manager = screen.getByRole("navigation", { name: "Window manager" });
   fireEvent.click(within(manager).getByRole("button", { name: "Close Workspace", exact: true }));
@@ -716,7 +752,7 @@ it("saves and closes Draft after prompting for a workspace name", async () => {
 
 it("discards newly added Draft membership while retaining its opening layout", async () => {
   const save = vi.fn();
-  render(<Harness initial={{ ...layout([savedWindow("pack:root", 1)]), mode: "simple" }} save={save} />);
+  render(<Harness initial={layout([savedWindow("pack:root", 1)])} save={save} />);
   openSelected();
   fireEvent.click(screen.getByRole("button", { name: "New app window" }));
   const manager = screen.getByRole("navigation", { name: "Window manager" });
@@ -892,7 +928,7 @@ it.each([false, true])("reopens a closed saved minimized window on the first req
 });
 
 it("opens Draft for a new account and keeps a launcher available after minimizing", () => {
-  render(<Workspace><main>App</main></Workspace>);
+  render(<Workspace mode="explorer"><main>App</main></Workspace>);
   expect(within(explorer()).getByRole("heading", { name: "Draft Workspace" })).toBeVisible();
   expect(within(explorer()).getByText("Add content").closest("details")).toHaveAttribute("open");
   fireEvent.click(within(explorer()).getByRole("button", { name: "Minimize Workspace Explorer" }));
@@ -978,7 +1014,7 @@ it("temporarily hides windows outside and restores the workspace on a new reques
 
 it("reveals temporarily hidden windows from the manager without opening another dependency", () => {
   render(<Harness />);
-  fireEvent.click(within(explorer()).getByRole("button", { name: "Minimize Workspace Explorer" }));
+  openSelected();
   const draft = screen.getByLabelText("pack:root draft");
   fireEvent.pointerDown(screen.getByRole("button", { name: "New app window" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -1005,8 +1041,8 @@ it.each(["Focus group: Production", "Focus track:two", "Focus pack:other"])("rev
 
 it("preserves media backgrounds and busy close safeguards in the running manager", () => {
   const close = vi.fn();
-  render(<Workspace><FloatingWindow title="Busy sample" windowId="track:busy" kind="sample" active order={1} onActivate={vi.fn()} onClose={close} closeDisabled>Content</FloatingWindow></Workspace>);
-  fireEvent.click(within(explorer()).getByRole("button", { name: "Minimize Workspace Explorer" }));
+  render(<Workspace mode="explorer"><FloatingWindow title="Busy sample" windowId="track:busy" kind="sample" active order={1} onActivate={vi.fn()} onClose={close} closeDisabled>Content</FloatingWindow></Workspace>);
+  openSelected();
   const manager = screen.getByRole("navigation", { name: "Window manager" });
   const card = within(manager).getByRole("region", { name: "Open window: Busy sample" }).closest(".workspace-card");
   expect(card).toHaveClass("workspace-card--sample", "workspace-card--open");
@@ -1033,13 +1069,13 @@ it.each([false, true])("supports fullscreen browsing, grouped previews and selec
 });
 
 it("keeps notifications and uploads independent of the workspace browser", () => {
-  render(<Workspace activityWindows={<section aria-label="Activity">Uploading</section>}><main>App</main></Workspace>);
+  render(<Workspace mode="explorer" activityWindows={<section aria-label="Activity">Uploading</section>}><main>App</main></Workspace>);
   expect(screen.getByRole("region", { name: "Activity" })).toBeVisible();
 });
 
 it("keeps the collapsed player rail accessible and expands workspace browsing in the same bar", () => {
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
-  render(<Workspace sidebarContent={<section aria-label="Global player">Playback</section>} sidebarCollapsed><main>App</main></Workspace>);
+  render(<Workspace mode="explorer" sidebarContent={<section aria-label="Global player">Playback</section>} sidebarCollapsed><main>App</main></Workspace>);
   const sidebar = screen.getByRole("complementary", { name: "Workspace and player" });
   expect(sidebar).toContainElement(screen.getByRole("region", { name: "Global player" }));
   expect(sidebar).toContainElement(explorer());
@@ -1072,8 +1108,8 @@ it.each([false, true])("restores the persisted workspace management viewer witho
   await waitFor(() => expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ viewedWorkspaceId: "reference" })));
 });
 
-it.each(["missing", "studio"])("uses Draft when the remembered workspace is unavailable or Simple mode is enabled: %s", (id) => {
-  render(<Harness initial={{ ...studio(), viewedWorkspaceId: id, ...(id === "studio" ? { mode: "simple" } : {}) }} />);
+it("uses Draft when the remembered workspace is unavailable", () => {
+  render(<Harness initial={{ ...studio(), viewedWorkspaceId: "missing" }} />);
   expect(within(explorer()).getByRole("heading", { name: "Draft Workspace" })).toBeVisible();
 });
 
@@ -1184,9 +1220,9 @@ it("waits for async account hydration before offering restoration or publishing 
   expect(save).not.toHaveBeenCalled();
 });
 
-it("starts new accounts directly in an empty Draft without a chooser", () => {
+it("starts new Explorer accounts directly in an empty Draft without a chooser", () => {
   const save = vi.fn();
-  render(<Workspace restoreOnEntry onWorkspaceChange={save}><main>App</main></Workspace>);
+  render(<Workspace mode="explorer" restoreOnEntry onWorkspaceChange={save}><main>App</main></Workspace>);
   expect(screen.queryByRole("navigation", { name: "Workspace Explorer", exact: true })).not.toBeInTheDocument();
   const manager = screen.getByRole("navigation", { name: "Window manager" });
   expect(within(manager).getByRole("heading", { name: "Draft Workspace" })).toBeVisible();

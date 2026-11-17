@@ -17,6 +17,7 @@ pnpm.cmd --filter @craft/ui exec vitest run src\organisms\Window\Window.test.tsx
 
 # JSON-mode API regressions with isolated test fixtures.
 node --test apps\api\test\packs.test.mjs apps\api\test\windowWorkspace.test.mjs
+node --test apps\api\test\accounts.test.mjs apps\api\test\community-postgres.test.mjs
 
 # UI source changes must be built before app integration tests importing dist.
 pnpm.cmd --filter @craft/ui build
@@ -39,6 +40,7 @@ currently syntax-check the main server; they are not substitutes for behavior te
 | --- | --- |
 | Window/group/dock interactions | [Window tests](../../packages/ui/src/organisms/Window/Window.test.tsx), [docking](../../packages/ui/src/organisms/Window/WindowDocking.test.tsx) |
 | Workspace journey and persistence | [Workspace tests](../../packages/ui/src/workspaces/Workspace/Workspace.test.tsx), [API layout tests](../../apps/api/test/windowWorkspace.test.mjs), [app opens](../../packages/ui/src/AppOpenPack.test.tsx) |
+| Simple/Explorer boundary and journey parity | [Simple app journeys](../../packages/ui/src/AppSimpleMode.test.tsx), [mode transitions](../../packages/ui/src/workspaces/Workspace/Workspace.test.tsx), [private delivery](../../packages/ui/src/AppOpenPack.test.tsx) |
 | Main/window audio contexts | [hook tests](../../packages/ui/src/useAudioPlayback.test.tsx), [AppPlayer](../../packages/ui/src/AppPlayer.test.tsx) |
 | Uploads, packs and Vocal compatibility | [Packs](../../packages/ui/src/Packs.test.tsx), [SampleVault](../../packages/ui/src/SampleVault.test.tsx), [API packs](../../apps/api/test/packs.test.mjs) |
 | Onboarding and spotlight behavior | [AppOnboarding](../../packages/ui/src/AppOnboarding.test.tsx), [TutorialFocus](../../packages/ui/src/TutorialFocus.test.tsx), [API onboarding](../../apps/api/test/onboarding.test.mjs) |
@@ -50,12 +52,25 @@ Contract tests inspect selectors/values on disk. Update them only for intentiona
 behavior changes, not merely to conceal a failing assertion. Some integration
 mocks deliberately omit page children; feed interactions belong in suitable
 composition tests rather than broadening every player mock.
+Window-specific fixtures must explicitly select Explorer. New accounts default
+to Simple with ordinary dialogs/pages; absence of the manager is intentional,
+not a reason to restore the former Simple-as-Draft fixture behavior.
 
 ## API isolation and optional database tests
 
 JSON tests should create temporary data/media/public-audio directories, start
 `createApiServer` on an ephemeral loopback port and clean up their own resources.
 Never use shared development records or run `dev:purge` as a test setup.
+
+Account tests inject a captured mailbox and clock into `createApiServer` for
+recovery verification. Signup without email must also work without a mail service,
+and artist uploads must not depend on verification. Exercise the real
+`/api/account/verify` operation for recovery; do not add a verification bypass. Cover purpose/expiry/replay,
+multi-session/socket revocation, provider/restart retries and failed persistence.
+The guide recorder also injects a local mailbox: `openVerificationEmail` opens its
+captured link, followed by the real UI confirmation. It never sends real mail.
+`pnpm.cmd guides:test` covers template/action contracts and real isolated fixture
+registration, verification, publication and member receipt.
 
 `pnpm.cmd --filter @craft/api db:test` is an explicit opt-in integration suite.
 It requires a disposable loopback database named `cre8_community_test_<suffix>`,

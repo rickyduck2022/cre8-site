@@ -64,6 +64,14 @@ Next validates and uploads pending files; retries target failures, not successfu
 files. Never silently omit pending/failed files at publication. Sample/Vocal
 publication requires uploader-supplied licence text, included in the ZIP.
 
+First-publish Private delivery uses the shared
+[PrivateDeliveryField](../../packages/ui/src/molecules/PrivateDeliveryField/PrivateDeliveryField.tsx).
+App coordinates publication separately from group/individual delivery and keeps
+retry state keyed to the published release; PackEditor's first-publication
+callback is distinct from draft/edit saves. Explicit group-upload release grants
+do not bypass invitation acceptance for chat history. See the
+[delivery contract](../features/group-conversations.md#private-publishing).
+
 An owned pack can edit/upload inside its stable window. Busy load/upload/save and
 dirty editor close guards are not bypassed by workspace navigation/deletion.
 Uploaded files are separately persisted; cancelling the form is not a transaction
@@ -106,7 +114,22 @@ Core modules:
 - Workspaces are flat peers: Draft plus named workspaces. Opening activates the
   complete workspace; Manage separately edits its catalog.
 - Startup recovery does not auto-play or reveal saved windows before the
-  resume/start-empty choice in Explorer mode. Simple mode uses Draft.
+  resume/start-empty choice in Explorer mode. Simple is a normal page/dialog
+  app, not a running Draft.
+- [AppModeContext](../../packages/ui/src/foundations/AppModeContext.tsx) supplies
+  the account-bound presentation mode and live transition guards. App owns mode
+  changes; Workspace supports the controlled mode and suspends its layers.
+  Suspended layers keep layouts/content mounted but disable focus, outside
+  interaction, drag/resize, active-group reporting and layout publication.
+  Account hydration must not be interpreted as a user-requested mode switch.
+- Simple routes file/pack opens to native detail dialogs, profiles/Messenger to
+  pages, notifications to toasts/history and uploads to inline/form feedback.
+  Shared Modal only becomes a feature window in Explorer. Editors register
+  busy/discard guards; a cancelled switch leaves both mode and edits unchanged.
+- Mode saves reuse the layout persistence adapter and preserve all Explorer
+  ownership, layouts, active/viewed IDs and checkpoints. Returning to Explorer
+  resumes the session without changing audible audio; Simple never writes player
+  positioning preferences. Reload restores layout, not unsaved forms or autoplay.
 - A dependency has one owner. Transfers retain whole-group membership/drafts;
   legacy nested workspace shells are migration data, not current UI.
 - Automatic recovery snapshots and last explicit Save checkpoints differ.
@@ -125,8 +148,14 @@ before changing any lifecycle, saved-layout or transfer logic.
 ## Library, friends, Messenger and activity
 
 [LibraryTemplate](../../packages/ui/src/templates/LibraryTemplate/LibraryTemplate.tsx)
-handles listening collections; download-history My Library is distinct from
-authorized Full Library. [Crates](../features/crates.md) retain UI/API code but
+handles listening collections. App derives each personal vault from the union
+of real download IDs and liked IDs, resolved against current accessible tracks
+and scoped by media kind. `vaultKind` supplies its presentation; actual download
+dates remain optional, never synthesized for liked-only files. Full Library
+remains the separate all-accessible view. Media menus contain personal-vault
+and owned-upload routes; All Uploads lives under Your space. A List feed routes
+remain directly accessible but are not navigation entries.
+[Crates](../features/crates.md) retain UI/API code but
 are deferred from app navigation and are not an advertised live workflow.
 
 Friends and messages are wired through `useCommunity`,
@@ -135,6 +164,12 @@ Friends and messages are wired through `useCommunity`,
 REST performs mutations and paged message reads; `/api/chat` delivers authorized
 community snapshots and reconnects. Access redaction applies to attachments too.
 Unsending a message is not equivalent to revoking a private media grant.
+
+[Private group conversations](../features/group-conversations.md) have a separate
+identity and canonical history, accepted invitations and a 20-person limit
+including pending invitations. The creator manages membership; closing archives
+the group for current members. Direct conversations retain their existing IDs.
+Group membership does not retrospectively grant access to restricted media.
 
 [ActivityWindows](../../packages/ui/src/organisms/NotificationViewport/ActivityWindows.tsx)
 and [useNotifications](../../apps/web/src/hooks/useNotifications.ts) compose

@@ -6,9 +6,9 @@ const directory = dirname(fileURLToPath(import.meta.url));
 const defaults = JSON.parse(readFileSync(resolve(directory, "defaults.json"), "utf8"));
 const profiles = JSON.parse(readFileSync(resolve(directory, "profiles.json"), "utf8"));
 const fragments = JSON.parse(readFileSync(resolve(directory, "fragments.json"), "utf8"));
-const actionTypes = new Set(["click", "fill", "waitFor", "upload", "select", "navigate", "captureLink", "visit", "download", "press"]);
-const destinations = new Set(["dubs", "samples", "library", "profile", "messenger", "buddies", "my-dubs", "my-samples", "shared-with-me", "shared-samples", "alist-application", "alist"]);
-const runtimeVariables = new Set(["demoPassword", "sharedUrl"]);
+const actionTypes = new Set(["click", "fill", "waitFor", "upload", "select", "navigate", "captureLink", "visit", "download", "press", "openVerificationEmail"]);
+const destinations = new Set(["dubs", "samples", "library", "my-dub-vault", "my-sample-vault", "my-vocal-vault", "profile", "messenger", "buddies", "my-dubs", "my-samples", "shared-with-me", "shared-samples", "alist-application", "alist"]);
+const runtimeVariables = new Set(["demoPassword", "demoEmail", "sharedUrl"]);
 
 export function expandActions(actions, ancestry = []) {
   if (!Array.isArray(actions)) return actions;
@@ -79,7 +79,7 @@ export function validateTemplate(template) {
       if (!actionTypes.has(action.type)) throw new Error(`Unknown action: ${action.type}`);
       if (action.type === "navigate") {
         if (!destinations.has(action.destination)) throw new Error(`Unknown navigation destination: ${action.destination}`);
-      } else if (action.type !== "visit") {
+      } else if (!["visit", "openVerificationEmail"].includes(action.type)) {
         const target = action.target;
         if (!target || (!target.text && !target.label && !(target.role && target.name))) throw new Error("Action target needs text, label or role and name.");
         if (target.text) requireText(target.text, "Target text");

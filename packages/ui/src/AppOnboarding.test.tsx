@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../../../apps/web/src/app/App";
-import type { Dub } from "./types/domain";
+import type { Dub, DubPack } from "./types/domain";
 import type { WindowWorkspace } from "./organisms/Window/workspace";
 
 const mocks = vi.hoisted(() => ({ community: vi.fn() }));
@@ -28,8 +28,10 @@ beforeEach(() => {
     logout: vi.fn(), notify: vi.fn(), togglePlayback: vi.fn(), playPack: vi.fn(), addDub: vi.fn(), sendMessage: vi.fn(), sendPackMessage: vi.fn(),
     state: {
       member: { id: "me", username: "amber", displayName: "Amber", genre: "Jungle" },
+      account: { email: "amber@example.test", pendingEmail: null, emailVerified: true, isArtist: true, canUpload: true, canOptOut: false },
       artists: [], library: [], dubs: [dub], packs: [], sharedDubIds: new Set(), likedDubIds: new Set(),
       nowPlayingId: null, queuePackId: null, buddies: [], suggestedMembers: [], conversations: [],
+      windowWorkspace: { version: 1, mode: "explorer", windows: [], dockWidths: {}, playerTrackId: null },
     },
   });
 });
@@ -39,6 +41,57 @@ async function help() {
   fireEvent.click(screen.getByRole("menuitem", { name: "Help & tutorials" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Start Meet your music" })).not.toBeDisabled());
 }
+it("opens a Messenger friend's chat through the existing route and keeps Friend List available", async () => {
+  const community = mocks.community();
+  const markRead = vi.fn(async () => undefined);
+  community.markConversationRead = markRead;
+  community.state.buddies = [
+    { id: "friend", username: "ben", displayName: "Ben", genre: "Jungle", presence: "online", role: "DJ", bio: "", groups: [] },
+  ];
+  window.history.replaceState(null, "", "/#messenger");
+  render(<App />);
+  expect(screen.getByText("Choose a friend")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Chat with Ben" }));
+  await waitFor(() => expect(window.location.hash).toBe("#messenger?buddy=friend"));
+  expect(markRead).toHaveBeenCalledOnce();
+  expect(markRead).toHaveBeenCalledWith("friend");
+  expect(screen.getByRole("textbox", { name: "Message Ben" })).toBeVisible();
+  expect(community.sendMessage).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Open conversation with Ben" })).toHaveAttribute("aria-current", "true");
+  fireEvent.click(screen.getAllByRole("link", { name: "Friend List" })[0]);
+  expect(window.location.hash).toBe("#buddies");
+  expect(screen.getByRole("heading", { name: "Friend List" })).toBeVisible();
+});
+it("offers stable vault-only quick styles from accessible tracks and published pack members", () => {
+  const community = mocks.community();
+  const tagged = { ...dub, tags: ["Jungle"] };
+  const pack: DubPack = { id: "styles-pack", title: "Styles", description: "", kind: "dub", status: "published",
+    distribution: "worldwide", aListPublic: false, licence: "", ownerUsername: "amber", ownerDisplayName: "Amber",
+    createdAt: dub.uploadedAt, updatedAt: dub.uploadedAt, totalBytes: 100,
+    items: [{ dub: { ...dub, id: "member", tags: ["Jungle", "Liquid"] } }] };
+  community.state.dubs = [tagged, { ...dub, id: "sample", mediaKind: "sample", tags: ["Deep"] },
+    { ...dub, id: "vocal", mediaKind: "vocal", tags: ["Atmospheric"] },
+    { ...dub, id: "restricted", distribution: "alist", aListPublic: false, tags: ["Restricted"] }];
+  community.state.packs = [pack,
+    { ...pack, id: "draft", status: "draft", items: [{ dub: { ...dub, tags: ["Draft only"] } }] },
+    { ...pack, id: "restricted-pack", distribution: "alist", items: [{ dub: { ...dub, tags: ["Hidden pack"] } }] }];
+  render(<App />);
+  const quick = () => within(screen.getByRole("group", { name: "Quick styles · match any" }));
+  expect(quick().getAllByRole("button").map((button) => button.textContent)).toEqual(["Jungle", "Liquid"]);
+  fireEvent.click(quick().getByRole("button", { name: "Jungle" }));
+  expect(quick().getByRole("button", { name: "Jungle" })).toHaveAttribute("aria-pressed", "true");
+  expect(quick().getByRole("button", { name: "Liquid" })).toBeVisible();
+  expect(screen.getByText("No dubs found")).toBeVisible();
+  for (const [destination, label] of [["samples", "Deep"], ["vocals", "Atmospheric"]]) {
+    fireEvent.click(document.querySelector(`.navigation__item[href="#${destination}"]`)!);
+    expect(quick().getAllByRole("button")).toHaveLength(1);
+    expect(quick().getByRole("button", { name: label })).toHaveAttribute("aria-pressed", "false");
+  }
+  fireEvent.click(document.querySelector('.navigation__item[href="#dubs"]')!);
+  expect(quick().getByRole("button", { name: "Jungle" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(document.querySelector('.navigation__item[href="#my-dubs"]')!);
+  expect(screen.queryByRole("group", { name: "Quick styles · match any" })).not.toBeInTheDocument();
+});
 it("launches Help from the real account menu and guides actual collection navigation", async () => {
   render(<App />);
   await help();
@@ -47,7 +100,7 @@ it("launches Help from the real account menu and guides actual collection naviga
   expect(window.location.hash).toBe("#dubs");
   fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
   await waitFor(() => expect(window.location.hash).toBe("#my-dubs"));
-  fireEvent.click(screen.getByRole("button", { name: "Open Your Dubs" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open My Uploaded Dubs" }));
   fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
   expect(window.location.hash).toBe("#shared-with-me");
   fireEvent.click(screen.getByRole("button", { name: "Skip Dubs journey" }));
@@ -101,8 +154,8 @@ it.each([false, true])("completes the music lesson through its actual required c
     fireEvent.click(screen.getByRole("tab", { name: "Packs", exact: true }));
     await waitFor(() => expect(within(guide).getByRole("heading", { name: `${label}: your uploads` })).toBeVisible(), { timeout: 2500 });
     expect(window.location.hash).toBe(`#${owned}`);
-    fireEvent.click(screen.getByRole("button", { name: `Open Your ${label}` }));
-    const uploads = screen.getByRole("group", { name: `Your ${label} view` });
+    fireEvent.click(screen.getByRole("button", { name: `Open My Uploaded ${label}` }));
+    const uploads = screen.getByRole("group", { name: `My Uploaded ${label} view` });
     fireEvent.click(within(uploads).getByRole("button", { name: label }));
     fireEvent.click(within(uploads).getByRole("button", { name: "Packs" }));
     await waitFor(() => expect(within(guide).getByRole("heading", { name: `${label}: shared with you` })).toBeVisible(), { timeout: 2500 });
@@ -138,7 +191,7 @@ it("offers an explicit recovery when leaving the supported collection", async ()
   render(<App />);
   await help();
   fireEvent.click(screen.getByRole("button", { name: "Start Find and play" }));
-  fireEvent.click(screen.getAllByRole("link", { name: "My Uploads" })[0]);
+  fireEvent.click(screen.getAllByRole("link", { name: "All Uploads" })[0]);
   const guide = screen.getByRole("complementary", { name: "Tutorial guide" });
   expect(within(guide).getByRole("status")).toHaveTextContent("outside this step's collection");
   fireEvent.change(screen.getByRole("searchbox", { name: "Search your uploads" }), { target: { value: "Unrelated" } });
@@ -220,7 +273,6 @@ it.each([false, true])("waits for the named workspace checkpoint persistence res
   for (let index = 0; index < 3; index++) fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
   const guide = screen.getByRole("complementary", { name: "Tutorial guide" });
   const explorer = screen.getByRole("navigation", { name: "Workspace Explorer" });
-  fireEvent.click(within(explorer).getByRole("button", { name: "Enable Explorer" }));
   fireEvent.change(screen.getByRole("textbox", { name: "New workspace name" }), { target: { value: "Tutorial studio" } });
   fireEvent.submit(screen.getByRole("form", { name: "Create workspace" }));
   await waitFor(() => expect(save.mock.calls.some(([, layout]) => layout.workspaces?.some((entry) => entry.title === "Tutorial studio"))).toBe(true));

@@ -18,7 +18,7 @@
     { "type": "include", "fragment": "signed-in" },
     { "type": "include", "fragment": "publish-dub" },
     { "type": "navigate", "destination": "my-dubs" },
-    { "type": "waitFor", "target": { "role": "heading", "name": "Your Dubs" } },
+    { "type": "waitFor", "target": { "role": "heading", "name": "My Uploaded Dubs" } },
     { "type": "click", "target": { "role": "button", "name": "Share {{trackTitle}}" } },
     { "type": "waitFor", "target": { "role": "dialog", "name": "Share {{trackTitle}}" } },
     { "type": "click", "target": { "role": "tab", "name": "External link" } },
@@ -71,7 +71,7 @@
       "caption": "Start signed in, then open the account menu.",
       "actions": [
         { "type": "navigate", "destination": "my-dubs" },
-        { "type": "waitFor", "target": { "role": "heading", "name": "Your Dubs" } },
+        { "type": "waitFor", "target": { "role": "heading", "name": "My Uploaded Dubs" } },
         { "type": "click", "target": { "role": "button", "name": "Account menu for {{artistName}}" } }
       ],
       "holdMs": 4500
@@ -87,7 +87,7 @@
             "within": { "role": "menu", "name": "Account options" }
           }
         },
-        { "type": "waitFor", "target": { "label": "Username" } }
+        { "type": "waitFor", "target": { "label": "Email or username" } }
       ],
       "holdMs": 5000
     },
@@ -119,14 +119,14 @@
       "caption": "Choose Sign in to listen in full.",
       "actions": [
         { "type": "click", "target": { "role": "button", "name": "Sign in to listen in full" } },
-        { "type": "waitFor", "target": { "label": "Username" } }
+        { "type": "waitFor", "target": { "label": "Email or username" } }
       ],
       "holdMs": 4500
     },
     {
       "caption": "Sign in with the artist account used to publish the dub.",
       "actions": [
-        { "type": "fill", "target": { "label": "Username" }, "value": "{{artistUsername}}" },
+        { "type": "fill", "target": { "label": "Email or username" }, "value": "{{artistUsername}}" },
         { "type": "fill", "target": { "label": "Password" }, "value": "{{demoPassword}}" },
         { "type": "click", "target": { "role": "button", "name": "Sign in" } },
         { "type": "waitFor", "target": { "role": "button", "name": "Download dub" } }

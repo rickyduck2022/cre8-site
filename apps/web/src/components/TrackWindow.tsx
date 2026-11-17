@@ -1,4 +1,4 @@
-import { AudioPlayer, Button, FloatingWindow, TrackArtwork, type Dub } from "@craft/ui";
+import { AudioPlayer, Button, FloatingWindow, Modal, TrackArtwork, type Dub } from "@craft/ui";
 import type { PlaybackState } from "../hooks/useAudioPlayback";
 
 export interface TrackWindowState {
@@ -8,7 +8,8 @@ export interface TrackWindowState {
 }
 
 export function TrackWindow({ dub, entry, stack, state, onActivate, onClose, onActivateQueue, onPlay, onSeek,
-  onVolume, onSettings, onDownload }: {
+  onVolume, onSettings, onDownload, presentation = "window" }: {
+  presentation?: "window" | "dialog";
   dub: Dub; entry: TrackWindowState; stack: string[];
   state: PlaybackState & { packContexts?: Record<string, PlaybackState>; audibleContextId?: string | null };
   onActivate: (id: string) => void; onClose: () => void;
@@ -19,14 +20,12 @@ export function TrackWindow({ dub, entry, stack, state, onActivate, onClose, onA
   onDownload: (dub: Dub) => void;
 }) {
   const id = `track:${dub.id}`;
-  const active = state.queuePackId === id && (state.audibleContextId === undefined || state.audibleContextId === id);
+  const active = presentation === "dialog" ? state.nowPlayingId === dub.id
+    : state.queuePackId === id && (state.audibleContextId === undefined || state.audibleContextId === id);
   const local = active ? state : state.packContexts?.[id];
   const playing = active && state.isPlaying;
   const play = () => { if (onActivateQueue([dub], id)) onPlay(dub); };
-  return <FloatingWindow windowId={id} title={`${dub.mediaKind === "vocal" ? "Vocal" : dub.mediaKind === "sample" ? "Sample" : "Track"}: ${dub.title}`}
-    kind={dub.mediaKind ?? "dub"} groupWith={entry.groupWith} openRequest={entry.openRequest}
-    active={stack.at(-1) === id} order={Math.max(0, stack.indexOf(id))}
-    onActivate={() => onActivate(id)} onClose={onClose} playback={{ isPlaying: playing, onToggle: play, trackTitle: dub.title }}>
+  const content = <>
     <AudioPlayer variant="window" colorVariant="controller" mediaKind={dub.mediaKind} distribution={dub.distribution}
       track={{ title: dub.title, artist: dub.artist, duration: dub.duration, artworkContent: <TrackArtwork dub={dub} /> }}
       playing={playing} currentTimeSeconds={local?.currentTime ?? 0} durationSeconds={local?.duration}
@@ -37,5 +36,11 @@ export function TrackWindow({ dub, entry, stack, state, onActivate, onClose, onA
       onPrevious={() => { if (onActivateQueue([dub], id)) onSeek(0, dub); }}
       onNext={() => { if (onActivateQueue([dub], id)) onSeek(0, dub); }} />
     <Button variant="secondary" onClick={() => onDownload(dub)}>Download {dub.mediaKind === "vocal" ? "vocal" : dub.mediaKind === "sample" ? "sample" : "track"}</Button>
-  </FloatingWindow>;
+  </>;
+  const title = `${dub.mediaKind === "vocal" ? "Vocal" : dub.mediaKind === "sample" ? "Sample" : "Track"}: ${dub.title}`;
+  return presentation === "dialog" ? <Modal isOpen title={title} onClose={onClose}>{content}</Modal>
+    : <FloatingWindow windowId={id} title={title}
+      kind={dub.mediaKind ?? "dub"} groupWith={entry.groupWith} openRequest={entry.openRequest}
+      active={stack.at(-1) === id} order={Math.max(0, stack.indexOf(id))}
+      onActivate={() => onActivate(id)} onClose={onClose} playback={{ isPlaying: playing, onToggle: play, trackTitle: dub.title }}>{content}</FloatingWindow>;
 }

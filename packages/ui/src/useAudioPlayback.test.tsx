@@ -258,8 +258,8 @@ describe("useAudioPlayback", () => {
       </>;
     }
     render(<Players />);
-    const first = within(screen.getByRole("region", { name: "first window player" }));
-    const second = within(screen.getByRole("region", { name: "second window player" }));
+    const first = within(screen.getByRole("region", { name: "first player" }));
+    const second = within(screen.getByRole("region", { name: "second player" }));
     const main = within(screen.getByRole("region", { name: "Main controller" }));
     expect(first.getByRole("button", { name: "Play", exact: true })).toBeVisible();
     expect(second.getByRole("button", { name: "Play", exact: true })).toBeVisible();

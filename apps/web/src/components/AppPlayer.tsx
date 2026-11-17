@@ -33,11 +33,12 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
   const { floating, mobileEdgeDock } = layout;
   const { playing, onPlayChange } = playback;
   const [collapsedPackId, setCollapsedPackId] = useState<string | null>(null);
+  const [expandedPackId, setExpandedPackId] = useState<string | null>(null);
   const download = useAsyncSubmission("The download could not be completed. Please try again.", pack?.id ?? track?.id);
-  const playlistOpen = Boolean(pack && collapsedPackId !== pack.id);
+  const playlistOpen = Boolean(pack && (layout.simple ? expandedPackId === pack.id : collapsedPackId !== pack.id));
   const packPlaylist = track && pack && playlist ? <section className="app-player__pack" aria-label="Current pack playlist">
     <Button className="app-player__pack-toggle" variant="tertiary" size="small" aria-expanded={playlistOpen} leadingIcon={<ChevronDown aria-hidden="true" />}
-      onClick={() => setCollapsedPackId(playlistOpen ? pack.id : null)}>
+      onClick={() => layout.simple ? setExpandedPackId(playlistOpen ? null : pack.id) : setCollapsedPackId(playlistOpen ? pack.id : null)}>
       <span className="app-player__pack-title" title={`${packTypeLabel(pack.kind)} · ${pack.title}`}>{packTypeLabel(pack.kind)} · {pack.title}</span>
       <span className="app-player__pack-position">{pack.items.findIndex(({ dub }) => dub.id === track.id) + 1}/{pack.items.length}</span>
     </Button>
@@ -70,7 +71,7 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
           contextLabel={`Global player · ${playing ? "Now playing" : "Playback paused"}`}
           ref={layout.playerRef}
           style={layout.style}
-          dragHandle={layout.desktop ? undefined : <PlayerTab
+          dragHandle={layout.desktop || layout.simple ? undefined : <PlayerTab
             aria-label="Move audio player with arrow keys or drag; Home returns it to its original position"
             title="Drag or use arrow keys to move; press Home to return"
             className="audio-player__drag"
@@ -82,7 +83,13 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
             onKeyDown={floating.onKeyDown}
           ><MoveSolid aria-hidden="true" size={20} /></PlayerTab>}
           minimized={layout.isMinimized}
-          positionMenu={layout.desktop ? <PlayerTab
+          positionMenu={layout.simple ? <>
+            <PlayerTab aria-label={layout.collapsed ? "Expand audio player" : "Collapse audio player"} aria-expanded={!layout.collapsed}
+              leadingIcon={layout.collapsed ? <MaximizeSolid /> : <MinimizeSolid />} onClick={() => layout.changeMinimized(!layout.collapsed)} />
+            <PlayerTab aria-label={layout.isFullscreen ? "Return player to footer" : "Fullscreen audio player"}
+              leadingIcon={layout.isFullscreen ? <MinimizeSolid /> : <MaximizeSolid />}
+              onClick={() => layout.selectPosition(layout.isFullscreen ? "footer" : "fullscreen")} />
+          </> : layout.desktop ? <PlayerTab
             aria-label={layout.collapsed ? "Expand audio player" : "Collapse audio player"}
             aria-expanded={!layout.collapsed}
             leadingIcon={layout.collapsed ? <MaximizeSolid /> : <MinimizeSolid />}
@@ -93,7 +100,7 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
             opacityControl={layout.opacityControl}
             onSelect={layout.selectPosition}
           />}
-          onMinimizedChange={layout.desktop ? undefined : layout.changeMinimized}
+          onMinimizedChange={layout.desktop || layout.simple ? undefined : layout.changeMinimized}
           transportVariant={layout.collapsed ? "minimal" : "full"}
           distribution={pack?.distribution ?? track.distribution ?? "worldwide"}
           track={{
@@ -114,14 +121,14 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
               size="small" variant="tertiary" disabled={download.pending} loading={download.pending}
               onClick={() => void download.run(onDownload)} />}
           </div>}
-          metadata={(download.error || (!layout.desktop && packPlaylist)) ? <>
+          metadata={(download.error || ((layout.simple || !layout.desktop) && packPlaylist)) ? <>
             {download.error && <p role="alert" className="pack-error">{download.error}</p>}
-            {!layout.desktop && packPlaylist}
+            {(layout.simple || !layout.desktop) && packPlaylist}
           </> : undefined}
         />
         </PlayerView>
       )}
-      {layout.desktop && playlistContainer && packPlaylist && createPortal(packPlaylist, playlistContainer)}
+      {!layout.simple && layout.desktop && playlistContainer && packPlaylist && createPortal(packPlaylist, playlistContainer)}
       {track && mobileEdgeDock && <div className={`app-player-edge-handle app-player-edge-handle--${mobileEdgeDock}`}>
         <Button
           aria-label={playing ? "Pause audio player" : "Play audio player"}

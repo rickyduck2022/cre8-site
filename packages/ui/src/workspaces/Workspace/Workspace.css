@@ -1,4 +1,5 @@
 .workspace-root { display: grid; height: 100dvh; min-height: 0; min-width: 0; transform: translate(0); }
+.workspace-root .window-layer[hidden] { display: none; }
 .workspace-root--sidebar { grid-template-columns: minmax(0, 1fr) clamp(20rem, 30vw, 24rem); }
 .workspace-root--sidebar-collapsed { grid-template-columns: minmax(0, 1fr) 4.5rem; }
 .workspace-sidebar { align-self: start; background: var(--surface-canvas); border-left: 1px solid var(--border-default); display: flex; flex-direction: column; height: max(0px, calc(100dvh - var(--workspace-footer-height, 0px))); isolation: isolate; max-height: max(0px, calc(100dvh - var(--workspace-footer-height, 0px))); min-height: 0; min-width: 0; overflow: auto; }
@@ -122,4 +123,7 @@
   .workspace-runtime .floating-window__header > .button:not(.window-layer__restore), .workspace-runtime .window-layer__dock-entry > .button:not(.window-layer__restore) { flex-basis: 2.75rem; height: 2.75rem; min-width: 2.75rem; width: 2.75rem; }
   .workspace-runtime .window-layer__group-tabs { flex-direction: column; flex-wrap: wrap; overflow: visible; }
   .workspace-runtime .window-layer__group-tabs .window-layer__dock-entry { width: 100%; }
+  .workspace-runtime--icon { padding: 1px; width: 3rem; }
+  .workspace-runtime--icon > header { border: 0; padding: 0; }
+  .workspace-runtime--icon > header > .button { height: 2.75rem; min-width: 2.75rem; padding: var(--spacing-2); width: 2.75rem; }
 }

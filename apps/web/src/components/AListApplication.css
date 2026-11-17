@@ -123,9 +123,9 @@
   min-width: 0;
 }
 
-.alist-application__form input:not([type="checkbox"]),
+.alist-application__form input:not([type="checkbox"]):not([type="radio"]),
 .alist-application__form textarea,
-.pack-editor .pack-editor__form input:not([type="checkbox"]):not([type="search"]),
+.pack-editor .pack-editor__form input:not([type="checkbox"]):not([type="search"]):not([type="radio"]),
 .pack-editor .pack-editor__form textarea,
 .pack-editor .pack-editor__form select {
   background: var(--surface-canvas);
@@ -144,7 +144,7 @@
   width: 100%;
 }
 
-.pack-editor .pack-editor__form input:not([type="checkbox"]):not([type="search"]),
+.pack-editor .pack-editor__form input:not([type="checkbox"]):not([type="search"]):not([type="radio"]),
 .pack-editor .pack-editor__form textarea,
 .pack-editor .pack-editor__form select {
   font-size: max(16px, var(--type-size-input));

@@ -1,27 +1,29 @@
 {
   "id": "signup-get-started",
   "title": "Sign up and get started",
-  "description": "Create an artist account and find your way around cre8.",
+  "description": "Join cre8 as a member, optionally opt into being an artist, and verify your private email.",
   "variables": { "artistName": "Demo Artist" },
   "steps": [
     {
-      "caption": "Welcome to cre8. Create an artist account to join the community.",
+      "caption": "Welcome to cre8. Anyone can create an account to join the community.",
       "actions": [
         { "type": "waitFor", "target": { "role": "heading", "name": "Sign in to cre8" } }
       ],
       "holdMs": 5000
     },
     {
-      "caption": "1. Choose Sign up as an artist.",
+      "caption": "1. Choose Create account.",
       "actions": [
-        { "type": "click", "target": { "role": "button", "name": "Sign up as an artist" } },
-        { "type": "waitFor", "target": { "role": "heading", "name": "Create your artist account" } }
+        { "type": "click", "target": { "role": "button", "name": "Create account" } },
+        { "type": "waitFor", "target": { "role": "heading", "name": "Create your account" } }
       ]
     },
     {
-      "caption": "2. Enter the artist name you want people to see.",
+      "caption": "2. Enter a public display name and private email. Artist status is optional.",
       "actions": [
-        { "type": "fill", "target": { "label": "Artist" }, "value": "{{artistName}}" }
+        { "type": "fill", "target": { "label": "Display name" }, "value": "{{artistName}}" },
+        { "type": "fill", "target": { "label": "Email" }, "value": "{{demoEmail}}" },
+        { "type": "click", "target": { "role": "checkbox", "name": "I'm an artist" } }
       ]
     },
     {
@@ -32,9 +34,13 @@
       ]
     },
     {
-      "caption": "4. Select Create artist account. You are signed in automatically.",
+      "caption": "4. Create your account, then open your email and confirm verification to unlock artist uploads.",
       "actions": [
-        { "type": "click", "target": { "role": "button", "name": "Create artist account" } },
+        { "type": "click", "target": { "role": "button", "name": "Create account" } },
+        { "type": "waitFor", "target": { "role": "heading", "name": "Dub Vault" } },
+        { "type": "openVerificationEmail" },
+        { "type": "click", "target": { "role": "button", "name": "Verify email" } },
+        { "type": "click", "target": { "role": "button", "name": "Continue to cre8" } },
         { "type": "waitFor", "target": { "role": "heading", "name": "Dub Vault" } }
       ],
       "holdMs": 5500
@@ -46,7 +52,7 @@
       ]
     },
     {
-      "caption": "6. Open My Profile to see your new artist profile.",
+      "caption": "6. My Profile is public. Private email and artist preferences live in Account settings.",
       "actions": [
         { "type": "navigate", "destination": "profile" },
         { "type": "waitFor", "target": { "role": "button", "name": "Edit profile" } }
@@ -54,10 +60,10 @@
       "holdMs": 5500
     },
     {
-      "caption": "7. My Library keeps the dubs you download. Downloads also count as likes.",
+      "caption": "7. My Dub Vault keeps downloaded and liked dubs. Downloads also count as likes.",
       "actions": [
-        { "type": "navigate", "destination": "library" },
-        { "type": "waitFor", "target": { "role": "heading", "name": "My Library" } }
+        { "type": "navigate", "destination": "my-dub-vault" },
+        { "type": "waitFor", "target": { "role": "heading", "name": "My Dub Vault" } }
       ],
       "holdMs": 5500
     },

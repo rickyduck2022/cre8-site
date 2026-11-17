@@ -6,6 +6,19 @@ Packs are ordered releases made from an uploader's own audio files. They are sep
 from listening crates: a crate organises listening, while a pack publishes and
 shares a collection.
 
+## Private publishing and conversations
+
+When first publishing a private track or pack, choose **Keep private**,
+**Create group conversation**, or **Send individually**. Saving a draft or
+uploading pack files never sends messages or invitations. Group delivery
+explicitly grants the selected friends access to this release, including all
+current pack files, but they must accept the invitation to read its conversation.
+The release result stays open with **Open conversation** and retryable delivery
+feedback; delivery retries do not upload or publish again. Existing published
+release edits keep their normal sharing controls.
+See [group conversations](features/group-conversations.md#private-publishing)
+for limits, permission details and the retry contract.
+
 ## Getting started and tutorials
 
 The account menu's **Help & tutorials** opens a replayable, six-lesson checklist:
@@ -96,15 +109,21 @@ recomputes classification; explicit Vocal uploads remain vocals. Ordinary metada
 edits preserve that distinction. No media or access grants are duplicated.
 Private releases remain opt-in through the distribution filter.
 
-The **Dubs / Samples / Vocals** navigation groups are independent collapsible
-menus on desktop and in mobile More. Their toggle backgrounds use the matching
+The **Dubs / Samples / Vocals** navigation groups are collapsible menus on desktop
+and in mobile More. Opening one closes the others; clicking its toggle again
+closes it. Their toggle backgrounds use the matching
 turquoise/green/violet primary media accent. The current section starts expanded;
 navigating into another group reveals its current link automatically.
 Nested links use compact tree indentation, with quieter selected states and
-short visible names: **Explore vault**, **Your uploads**, and **Shared with you**.
-Their accessible names retain the full media-specific destinations.
+short visible names for **Explore vault** and **Shared with you**. Each also
+contains **My Dub/Sample/Vocal Vault** and
+**My Uploaded Dubs/Samples/Vocals**, matching that menu's media type.
+Personal-vault entries use blue. Their accessible names retain the full
+media-specific destinations.
 
-**My Uploads** (`#all-uploads`, retained for existing links) is a separate navigation item below Vocals.
+**All Uploads** (`#all-uploads`, retained for existing links) sits under
+**Your space**. There are no separate A List, My Vaults or My Uploads parent
+menus and no A List release-feed links in the main navigation.
 It contains only the signed-in member's files and packs, including draft packs.
 Files/Packs tabs and full expandable filters narrow the collection without
 mixing in other members' public or shared releases. Media type and audience
@@ -121,8 +140,19 @@ remain unavailable until publication. Empty packs cannot play.
 **Full Library** (`#full-library`) lists every track in the account's authorized
 community snapshot across Dubs, Samples and Vocals, including owned and shared
 private tracks. It provides media-type, audience and metadata filters without
-inventing download dates or granting additional access. **My Library** remains
-the separate download-history collection.
+inventing download dates or granting additional access. Personal vaults combine
+downloaded and liked tracks, deduplicated against current accessible music:
+`#my-dub-vault`, `#my-sample-vault`, and `#my-vocal-vault`. Liked-only entries
+never claim a download date. Unliking removes liked-only entries; downloaded
+entries remain. Access loss removes unavailable files. Legacy `#library` links
+open My Dub Vault.
+
+The direct `#alist` feed mixes media. Direct `#alist-dubs`, `#alist-samples` and `#alist-vocals` routes scope
+both files and packs to A-List distribution and the selected media kind.
+Pack kind is independent of member-file
+classification: an A-List Sample Pack containing vocals remains a Sample Pack.
+Before approval, these direct views show an application
+CTA instead of a feed. Existing public-release access elsewhere is unchanged.
 Owner-only draft-pack files arrive in the snapshot's separate `draftDubs`
 catalog, available to the player and Full Library but excluded from vault
 discovery and other accounts. Removing them from a subsequent snapshot stops
@@ -146,7 +176,7 @@ deletion and **Add Vocal**.
 packs from public discovery. Profiles, My Library, Messenger attachments,
 external shares, search, single-file workspace windows and pack queues all retain
 the media identity. Vocal navigation uses a microphone; media controls, selected
-tabs and workspace borders use the shared violet palette. A-List orange still wins.
+tabs and workspace borders use the shared violet palette. A-List gold still wins.
 
 Vocal Packs, like Sample Packs, require explicit usage licence terms before
 publishing or saving published edits. Their ZIP downloads include `LICENCE.txt`.
@@ -184,11 +214,11 @@ group counts. Existing tab groups stay intact; mixed-type groups and non-media
 windows appear under **Mixed & other windows**. Empty sections are hidden, and
 minimized windows remain in their media section.
 
-A-List releases use dark card backgrounds, orange borders and explicit
+A-List releases use dark card backgrounds, gold borders and explicit
 audience labels across individual files, pack cards and pack detail headers.
-Players use a dark background with light text and orange waveforms and transport
+Players use a dark background with light text and gold waveforms and transport
 controls, plus an A-List release label where space allows. All media accents
-inside A-List releases and packs use orange, including Sample Pack actions.
+inside A-List releases and packs use gold, including Sample Pack actions.
 This identifies release distribution, not just an approved artist:
 worldwide releases by approved artists retain their normal card styling.
 Non-A-List Dub/Sample/Vocal playback controls retain turquoise/green/violet palettes.
@@ -252,7 +282,7 @@ downloads remain available in the expanded list.
 On mobile, ordinary media card actions stay on one row; actions that do not fit move
 into the card's **More actions** menu. This applies to release cards, playlist
 files and pack workspace cards. Expanding a pack highlights its playlist
-toggle in the release's media colour (orange for A-List) until it is collapsed.
+toggle in the release's media colour (gold for A-List) until it is collapsed.
 Vault grid pack cards instead keep their actions visible in the button grid.
 Shared audio volume controls are borderless and offer **Mute / Unmute**, restoring
 the last audible volume (70% when first opened muted). Narrow vault cards retain
@@ -477,7 +507,20 @@ controls even while minimized. A playing window and its containing tab group
 show the same audio dot badge as the site's **Now playing** identifier; the group
 control pauses the playing child tab.
 
+Messenger shows **Friends**, **Conversations** and the active chat in three
+columns when space allows. Friends contains saved contacts; selecting one opens
+their chat without sending anything. Conversations contains message history plus
+the friend currently opened to start chatting, not every saved friend. Opening
+Messenger without a specific recipient selects the first existing thread, or
+prompts you to choose a friend if there is no history.
+
+At narrower widths, **Friends / Conversations** tabs share a sidebar. On mobile,
+the chosen chat fills the panel; **Back to Friends** or **Back to Conversations**
+returns to the originating list without discarding drafts. The separate
+**Friend List** page still handles discovery and managing friends.
+
 Messenger conversation headers offer **Open conversation in a window**.
+These windows remain chat-only, without the Friends and Conversations columns.
 Conversation windows stay synchronized with Messenger, support the same
 grouping, docking, resizing and minimization as packs, and retain
 their drafts while minimized. Reopening an existing chat restores that window
@@ -577,6 +620,11 @@ Mobile keeps the action in the shared card-action row (or its overflow dialog).
 Pack playlist rows retain their existing pack-level opening behavior.
 The runtime window manager has its own
 minimize control and pinned **Save Workspace** and **Delete Workspace** actions.
+On mobile it starts collapsed to a single folder icon. **Show window manager**
+expands its windows and workspace actions; **Minimize window manager** returns
+to the icon, hiding the extra Workspaces/Explorer launchers too. This does not
+close or minimize content windows, discard drafts or change playback. Desktop
+retains its compact header when collapsed.
 Saving a running Draft prompts for a name and keeps its windows open in the new
 saved workspace; saving a named workspace preserves its current arrangement.
 Draft itself cannot be deleted. Deleting a saved workspace requires confirmation,
@@ -621,11 +669,23 @@ use the shared pack editor. The window cannot close during loading/upload/save,
 and closing with unsaved edits requires confirmation. Save or Close editor
 returns to the pack view without replacing its window.
 
-New users start in **Simple mode**, which bypasses the workspace chooser and
-uses only Draft Workspace. Selecting Explorer introduces both modes before
-enabling the workspace library. The Simple mode toggle is under **Explorer
-settings**; mode and introduction state persist with the signed-in account.
-Switching to Simple hides independent workspaces without discarding them.
+New users start in **Simple mode**, without the window-manager domain. Files
+and published packs open in ordinary dialogs; owned drafts open directly in the
+normal pack editor. Profiles and conversations use their pages.
+Uploads, editing, sharing, private delivery and downloads keep their normal
+permissions and workflows. There is no workspace sidebar, dependency picker,
+floating feature dialog or activity window. The fixed responsive global player
+includes an expandable pack playlist and fullscreen view, without drag/dock
+controls. Explorer's player-position preferences are left unchanged.
+
+Choose **Explorer** from the account menu for an introduction and explicit
+**Enable Explorer** action. Return to Simple under **Explorer settings**.
+Mode and introduction state persist with the signed-in account. Switching
+suspends Explorer's active/viewed workspace, window groups, order, geometry and
+minimization; Simple actions do not add dependencies. Re-enabling Explorer
+restores that live arrangement without restarting audio. Open dialogs/editors
+must be closed/discarded after confirmation; Cancel retains the mode and edits.
+Non-cancellable uploads and saves block switching until they finish.
 
 **Create workspace** makes a named top-level entry, not a floating shell.
 **Add dependency** stages content in the inspected workspace without revealing
@@ -664,7 +724,9 @@ remain independent of these simplified indicators.
 Inactive dependency cards
 retain a muted version of their hue. Touch controls retain a 44-pixel minimum.
 
-Notifications and upload activity remain independent, at bottom-right.
+In Explorer, notifications and upload activity remain independent, at bottom-right.
+Simple uses ordinary toasts/header history and inline upload feedback, with
+progress in the active upload form rather than duplicate activity windows.
 Notifications display for five seconds then remain in history until dismissed;
 completed/failed upload results display for thirty seconds before handing off
 to notifications. Active uploads do not auto-close.
@@ -678,10 +740,12 @@ The API validates this subset and removes inaccessible entries from both on
 retrieval; opening a workspace now opens all its dependencies, not that subset.
 On reload, Explorer offers the startup resume/start-empty choice when there is
 an arrangement to recover; saved dependencies do not reveal or start playback
-before that decision. Simple mode restores the draft directly.
+before that decision. Simple reload keeps Explorer suspended, retaining its
+saved layouts without revealing windows or automatically starting audio.
 Saves are debounced and flushed on exit/sign-out; failures use app notifications.
-Unsaved form/chat drafts and audio history survive switching within a session
-but are not synchronized between devices. Already-open sessions are not
+Non-discarded chat drafts and audio history survive switching within a session;
+editor drafts explicitly discarded for a mode change do not. Unsaved content is
+not synchronized between devices. Already-open sessions are not
 rearranged by remote changes; the last successful saved layout wins.
 
 Pagination counts
@@ -694,7 +758,7 @@ Private packs only enter an authorised member's community feed; drafts never
 enter the feed.
 
 Collection filters separate **Worldwide** (blue), **Private** (turquoise), and
-**A-List** (orange) into labelled audience tiles with descriptions and explicit
+**A-List** (gold) into labelled audience tiles with descriptions and explicit
 Included/Not included states. Audiences and tags each match any selected choice;
 different filter sections combine to narrow results. Changes stay in a draft
 until **Apply filters**. **Reset choices** restores the collection's defaults
@@ -702,6 +766,16 @@ without changing the search text or applying; **Clear search text** preserves
 filters, while **Clear search** resets both. Invalid or inverted BPM/bitrate
 ranges are explained inline before applying. Mobile filters use a scrollable
 full-height dialog with persistent footer actions and a minimal header.
+
+Dubs, Samples and Vocals vaults also show **Quick styles · match any** above
+search while full Filters is closed. Chips such as **JUNGLE** reuse style tags,
+not the separate genre field: toggle several to immediately match any of them,
+or deselect all to remove the tag criteria. Query and other filters are retained.
+Available styles come from the accessible vault collection and published pack
+members before search/filter narrowing, so choices remain stable while filtering.
+The quick strip and full Filters share applied selections; cancelling draft
+choices does not change the chips. On mobile the strip appears only after
+expanding **Search and filters**. Other collections keep their existing controls.
 
 On desktop, opening Filters fills the available collection container directly
 below the app header. Only search and the Filters toggle stay above the scrolling
@@ -841,9 +915,10 @@ use Manage access to revoke a private grant.
 
 ## Playback and downloads
 
-Navigation groups **Dub Vault** and **Your Dubs** under **Dubs**,
-**Sample Vault** and **Your Samples** under **Samples**, and **Vocal Vault**
-and **Your Vocals** under **Vocals** (Samples and Vocals also in mobile More).
+Navigation groups discovery, received music, blue personal
+vaults and uploaded music under **Dubs**, **Samples**, and **Vocals**. The uploaded
+destinations are **My Uploaded Dubs**, **My Uploaded Samples**, and
+**My Uploaded Vocals**, on desktop and in mobile More.
 The existing `#my-dubs` route remains valid; `#my-samples` opens sample
 management directly. `#my-vocals` opens vocal management. All management pages reuse the same searchable, paginated
 cards, statistics, access controls and pack workspace, scoped to the current
@@ -867,12 +942,12 @@ including messages outside the loaded Messenger page. Published membership and
 current file access are required; revoked access removes files from this view.
 Sample shared navigation uses the green media palette; vault counts use
 turquoise for dubs, green for samples and violet for vocals on desktop and mobile.
-All navigation entries inherit their group's media variant:
-turquoise for dubs, green for samples, violet for vocals. Active and hovered items use solid media
-backgrounds with dark text and inverted count badges, including mobile More.
-Keyboard-focus outlines retain the matching media color.
+Ordinary nested entries use subdued media selection states: turquoise for dubs,
+green for samples and violet for vocals. Blue personal-vault links retain their
+own variant within each group. Focus outlines
+and selected/hover states follow the same shared palettes in mobile More.
 Mobile primary navigation shows Dub Vault and Sample Vault alongside My Profile
-and Messenger; My Library remains available in the grouped More menu.
+and Messenger; all personal vaults remain available in the grouped More menu.
 Received Dub Packs, Sample Packs and Vocal Packs also appear as expandable DubPackCards in
 their matching shared domain, with scoped playback, Open pack and ZIP download.
 Members of a displayed pack are not duplicated as standalone cards. Search
@@ -950,7 +1025,7 @@ download icon buttons underneath. These actions share/download the active pack
 **Download pack (ZIP)** shows the number of files and estimated size. The server
 validates the entire archive and access before download: missing or inaccessible
 files cause an explicit error, not a silently incomplete archive. Downloads use
-the existing per-dub download and unique-like accounting. My Library keeps one
+the existing per-dub download and unique-like accounting. Each personal vault keeps one
 entry per dub, even after repeat pack downloads.
 
 The [journey guide library](guides/videos/index.html) includes desktop/mobile

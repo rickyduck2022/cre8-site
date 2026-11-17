@@ -1,25 +1,36 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../apps/web/src/app/App";
 
-const mocks = vi.hoisted(() => ({ login: vi.fn(), register: vi.fn() }));
+const mocks = vi.hoisted(() => ({ login: vi.fn(), register: vi.fn(), clearSession: vi.fn(), refreshAccount: vi.fn(), notify: vi.fn(), signedIn: false }));
 vi.mock("../../../apps/web/src/hooks/useCommunity", () => ({
   useCommunity: () => ({
     loading: false,
     login: mocks.login,
-    registerArtist: mocks.register,
+    registerAccount: mocks.register,
+    clearSession: mocks.clearSession,
+    refreshAccount: mocks.refreshAccount,
+    notify: mocks.notify,
     unreadCount: 0,
-    state: { member: null, dubs: [], sharedDubIds: new Set(), suggestedMembers: [], buddies: [] },
+    state: {
+      member: mocks.signedIn ? { id: "me", username: "amber", displayName: "Amber" } : null,
+      dubs: [], packs: [], artists: [], conversations: [], sharedDubIds: new Set(), likedDubIds: new Set(), suggestedMembers: [], buddies: [],
+    },
   }),
 }));
 vi.mock("../../../apps/web/src/hooks/useDubSearch", () => ({ useDubSearch: () => ({ results: [] }) }));
 vi.mock("../../../apps/web/src/hooks/useMemberSearch", () => ({ useMemberSearch: () => ({ members: [], isSearching: false }) }));
 
+beforeEach(() => {
+  mocks.signedIn = false;
+});
+
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
 });
 
@@ -28,7 +39,7 @@ describe("authentication screens", () => {
     window.history.replaceState(null, "", "#sign-in?dub=shared-one");
     mocks.login.mockRejectedValueOnce(new Error("Incorrect password")).mockResolvedValueOnce(undefined);
     render(<App />);
-    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "amber" } });
+    fireEvent.change(screen.getByLabelText("Email or username"), { target: { value: "amber" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "password" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await screen.findByText("Incorrect password");
@@ -37,15 +48,16 @@ describe("authentication screens", () => {
     await waitFor(() => expect(window.location.hash).toBe("#share?dub=shared-one"));
   });
 
-  it("returns to the shared dub after artist registration", async () => {
+  it("returns to the shared dub after registration without email", async () => {
     window.history.replaceState(null, "", "#sign-in?dub=shared-two");
     mocks.register.mockResolvedValue(undefined);
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Sign up as an artist" }));
-    fireEvent.change(screen.getByLabelText("Artist"), { target: { value: "Amber" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Amber" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "long-password" } });
     fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "long-password" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create artist account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    await waitFor(() => expect(mocks.register).toHaveBeenCalledWith({ displayName: "Amber", email: "", isArtist: false, password: "long-password" }));
     await waitFor(() => expect(window.location.hash).toBe("#share?dub=shared-two"));
   });
 
@@ -54,19 +66,80 @@ describe("authentication screens", () => {
     mocks.register.mockResolvedValue(undefined);
     render(<App />);
     expect(screen.getByRole("main")).toHaveClass("app-login--auth");
-    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "amber" } });
+    fireEvent.change(screen.getByLabelText("Email or username"), { target: { value: "amber" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "password" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(mocks.login).toHaveBeenCalledWith("amber", "password"));
-    fireEvent.click(screen.getByRole("button", { name: "Sign up as an artist" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
     expect(screen.getByRole("main")).toHaveClass("app-login--auth");
-    fireEvent.change(screen.getByLabelText("Artist"), { target: { value: "Amber" } });
+    fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Amber" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "amber@example.test" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "long-password" } });
     fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "long-password" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create artist account" }));
-    await waitFor(() => expect(mocks.register).toHaveBeenCalledWith({ displayName: "Amber", password: "long-password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    await waitFor(() => expect(mocks.register).toHaveBeenCalledWith({ displayName: "Amber", email: "amber@example.test", isArtist: false, password: "long-password" }));
+    expect(await screen.findByLabelText("Email or username")).toHaveValue("amber");
+  });
+
+  it("preserves shared-pack return through password-request navigation and email sign-in", async () => {
+    window.history.replaceState(null, "", "#sign-in?pack=shared-pack");
+    mocks.login.mockResolvedValue(undefined);
+    const fetch = vi.fn(async () => new Response(null, { status: 202 }));
+    vi.stubGlobal("fetch", fetch);
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "amber@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send email" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("If eligible");
+    expect(fetch).toHaveBeenCalledWith("/api/forgot-password", expect.objectContaining({ method: "POST", cache: "no-store", body: JSON.stringify({ email: "amber@example.test" }) }));
     fireEvent.click(screen.getByRole("button", { name: "Back to sign in" }));
-    expect(screen.getByLabelText("Username")).toHaveValue("amber");
+    fireEvent.change(screen.getByLabelText("Email or username"), { target: { value: "amber@example.test" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "long-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(window.location.hash).toBe("#pack?id=shared-pack"));
+  });
+
+  it("resends verification while signed out without disclosing whether an account exists", async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 202 }));
+    vi.stubGlobal("fetch", fetch);
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Resend verification email" }));
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "member@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send email" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("If eligible");
+    expect(fetch).toHaveBeenCalledWith("/api/account/verification", expect.objectContaining({ method: "POST", body: JSON.stringify({ email: "member@example.test" }) }));
+  });
+
+  it.each([false, true])("captures verification links privately and waits for confirmation (signedIn=%s)", async (signedIn) => {
+    mocks.signedIn = signedIn;
+    window.history.replaceState(null, "", "/#/verify-email?token=abcdef1234");
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ status: "ok" })));
+    vi.stubGlobal("fetch", fetch);
+    render(<App />);
+    expect(window.location.hash).toBe("#/verify-email");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toContain("abcdef1234");
+    fireEvent.click(screen.getByRole("button", { name: "Verify email", exact: true }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Email verified");
+    expect(fetch).toHaveBeenCalledWith("/api/account/verify", expect.objectContaining({ method: "POST", body: JSON.stringify({ token: "abcdef1234" }) }));
+    expect(mocks.refreshAccount).toHaveBeenCalledTimes(signedIn ? 1 : 0);
+  });
+
+  it.each([false, true])("resets explicitly and clears the local session without auto-login (signedIn=%s)", async (signedIn) => {
+    mocks.signedIn = signedIn;
+    window.history.replaceState(null, "", "/#/reset-password?token=abcdef1234");
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ status: "ok" })));
+    vi.stubGlobal("fetch", fetch);
+    render(<App />);
+    expect(window.location.hash).toBe("#/reset-password");
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "new-password" } });
+    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "new-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset password", exact: true }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Password reset");
+    expect(fetch).toHaveBeenCalledWith("/api/reset-password", expect.objectContaining({ method: "POST", body: JSON.stringify({ token: "abcdef1234", password: "new-password" }) }));
+    expect(mocks.clearSession).toHaveBeenCalledOnce();
+    expect(mocks.login).not.toHaveBeenCalled();
   });
 
   it("uses a full-height borderless mobile surface and preserves the desktop card", () => {

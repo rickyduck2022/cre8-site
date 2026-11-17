@@ -195,16 +195,18 @@ step**, rather than copying the whole journey:
 
 ```json
 {
-  "caption": "Open Your Dubs from the sidebar.",
+  "caption": "Open Dubs, then choose My Uploaded Dubs.",
   "actions": [
-    { "type": "click", "target": { "role": "link", "name": "Your Dubs" } }
+    { "type": "click", "target": { "role": "button", "name": "Dubs menu" } },
+    { "type": "click", "target": { "role": "link", "name": "My Uploaded Dubs" } }
   ],
   "profileOverrides": {
     "mobile": {
-      "caption": "Open More, then choose Your Dubs.",
+      "caption": "Open More, then Dubs and My Uploaded Dubs.",
       "actions": [
         { "type": "click", "target": { "role": "button", "name": "More" } },
-        { "type": "click", "target": { "role": "link", "name": "Your Dubs" } }
+        { "type": "click", "target": { "role": "button", "name": "Dubs menu" } },
+        { "type": "click", "target": { "role": "link", "name": "My Uploaded Dubs" } }
       ]
     }
   }
@@ -275,7 +277,7 @@ and guide numbers below are navigation labels; template IDs remain stable.
 - **Explore Dubs and Samples** (`sample-vault`): separate vaults and owned workspaces.
 - **Fullscreen and minimized player** (`player-fullscreen`).
 - **Choose your player layout** (`player-docking`): desktop docks and mobile header/footer.
-- **Download and My Library** (`download-to-library`).
+- **Download and My Dub Vault** (`download-to-library`).
 
 ### 3. Publishing and managing dubs
 
@@ -317,7 +319,7 @@ and guide numbers below are navigation labels; template IDs remain stable.
 
 - **Submit your artist story** (`alist-first-application`): the five-section application form.
 - **Apply and resubmit for A-List** (`alist-application`): respond to reviewer feedback.
-- **Recognise and play A-List releases** (`alist-releases`): orange distribution and media palette.
+- **Recognise and play A-List releases** (`alist-releases`): gold distribution and media palette.
 
 ### 8. Community administration
 

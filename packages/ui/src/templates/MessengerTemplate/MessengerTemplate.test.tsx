@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { MessengerTemplate, type MessengerTemplateProps } from "./MessengerTemplate";
 import type { Dub } from "../communityTypes";
-import type { DubPack } from "../../types/domain";
+import type { DubPack, GroupConversation } from "../../types/domain";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -11,6 +11,204 @@ beforeAll(() => {
   HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe("Messenger friends and threads", () => {
+  function props(): MessengerTemplateProps {
+    return {
+      buddies: [
+        { id: "amber", username: "amber", displayName: "Amber", presence: "online", genre: "Jungle", role: "DJ", bio: "", groups: [] },
+        { id: "ben", username: "ben", displayName: "Ben", presence: "offline", genre: "Liquid", role: "DJ", bio: "", groups: [] },
+        { id: "clara", username: "clara", displayName: "Clara", presence: "away", genre: "Jungle", role: "DJ", bio: "", groups: [] },
+      ],
+      conversations: [{ buddyId: "amber", messages: [] }, { buddyId: "ben", messages: [
+        { id: "hello", sender: "them", text: "Hello from Ben", sentAt: "2026-11-17T12:00:00Z" },
+      ] }],
+      dubs: [], initialBuddyId: "", chatConnectionStatus: "connected", nowPlayingId: null, isPlaying: false,
+      onOpenProfile: vi.fn(), onPlay: vi.fn(), onStartConversation: vi.fn(), onSelectConversation: vi.fn(),
+      onLoadOlderMessages: vi.fn(async () => null), onSendMessage: vi.fn(async () => true),
+    };
+  }
+
+  it("separates saved friends from history and opens a new thread without sending", () => {
+    const data = props();
+    render(<MessengerTemplate {...data} />);
+    const friends = within(screen.getByRole("region", { name: "Friends", exact: true }));
+    const threads = within(screen.getByRole("region", { name: "Conversations", exact: true }));
+    expect(friends.getAllByRole("button")).toHaveLength(3);
+    expect(threads.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByRole("textbox", { name: "Message Ben" })).toBeVisible();
+    fireEvent.click(friends.getByRole("button", { name: "Chat with Amber" }));
+    expect(screen.getByRole("tab", { name: "Friends", exact: true })).toHaveAttribute("aria-selected", "true");
+    expect(data.onSelectConversation).toHaveBeenCalledOnce();
+    expect(data.onSelectConversation).toHaveBeenCalledWith("amber");
+    expect(data.onSendMessage).not.toHaveBeenCalled();
+    expect(threads.getAllByRole("button")).toHaveLength(2);
+    expect(threads.getByRole("button", { name: "Open conversation with Amber" })).toHaveAttribute("aria-current", "true");
+    fireEvent.change(screen.getByRole("textbox", { name: "Message Amber" }), { target: { value: "Unsent draft" } });
+    fireEvent.click(friends.getByRole("button", { name: "Chat with Clara" }));
+    expect(threads.queryByRole("button", { name: "Open conversation with Amber" })).not.toBeInTheDocument();
+    fireEvent.click(friends.getByRole("button", { name: "Chat with Amber" }));
+    expect(screen.getByRole("textbox", { name: "Message Amber" })).toHaveValue("Unsent draft");
+  });
+
+  it("prompts instead of opening a random friend and accepts a subsequent deep link", () => {
+    const data = { ...props(), conversations: [{ buddyId: "amber", messages: [] }] };
+    const { rerender } = render(<MessengerTemplate {...data} />);
+    expect(screen.getByText("Choose a friend")).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: /^Message / })).not.toBeInTheDocument();
+    expect(screen.getByText(/No conversations yet. Choose someone/)).toBeVisible();
+    rerender(<MessengerTemplate {...data} initialBuddyId="clara" navigationKey={1} />);
+    expect(screen.getByRole("textbox", { name: "Message Clara" })).toBeVisible();
+    rerender(<MessengerTemplate {...data} initialBuddyId="missing" navigationKey={2} />);
+    expect(screen.getByText("Choose a friend")).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: /^Message / })).not.toBeInTheDocument();
+    rerender(<MessengerTemplate {...data} buddies={[]} navigationKey={3} />);
+    expect(screen.getByText(/No friends yet/)).toBeVisible();
+  });
+
+  it("updates previews and unread state without switching the selected recipient", () => {
+    const data = props();
+    const { rerender } = render(<MessengerTemplate {...data} initialBuddyId="clara" />);
+    rerender(<MessengerTemplate {...data} initialBuddyId="clara"
+      buddies={data.buddies.map((buddy) => buddy.id === "amber" ? { ...buddy, unread: 2 } : buddy)}
+      conversations={[...data.conversations.filter((conversation) => conversation.buddyId !== "amber"), { buddyId: "amber", messages: [
+        { id: "new", sender: "them", text: "New message", sentAt: "2026-11-17T13:00:00Z" },
+      ] }]} />);
+    expect(screen.getByRole("textbox", { name: "Message Clara" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Open conversation with Amber" })).toHaveTextContent("2");
+    expect(screen.getByRole("button", { name: "Open conversation with Amber" })).toHaveTextContent("New message");
+    rerender(<MessengerTemplate {...data} initialBuddyId="clara" buddies={data.buddies.filter((buddy) => buddy.id !== "clara")} />);
+    expect(screen.queryByRole("textbox", { name: "Message Clara" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Message Ben" })).toBeVisible();
+  });
+
+  it("retains a requested recipient while their friend record arrives", () => {
+    const data = props();
+    const { rerender } = render(<MessengerTemplate {...data} initialBuddyId="new-friend" />);
+    rerender(<MessengerTemplate {...data} initialBuddyId="new-friend"
+      buddies={[...data.buddies, { ...data.buddies[0], id: "new-friend", displayName: "New Friend" }]} />);
+    expect(screen.getByRole("textbox", { name: "Message New Friend" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Open conversation with New Friend" })).toHaveAttribute("aria-current", "true");
+  });
+
+  it("keeps friends and conversation list expansion independent", async () => {
+    const data = props();
+    data.buddies = Array.from({ length: 25 }, (_, index) => ({ ...data.buddies[0], id: `friend-${index}`, displayName: `Friend ${index}` }));
+    data.conversations = data.buddies.map((buddy) => ({ buddyId: buddy.id, messages: [], hasMoreMessages: true }));
+    render(<MessengerTemplate {...data} />);
+    const friends = screen.getByRole("region", { name: "Friends", exact: true });
+    const threads = screen.getByRole("region", { name: "Conversations", exact: true });
+    expect(within(friends).getAllByRole("button")).toHaveLength(20);
+    expect(within(threads).getAllByRole("button")).toHaveLength(20);
+    fireEvent.scroll(friends);
+    await waitFor(() => expect(within(friends).getAllByRole("button")).toHaveLength(25));
+    expect(within(threads).getAllByRole("button")).toHaveLength(20);
+    fireEvent.scroll(threads);
+    await waitFor(() => expect(within(threads).getAllByRole("button")).toHaveLength(25));
+  });
+
+  it("provides keyboard list tabs and preserves the originating tab when returning from chat", () => {
+    const data = { ...props(), conversations: [] };
+    const { container } = render(<MessengerTemplate {...data} />);
+    const friendsTab = screen.getByRole("tab", { name: "Friends" });
+    const threadsTab = screen.getByRole("tab", { name: "Conversations" });
+    expect(friendsTab).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(friendsTab, { key: "ArrowRight" });
+    expect(threadsTab).toHaveAttribute("aria-selected", "true");
+    expect(threadsTab).toHaveFocus();
+    fireEvent.keyDown(threadsTab, { key: "ArrowLeft" });
+    fireEvent.click(screen.getByRole("button", { name: "Chat with Clara" }));
+    expect(container.querySelector(".messenger")).toHaveClass("messenger--thread-open");
+    fireEvent.click(screen.getByRole("button", { name: "Back to Friends" }));
+    expect(container.querySelector(".messenger")).not.toHaveClass("messenger--thread-open");
+    expect(friendsTab).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("keeps floating conversations chat-only", () => {
+    render(<MessengerTemplate {...props()} conversationOnly initialBuddyId="amber" />);
+    expect(screen.getByRole("textbox", { name: "Message Amber" })).toBeVisible();
+    expect(screen.queryByRole("tablist", { name: "Messenger lists" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Back to/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Friends", exact: true })).not.toBeInTheDocument();
+  });
+
+  const group = (): GroupConversation => ({
+    id: "studio", name: "Studio", creatorId: "you", archived: false, unread: 2, invitations: [],
+    members: [{ userId: "you", username: "you", displayName: "You" }, { userId: "ben", username: "ben", displayName: "Ben" }],
+    messages: [{ id: "group-message", sender: "them", text: "Group hello", sentAt: "2026-11-17T12:00:00Z",
+      author: { userId: "ben", username: "ben", displayName: "Ben" } }], hasMoreMessages: false,
+  });
+
+  it("selects Conversations after creation and explains the creator's pending, empty thread", () => {
+    const data = { ...props(), initialBuddyId: "", conversations: [] };
+    const view = render(<MessengerTemplate {...data} />);
+    const pending = { ...group(), members: group().members.slice(0, 1), messages: [], invitations: [
+      { id: "invite-one", userId: "ben", username: "ben", displayName: "Ben" },
+      { id: "invite-two", userId: "amber", username: "amber", displayName: "Amber" },
+    ] };
+    view.rerender(<MessengerTemplate {...data} initialBuddyId="group:studio" navigationKey={1} groupConversations={[pending]} />);
+    expect(screen.getByRole("tab", { name: "Conversations", exact: true })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Open group conversation Studio" })).toHaveTextContent("1 joined · 2 invited");
+    expect(screen.getByRole("heading", { name: "Only you have joined" })).toBeVisible();
+    expect(screen.getByText(/2 invitations waiting for a response/)).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Message Studio" })).not.toHaveAttribute("readonly");
+  });
+
+  it("keeps group identity, attribution and drafts separate from direct conversations", async () => {
+    const data = props();
+    const details = vi.fn();
+    render(<MessengerTemplate {...data} groupConversations={[group()]} initialBuddyId="group:studio" onGroupDetails={details} />);
+    expect(within(screen.getByRole("log")).getByText("Group hello")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Group details" }));
+    expect(details).toHaveBeenCalledWith("studio");
+    fireEvent.change(screen.getByRole("textbox", { name: "Message Studio" }), { target: { value: "Group draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Open conversation with Ben" }));
+    expect(screen.getByRole("textbox", { name: "Message Ben" })).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Open group conversation Studio" }));
+    expect(data.onSelectConversation).toHaveBeenLastCalledWith("group:studio");
+    expect(screen.getByRole("textbox", { name: "Message Studio" })).toHaveValue("Group draft");
+    fireEvent.submit(screen.getByRole("textbox", { name: "Message Studio" }).closest("form")!);
+    await waitFor(() => expect(data.onSendMessage).toHaveBeenCalledWith("group:studio", "Group draft"));
+  });
+
+  it("shows invitations without exposing group history and supports both creation entry points", async () => {
+    const create = vi.fn(), respond = vi.fn(async () => true);
+    const invite = { id: "invite", groupId: "studio", name: "Studio", inviter: "Amber" };
+    render(<MessengerTemplate {...props()} groupInvitations={[invite]} onCreateGroup={create} onRespondGroupInvitation={respond} />);
+    expect(screen.queryByText("Group hello")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Accept invitation to Studio" }));
+    await waitFor(() => expect(respond).toHaveBeenCalledWith(invite, true));
+    fireEvent.click(screen.getByRole("button", { name: "New group", exact: true }));
+    expect(create).toHaveBeenCalledWith();
+    fireEvent.click(screen.getByRole("button", { name: "Create group", exact: true }));
+    expect(create).toHaveBeenCalledWith("ben");
+  });
+
+  it("retains archived history but disables messages and sharing", () => {
+    render(<MessengerTemplate {...props()} groupConversations={[{ ...group(), archived: true }]} initialBuddyId="group:studio" onUnsendMessage={vi.fn()} />);
+    expect(within(screen.getByRole("log")).getByText("Group hello")).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Message Studio" })).toHaveAttribute("readonly");
+    expect(screen.getByRole("button", { name: "Share one of My Dubs" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Unsend message" })).not.toBeInTheDocument();
+  });
+
+  it("requires explicit all-member confirmation before sharing a private pack to a group", async () => {
+    const pack: DubPack = { id: "toolkit", title: "Toolkit", description: "", kind: "sample", status: "published",
+      distribution: "private", aListPublic: false, licence: "Original works", ownerUsername: "you", ownerDisplayName: "You",
+      items: [], totalBytes: 0, createdAt: "2026-11-10", updatedAt: "2026-11-10" };
+    const send = vi.fn(async () => true);
+    render(<MessengerTemplate {...props()} groupConversations={[group()]} initialBuddyId="group:studio"
+      shareablePacks={[pack]} onSendPack={send} />);
+    fireEvent.click(screen.getByRole("button", { name: "Share a pack", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Share Toolkit", exact: true }));
+    const dialog = within(screen.getByRole("dialog", { name: "Share pack with group" }));
+    const submit = dialog.getByRole("button", { name: "Send pack to group" });
+    expect(submit).toBeDisabled();
+    fireEvent.click(dialog.getByRole("checkbox", { name: /Grant all current group members/ }));
+    fireEvent.click(submit);
+    await waitFor(() => expect(send).toHaveBeenCalledWith("group:studio", pack, true));
+  });
+});
 
 it.each(["dub", "sample"] as const)("shares and renders a %s pack through the Messenger picker", async (kind) => {
   const pack: DubPack = { id: "pack", title: "Toolkit", description: "", kind, status: "published",
@@ -92,12 +290,12 @@ describe("MessengerTemplate message submission", () => {
     let finish!: (value: boolean) => void;
     setup(() => new Promise<boolean>((resolve) => { finish = resolve; }));
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-    fireEvent.click(screen.getByRole("button", { name: "Open conversation with Ben" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chat with Ben" }));
     fireEvent.change(screen.getByLabelText("Message Ben"), { target: { value: "Ben's unsent draft" } });
     await act(async () => { finish(success); });
     expect(screen.getByLabelText("Message Ben")).toHaveValue("Ben's unsent draft");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Open conversation with Amber" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chat with Amber" }));
     expect(screen.getByLabelText("Message Amber")).toHaveValue(success ? "" : "  Hello Amber  ");
     if (!success) expect(screen.getByRole("alert")).toHaveTextContent("Message could not be sent.");
   });
@@ -248,7 +446,7 @@ describe("MessengerTemplate shared dubs", () => {
     const send = vi.fn(async () => true);
     const buddies = [
       { id: "friend", username: "amber", displayName: "Amber", presence: "online" as const, genre: "Jungle", role: "DJ", bio: "", groups: [] },
-      { id: "other", username: "ben", displayName: "Ben", presence: "offline" as const, genre: "Jungle", role: "DJ", bio: "", groups: [], unread: 2 },
+      { id: "other", username: "ben", displayName: "Ben", presence: "offline" as const, genre: "Jungle", role: "DJ", bio: "", groups: [] },
     ];
     const props = {
       buddies, conversations: [], dubs: [], initialBuddyId: "", chatConnectionStatus: "connected" as const,
@@ -262,21 +460,22 @@ describe("MessengerTemplate shared dubs", () => {
     expect(messenger).not.toHaveClass("messenger--thread-open");
     fireEvent.click(screen.getByRole("button", { name: "Start a conversation" }));
     expect(start).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "Open conversation with Amber" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chat with Amber" }));
     expect(messenger).toHaveClass("messenger--thread-open");
     expect(select).toHaveBeenCalledWith("friend");
     fireEvent.change(screen.getByLabelText("Message Amber"), { target: { value: "Amber draft" } });
-    expect(screen.queryByRole("button", { name: /Back/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Friends" }));
+    expect(messenger).not.toHaveClass("messenger--thread-open");
     rerender(<MessengerTemplate {...props} navigationKey={1} />);
     expect(messenger).not.toHaveClass("messenger--thread-open");
-    fireEvent.click(screen.getByRole("button", { name: "Open conversation with Ben" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chat with Ben" }));
     expect(screen.getByLabelText("Message Ben")).toHaveValue("");
     fireEvent.change(screen.getByLabelText("Message Ben"), { target: { value: "Hello Ben" } });
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(send).toHaveBeenCalledWith("other", "Hello Ben"));
     await waitFor(() => expect(screen.getByLabelText("Message Ben")).toHaveValue(""));
     rerender(<MessengerTemplate {...props} navigationKey={2} />);
-    fireEvent.click(screen.getByRole("button", { name: "Open conversation with Amber" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chat with Amber" }));
     expect(screen.getByLabelText("Message Amber")).toHaveValue("Amber draft");
     rerender(<MessengerTemplate {...props} initialBuddyId="other" navigationKey={3} />);
     expect(messenger).toHaveClass("messenger--thread-open");
@@ -301,7 +500,7 @@ describe("MessengerTemplate shared dubs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Share one of My Dubs" }));
     expect(screen.queryByRole("button", { name: "Share Restricted with Amber" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Share Public with Amber" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Open conversation with Ben" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chat with Ben" }));
     fireEvent.click(screen.getByRole("button", { name: "Share one of My Dubs" }));
     expect(screen.getByRole("button", { name: "Share Restricted with Ben" })).toBeVisible();
   });
@@ -377,7 +576,7 @@ describe("MessengerTemplate shared dubs", () => {
       onLoadOlderMessages={vi.fn(async () => null)}
       onSendMessage={onSendMessage}
     />);
-    expect(screen.getAllByRole("img", { name: "Amber" })).toHaveLength(2);
+    expect(screen.getAllByRole("img", { name: "Amber" })).toHaveLength(3);
     for (const avatar of screen.getAllByRole("img", { name: "Amber" })) {
       expect(avatar.querySelector("img")).toHaveAttribute("src", "/amber.png");
     }

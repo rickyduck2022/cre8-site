@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { MessengerTemplate } from "./MessengerTemplate";
-import type { Buddy, Conversation, Dub } from "../communityTypes";
+import type { Buddy, Conversation, Dub, GroupConversation } from "../communityTypes";
 
 const buddies: Buddy[] = [
   {
@@ -91,3 +91,16 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+export const NoConversations: Story = { args: { initialBuddyId: "", conversations: [] } };
+export const ConversationWindow: Story = { args: { conversationOnly: true } };
+
+const pendingGroup: GroupConversation = { id: "studio", name: "Studio sessions", creatorId: "you", archived: false,
+  members: [{ userId: "you", username: "you", displayName: "You" }], invitations: [
+    { id: "invite-evan", userId: "evan", username: "evan.wav", displayName: "Evan" },
+    { id: "invite-serena", userId: "serena", username: "serena", displayName: "Serena" },
+  ], messages: [], hasMoreMessages: false, unread: 0 };
+export const WaitingForFriends: Story = { args: { initialBuddyId: "group:studio", groupConversations: [pendingGroup], onGroupDetails: () => undefined } };
+export const GroupInvitation: Story = { args: { initialBuddyId: "", conversations: [],
+  groupInvitations: [{ id: "invite", groupId: "studio", name: "Studio sessions", inviter: "Evan" }], onRespondGroupInvitation: async () => true } };
+export const ArchivedGroup: Story = { args: { initialBuddyId: "group:studio", groupConversations: [{ ...pendingGroup, archived: true, invitations: [],
+  messages: [{ id: "welcome", sender: "you", text: "Welcome to the session.", sentAt: "2026-11-17T12:00:00Z" }] }] } };

@@ -5,9 +5,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import WebSocket from "ws";
 import { createApiServer, initializeData } from "../src/server.mjs";
+import { createTestAccountEmail, attachTestMailbox, detachTestMailbox, verifyTestAccount } from "./helpers/accountMail.mjs";
 
 async function startTestServer(directory = mkdtempSync(join(tmpdir(), "cre8-api-")), webDirectory, guidesDirectory) {
+  const mailbox = createTestAccountEmail();
   const server = createApiServer({
+    accountEmail: mailbox,
     dataPath: join(directory, "community.json"),
     mediaDirectory: join(directory, "audio"),
     publicAudioDirectory: join(directory, "seed-audio"),
@@ -17,11 +20,12 @@ async function startTestServer(directory = mkdtempSync(join(tmpdir(), "cre8-api-
   await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
   const address = server.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
+  attachTestMailbox(baseUrl, mailbox);
   return {
     baseUrl,
     directory,
     close: () => new Promise((resolveClose, rejectClose) =>
-      server.close((error) => error ? rejectClose(error) : resolveClose())),
+      server.close((error) => { detachTestMailbox(baseUrl); error ? rejectClose(error) : resolveClose(); })),
   };
 }
 
@@ -124,12 +128,15 @@ async function registerAccount(baseUrl, username) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       username,
+      email: `${username}@example.test`,
+      isArtist: true,
       displayName: username,
       genre: "Garage",
       password: "long-enough-password",
     }),
   });
   assert.equal(response.status, 201);
+  await verifyTestAccount(baseUrl, `${username}@example.test`);
   return response.headers.get("set-cookie").split(";")[0];
 }
 
@@ -469,6 +476,7 @@ test("artists can register, sign in immediately, and retain their linked profile
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         username: "ab",
+        email: "invalid@example.test", isArtist: true,
         displayName: "New Artist",
         password: "long-enough-password",
       }),
@@ -480,6 +488,7 @@ test("artists can register, sign in immediately, and retain their linked profile
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         username: "New.Artist",
+        email: "new.artist@example.test", isArtist: true,
         displayName: "New Artist",
         genre: "UK Garage, Bassline",
         password: "long-enough-password",
@@ -518,6 +527,7 @@ test("artists can register, sign in immediately, and retain their linked profile
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         username: "NEW.ARTIST",
+        email: "duplicate@example.test", isArtist: true,
         displayName: "Duplicate Artist",
         password: "long-enough-password",
       }),
@@ -527,7 +537,7 @@ test("artists can register, sign in immediately, and retain their linked profile
     const simpleRegistration = await fetch(`${server.baseUrl}/api/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ displayName: "Fresh DJ", password: "long-enough-password" }),
+      body: JSON.stringify({ displayName: "Fresh DJ", password: "long-enough-password", email: "fresh@example.test", isArtist: true }),
     });
     assert.equal(simpleRegistration.status, 201);
     const simpleAccount = await simpleRegistration.json();
@@ -897,7 +907,7 @@ test("schema v3 migration preserves records and defaults existing dubs to Worldw
     writeFileSync(join(mediaDirectory, "legacy.wav"), "audio");
     writeFileSync(dataPath, JSON.stringify(data));
     const migrated = initializeData(dataPath, mediaDirectory);
-    assert.equal(migrated.schemaVersion, 7);
+    assert.equal(migrated.schemaVersion, 9);
     assert.equal(migrated.dubs[0].distribution, "worldwide");
     assert.deepEqual(migrated.downloads, data.downloads);
     assert.equal(readFileSync(join(mediaDirectory, "legacy.wav"), "utf8"), "audio");
@@ -920,7 +930,7 @@ test("schema v4 migration preserves existing grants and A-List status", () => {
     data.dubGrants.push({ dubId: "private", userId: data.users[1].id });
     writeFileSync(dataPath, JSON.stringify(data));
     const migrated = initializeData(dataPath, join(directory, "audio"));
-    assert.equal(migrated.schemaVersion, 7);
+    assert.equal(migrated.schemaVersion, 9);
     assert.equal(migrated.users[0].aListApproved, true);
     assert.deepEqual(migrated.dubGrants, data.dubGrants);
     assert.deepEqual(migrated.aListApplications, []);
@@ -939,7 +949,7 @@ test("schema v5 migration preserves dubs and messages without guessing their sha
     data.conversations.push({ ownerId: "user-meladee", buddyId: "old-friend", messages: [{ id: "old-message", sender: "you", text: "Shared", dubId: "legacy" }] });
     writeFileSync(dataPath, JSON.stringify(data));
     const migrated = initializeData(dataPath, join(directory, "audio"));
-    assert.equal(migrated.schemaVersion, 7);
+    assert.equal(migrated.schemaVersion, 9);
     assert.equal(migrated.dubs[0].version, 1);
     assert.deepEqual(migrated.dubShares, []);
     assert.equal(migrated.conversations[0].messages[0].dubId, "legacy");
@@ -1506,7 +1516,7 @@ test("schema v2 migration removes only built-in dubs and their activity", async 
 
   try {
     const migrated = JSON.parse(readFileSync(dataPath, "utf8"));
-    assert.equal(migrated.schemaVersion, 7);
+    assert.equal(migrated.schemaVersion, 9);
     assert.equal(migrated.dubs[0].distribution, "worldwide");
     assert.deepEqual(migrated.dubs.map((dub) => dub.id), ["uploaded-dub"]);
     assert.deepEqual(migrated.likes.map((like) => like.dubId), ["uploaded-dub"]);
@@ -1517,7 +1527,7 @@ test("schema v2 migration removes only built-in dubs and their activity", async 
     await server.close();
     server = await startTestServer(directory);
     const persisted = JSON.parse(readFileSync(dataPath, "utf8"));
-    assert.equal(persisted.schemaVersion, 7);
+    assert.equal(persisted.schemaVersion, 9);
     assert.deepEqual(persisted.dubs.map((dub) => dub.id), ["uploaded-dub"]);
   } finally {
     await server.close();

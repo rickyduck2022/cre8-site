@@ -14,7 +14,7 @@
     "guides:batch": "node scripts/video-guides/batch.mjs",
     "guides:publish": "node scripts/video-guides/publish.mjs",
     "guides:review": "node scripts/video-guides/review.mjs",
-    "guides:test": "node --test scripts/video-guides/template.test.mjs",
+    "guides:test": "node --test scripts/video-guides/template.test.mjs scripts/video-guides/fixtures.test.mjs",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck"
   },

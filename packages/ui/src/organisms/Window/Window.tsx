@@ -419,7 +419,8 @@ export function WindowGroupControl({ title, entries, members, highlighted, previ
   </section>;
 }
 
-export function WindowLayer({ children, className = "", initialWorkspace, onWorkspaceChange, playerTrackId = null, onActiveGroupChange, tracklistControl, childrenInPage = false, featureWindows, container, onContext, windowManager }: {
+export function WindowLayer({ children, className = "", initialWorkspace, onWorkspaceChange, playerTrackId = null, onActiveGroupChange, tracklistControl, childrenInPage = false, featureWindows, container, onContext, windowManager, suspended = false }: {
+  suspended?: boolean;
   children: ReactNode; className?: string;
   initialWorkspace?: WindowWorkspace | null;
   onWorkspaceChange?: (workspace: WindowWorkspace) => void;
@@ -576,7 +577,7 @@ export function WindowLayer({ children, className = "", initialWorkspace, onWork
   useLayoutEffect(() => { activeGroupCallback.current = onActiveGroupChange; });
   const lastActiveGroup = useRef("");
   useEffect(() => {
-    const active = focused ? windows.filter((entry) => isOpenWindow(entry) && !entry.minimized).reduce<WindowEntry | undefined>(
+    const active = focused && !suspended ? windows.filter((entry) => isOpenWindow(entry) && !entry.minimized).reduce<WindowEntry | undefined>(
       (latest, entry) => !latest || latest.order < entry.order ? entry : latest, undefined) : undefined;
     const members = active ? windows.filter((entry) => isOpenWindow(entry) && (entry.id === active.id
       || (groups[active.id] && groups[entry.id] === groups[active.id]))) : [];
@@ -589,8 +590,9 @@ export function WindowLayer({ children, className = "", initialWorkspace, onWork
     if (lastActiveGroup.current === serialized) return;
     lastActiveGroup.current = serialized;
     activeGroupCallback.current?.(group);
-  }, [windows, groups, focused, groupTitles, tabOrders]);
+  }, [windows, groups, focused, groupTitles, tabOrders, suspended]);
   useEffect(() => {
+    if (suspended) return;
     let tabbing = false;
     const minimizeOutside = (event: Event) => {
       if (container?.classList.contains("workspace-surface")) return; // The ancestor workspace hides its children without changing their arrangement.
@@ -624,7 +626,7 @@ export function WindowLayer({ children, className = "", initialWorkspace, onWork
       document.removeEventListener("keyup", keyUp, true);
       document.removeEventListener("focusin", focusIn, true);
     };
-  }, [windows, container, routing?.hideWindows]);
+  }, [windows, container, routing?.hideWindows, suspended]);
   const setDockWidth = useCallback((side: "left" | "right", width: number | null, scope: string) => {
     const key = `${scope}:${side}`;
     setDockWidths((current) => current[key] === width ? current : { ...current, [key]: width });
@@ -711,6 +713,7 @@ export function WindowLayer({ children, className = "", initialWorkspace, onWork
   const changeRef = useRef(onWorkspaceChange);
   useLayoutEffect(() => { changeRef.current = onWorkspaceChange; });
   useEffect(() => {
+    if (suspended) return;
     changeRef.current?.({
       version: 1, playerTrackId, dockWidths,
       windows: windows.filter((entry) => entry.persistent).map((entry) => ({
@@ -720,7 +723,7 @@ export function WindowLayer({ children, className = "", initialWorkspace, onWork
         ...(groups[entry.id] ? { groupTitle: groupTitle(entry.id) } : {}),
       })),
     });
-  }, [windows, groups, dockWidths, playerTrackId, groupTitles, tabOrders]);
+  }, [windows, groups, dockWidths, playerTrackId, groupTitles, tabOrders, suspended]);
   const mobile = useMobileLayout();
   const minimizedEntries = windows.filter((entry) => isOpenWindow(entry) && entry.minimized);
   const minimizedGroups = [...new Set(minimizedEntries.map((entry) => groups[entry.id] ?? entry.id))]
@@ -750,7 +753,7 @@ export function WindowLayer({ children, className = "", initialWorkspace, onWork
   useLayoutEffect(() => { onContext?.(context); }, [windows, groups, groupTitles, host, initialWorkspace, restoredWorkspace, container, dockWidths, tabOrders, mobile, previews, recentlyMinimized]);
   return <WindowContext.Provider value={context}>
     {childrenInPage && children}
-    {createPortal(<div ref={mountLayer} data-workspace-context={!container || container.classList.contains("workspace-stage") ? "" : undefined} className={`window-layer ${container ? "window-layer--contained" : ""} ${className}`}
+    {createPortal(<div hidden={suspended} ref={mountLayer} data-workspace-context={!container || container.classList.contains("workspace-stage") ? "" : undefined} className={`window-layer ${container ? "window-layer--contained" : ""} ${className}`}
     onPointerDownCapture={() => setFocused(true)} onClickCapture={() => setFocused(true)} onFocusCapture={() => setFocused(true)}>{!childrenInPage && children}
     {windowManager !== undefined ? windowManager : minimizedGroups.length > 0 && <nav
       className={`window-layer__dock${mobile ? "" : " window-layer__dock--desktop"}${dockCollapsed ? " window-layer__dock--collapsed" : ""}${dockCollapsed && recentlyMinimized.length ? " window-layer__dock--highlight" : ""}`} aria-label="Minimized windows">
@@ -921,7 +924,7 @@ export function FloatingWindowView({ windowId, groupWith, title: originalTitle, 
           style: { left: bounds.left - viewport.left, top: bounds.top - viewport.top, width: bounds.width, height: bounds.height } };
       });
   }
-  const movement = useWindowPosition(ref, !mobile && !dockHidden && placement !== "fullscreen" && !minimized, {
+  const movement = useWindowPosition(ref, !suspended && !mobile && !dockHidden && placement !== "fullscreen" && !minimized, {
     initialPosition: saved?.frame.position ?? "initial",
     targets: (element, point, x, y) => {
       const workspace = routing?.workspaceDropTarget(titleId, x, y);
@@ -956,9 +959,10 @@ export function FloatingWindowView({ windowId, groupWith, title: originalTitle, 
       return position;
     },
   });
-  const resize = useWindowResize(ref, !mobile && !dockHidden && !minimized, placement, movement.setPosition,
+  const resize = useWindowResize(ref, !suspended && !mobile && !dockHidden && !minimized, placement, movement.setPosition,
     (width) => { if (dock) layout?.setDockWidth(dock, width, groupScope); }, saved?.frame.size);
   useEffect(() => {
+    if (suspended) return;
     const update = () => {
       const bounds = ref.current ? windowViewport(ref.current) : { width: window.innerWidth, height: window.innerHeight };
       setViewport((previous) => previous.width === bounds.width && previous.height === bounds.height ? previous : { width: bounds.width, height: bounds.height });
@@ -969,7 +973,7 @@ export function FloatingWindowView({ windowId, groupWith, title: originalTitle, 
     const container = ref.current?.closest(".workspace-surface, .workspace-stage");
     if (container) observer?.observe(container);
     return () => { window.removeEventListener("resize", update); observer?.disconnect(); };
-  }, [layout?.host, layout?.contained]);
+  }, [layout?.host, layout?.contained, suspended]);
   const setFrame = useCallback((frame: WindowFrame, preserveMinimized = false) => {
     if (!preserveMinimized) setMinimized(false);
     setPlacement(frame.placement); movement.setPosition(frame.position); resize.setSize(frame.size);

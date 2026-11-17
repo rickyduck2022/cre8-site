@@ -56,3 +56,25 @@ export const Horizontal: Story = {
 export const IconsOnly: Story = {
   args: { variant: "icons", userName: undefined },
 };
+
+export const MediaCollections: Story = {
+  args: {
+    activeItem: "My Sample Vault",
+    sections: [
+      ...(["dub", "sample", "vocal"] as const).map((kind) => {
+        const noun = kind === "dub" ? "Dub" : kind === "sample" ? "Sample" : "Vocal";
+        return {
+          label: `${noun}s`, mediaKind: kind, icon: <Disc3 />,
+          items: [
+            { label: `${noun} Vault`, displayLabel: "Explore vault", href: `#${kind}s`, icon: <Search />, mediaKind: kind },
+            { label: `My ${noun} Vault`, href: `#my-${kind}-vault`, icon: <Headphones />, variant: "vaults" as const },
+            { label: `My Uploaded ${noun}s`, href: `#my-${kind}s`, icon: <Disc3 />, mediaKind: kind },
+          ],
+        };
+      }),
+      { label: "Your space", items: [
+        { label: "All Uploads", href: "#all-uploads", icon: <Disc3 /> },
+      ] },
+    ],
+  },
+};

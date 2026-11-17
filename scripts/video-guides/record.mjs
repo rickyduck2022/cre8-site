@@ -9,7 +9,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadTemplate, resolveAssets, subtitleTime, wrapCaption } from "./template.mjs";
 import { runGuideActions } from "./actions.mjs";
-import { prepareGuideFixture } from "./fixtures.mjs";
+import { createGuideMailbox, prepareGuideFixture } from "./fixtures.mjs";
 import { createApiServer } from "../../apps/api/src/server.mjs";
 
 const execute = promisify(execFile);
@@ -37,9 +37,11 @@ if (id === "--list") {
   const outputPath = join(outputDirectory, `${outputName}.mp4`);
   const subtitlePath = join(outputDirectory, `${outputName}.srt`);
   const temporary = mkdtempSync(join(tmpdir(), "cre8-guide-"));
-  const variables = { ...guide.variables, demoPassword: randomBytes(18).toString("base64url") };
+  const variables = { ...guide.variables, demoPassword: randomBytes(18).toString("base64url"), demoEmail: "guide-signup@example.test" };
   if (guide.fixture) process.env.ADMIN_USERNAMES = "guideadmin";
+  const mailbox = createGuideMailbox();
   const server = createApiServer({
+    accountEmail: mailbox,
     dataPath: join(temporary, "data", "community.json"),
     mediaDirectory: join(temporary, "media"), webDirectory,
     adminDirectory: join(root, "apps", "admin", "dist"),
@@ -65,7 +67,7 @@ if (id === "--list") {
       isMobile: guide.isMobile, hasTouch: guide.hasTouch,
     });
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
-    await prepareGuideFixture(context, origin, guide, variables, assets);
+    await prepareGuideFixture(context, origin, guide, variables, assets, mailbox);
     await context.addInitScript(() => {
       document.addEventListener("DOMContentLoaded", () => {
         const style = document.createElement("style");
@@ -79,7 +81,7 @@ if (id === "--list") {
       setupPage.setDefaultTimeout(guide.timeoutMs);
       setupPage.on("pageerror", (error) => failures.push(error.stack ?? error.message));
       await setupPage.goto(origin, { waitUntil: "networkidle" });
-      await runGuideActions(setupPage, guide.setup, guide, variables, assets, { paced: false });
+      await runGuideActions(setupPage, guide.setup, guide, variables, assets, { paced: false, mailbox });
       await setupPage.close();
     }
     const page = await context.newPage();
@@ -92,7 +94,7 @@ if (id === "--list") {
     for (const [index, step] of guide.steps.entries()) {
       const start = index === 0 ? 0 : (performance.now() - started) / 1000;
       console.log(`${checkOnly ? "Checking" : "Recording"} ${guide.profile} ${index + 1}/${guide.steps.length}: ${step.caption}`);
-      await runGuideActions(page, step.actions, guide, variables, assets, { paced: !checkOnly });
+      await runGuideActions(page, step.actions, guide, variables, assets, { paced: !checkOnly, mailbox });
       if (failures.length) throw new Error(`App errors during recording: ${failures.join("; ")}`);
       if (!checkOnly) await page.waitForTimeout(step.holdMs ?? guide.holdMs);
       timeline.push({ caption: step.caption, start, end: (performance.now() - started) / 1000 });

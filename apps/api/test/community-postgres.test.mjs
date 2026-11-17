@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createCommunityPostgres, readCommunityDatabaseConfig, validateCommunityState } from "../src/communityPostgres.mjs";
 import { createSeedState } from "../src/server.mjs";
+import { createHash } from "node:crypto";
 import { inspectImport } from "../scripts/community-postgres.mjs";
 
 test("community PostgreSQL configuration never falls back to JSON or permissive TLS", () => {
@@ -56,6 +57,45 @@ test("community import preserves hashes, source bytes and ordered domain records
   state.crates = [];
   state.unknownRecords = [];
   assert.throws(() => validateCommunityState(state), /exact supported/);
+});
+
+test("community migration upgrades recognized v7/v8 checksums and rolls back unknown schemas", async () => {
+  const original = (await readFile(new URL("../src/community-postgres.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
+  const groups = (await readFile(new URL("../src/community-postgres-v8.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
+  for (const [version, known] of [[7, true], [8, true], [7, false], [8, false]]) {
+    const previousChecksum = createHash("sha256").update(original + (version === 8 ? groups : "")).digest("hex");
+    const storage = createCommunityPostgres({ name: "cre8_community_test_migration", connectionString: "postgres://localhost/cre8_community_test_migration" });
+    const queries = [];
+    let storedVersion = version;
+    storage.pool.connect = async () => ({
+      query: async (sql, values) => {
+        queries.push({ sql, values });
+        for (const statement of sql.split(";")) {
+          const update = statement.match(/UPDATE cre8_community\.metadata SET data_schema = (\d+)/);
+          if (update) storedVersion = Number(update[1]);
+          const constraint = statement.match(/ADD CONSTRAINT metadata_data_schema_check CHECK \(data_schema = (\d+)\)/);
+          if (constraint && storedVersion !== Number(constraint[1])) throw new Error("Existing metadata violates the new schema constraint.");
+        }
+        if (sql.includes("to_regnamespace")) return { rows: [{ namespace: "cre8_community" }] };
+        if (sql.startsWith("SELECT * FROM cre8_community.metadata")) return { rows: [{ data_schema: version, migration_checksum: known ? previousChecksum : "unrecognized", initialized: true }] };
+        return { rows: [] };
+      },
+      release() {},
+    });
+    try {
+      if (known) {
+        await storage.migrate();
+        assert.ok(queries.some(({ sql }) => sql.includes("ADD CONSTRAINT records_collection_check") && sql.includes("groupConversations")));
+        assert.ok(queries.some(({ sql }) => sql.startsWith("UPDATE cre8_community.metadata SET data_schema = 9")));
+        assert.equal(queries.at(-1).sql, "COMMIT");
+        assert.equal(queries.some(({ sql }) => /DELETE|TRUNCATE/.test(sql)), false);
+      } else {
+        await assert.rejects(storage.migrate(), /mismatch/);
+        assert.equal(queries.at(-1).sql, "ROLLBACK");
+        assert.equal(queries.some(({ sql }) => sql.includes("ALTER TABLE")), false);
+      }
+    } finally { await storage.close(); }
+  }
 });
 
 test("synthetic community seed refuses production and remote databases before connecting", () => {

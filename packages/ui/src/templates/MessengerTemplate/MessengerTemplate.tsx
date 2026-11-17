@@ -8,6 +8,7 @@ import {
   Plus,
   Undo,
   Upload,
+  Users,
   WindowMaximize,
 } from "@craft/icons";
 import { Avatar } from "../../atoms/Avatar/Avatar";
@@ -19,6 +20,7 @@ import { TrackMetadata } from "../../molecules/TrackMetadata/TrackMetadata";
 import { TrackFileMetadata } from "../../molecules/TrackFileMetadata/TrackFileMetadata";
 import { InfiniteScroll } from "../../molecules/InfiniteScroll/InfiniteScroll";
 import { SearchField } from "../../molecules/SearchField/SearchField";
+import { CollectionTabs } from "../../molecules/CollectionTabs/CollectionTabs";
 import { AudioPlayer } from "../../organisms/AudioPlayer/AudioPlayer";
 import { CompactDubCard } from "../../organisms/DubCard/DubCard";
 import { DubPackCard, DubPackIdentity, packTypeLabel, type DubPack } from "../../organisms/DubPackCard/DubPackCard";
@@ -30,7 +32,7 @@ import { useAsyncSubmission } from "../../utils/useAsyncSubmission";
 import { TrackArtwork } from "../shared/TrackArtwork";
 import { PresenceIndicator } from "../shared/PresenceIndicator";
 import { formatTime } from "../templateFormatters";
-import type { Buddy, ChatConnectionStatus, Conversation, Dub } from "../communityTypes";
+import type { Buddy, ChatConnectionStatus, Conversation, Dub, GroupConversation, GroupInvitation } from "../communityTypes";
 import "../CommunityPageTemplates.css";
 import "./MessengerTemplate.css";
 
@@ -41,7 +43,32 @@ function SharePickerContainer({ id, mobile, label, onClose, children }: { id: st
   return <div aria-label={label} className="share-a-dub__popover" id={id} role="region">{children}</div>;
 }
 
+function groupStatus(group: GroupConversation) {
+  return group.archived ? "Archived" : `${group.members.length} joined${group.invitations.length ? ` · ${group.invitations.length} invited` : ""}`;
+}
+
+function GroupInvitationCard({ invite, onRespond }: { invite: GroupInvitation; onRespond?: MessengerTemplateProps["onRespondGroupInvitation"] }) {
+  const submission = useAsyncSubmission("The invitation could not be updated. Try again.");
+  return <article className="messenger__invitation">
+    <Avatar name={invite.name} size="small" />
+    <div><strong>{invite.name}</strong><p>Invited by {invite.inviter}</p></div>
+    <p>Accept to join and read the conversation history. Joining does not unlock other private media.</p>
+    <div className="messenger__invitation-actions">
+      <Button size="small" loading={submission.pending} disabled={submission.pending || !onRespond} aria-label={`Accept invitation to ${invite.name}`}
+        onClick={() => void submission.run(() => onRespond?.(invite, true) ?? false)}>Accept</Button>
+      <Button size="small" variant="tertiary" disabled={submission.pending || !onRespond} aria-label={`Decline invitation to ${invite.name}`}
+        onClick={() => void submission.run(() => onRespond?.(invite, false) ?? false)}>Decline</Button>
+    </div>
+    {submission.error && <p role="alert">{submission.error}</p>}
+  </article>;
+}
+
 export interface MessengerTemplateProps extends PackQueueControls {
+  groupConversations?: GroupConversation[];
+  groupInvitations?: GroupInvitation[];
+  onRespondGroupInvitation?: (invite: GroupInvitation, accept: boolean) => Promise<boolean>;
+  onCreateGroup?: (buddyId?: string) => void;
+  onGroupDetails?: (groupId: string) => void;
   buddies: Buddy[];
   conversations: Conversation[];
   dubs: Dub[];
@@ -92,6 +119,11 @@ export interface MessengerTemplateProps extends PackQueueControls {
 }
 
 export function MessengerTemplate({
+  groupConversations = [],
+  groupInvitations = [],
+  onRespondGroupInvitation,
+  onCreateGroup,
+  onGroupDetails,
   buddies,
   conversations,
   chatConnectionStatus,
@@ -138,17 +170,30 @@ export function MessengerTemplate({
   onSendMessage,
   onUnsendMessage,
 }: MessengerTemplateProps) {
-  const [selectedBuddyId, setSelectedBuddyId] = useState(initialBuddyId);
+  const threadBuddyIds = new Set(conversations.filter((conversation) => conversation.messages.length > 0 || conversation.hasMoreMessages)
+    .map((conversation) => conversation.buddyId));
+  const threadBuddies = buddies.filter((buddy) => threadBuddyIds.has(buddy.id) || Boolean(buddy.unread));
+  const defaultBuddyId = initialBuddyId || threadBuddies[0]?.id || (groupConversations[0] ? `group:${groupConversations[0].id}` : "");
+  const [selectedBuddyId, setSelectedBuddyId] = useState(defaultBuddyId);
   const shareMenuId = useId();
-  const [mobileThreadOpen, setMobileThreadOpen] = useState(Boolean(initialBuddyId));
+  const listsId = useId();
+  const [mobileThreadOpen, setMobileThreadOpen] = useState(Boolean(defaultBuddyId));
+  const [listView, setListView] = useState<"friends" | "conversations">(defaultBuddyId ? "conversations" : "friends");
+  const navigationRef = useRef({ initialBuddyId, navigationKey });
+  const listsRef = useRef<HTMLDivElement>(null);
+  const returnTargetRef = useRef<HTMLButtonElement | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [visibleBuddyCount, setVisibleBuddyCount] = useState(20);
+  const [visibleConversationCount, setVisibleConversationCount] = useState(20);
   const [visibleDubCount, setVisibleDubCount] = useState(20);
   const [isShareMenuOpen, setIsShareMenuOpen] = useState(false);
   const [shareQuery, setShareQuery] = useState("");
   const [shareCategory, setShareCategory] = useState<"dubs" | "packs">("dubs");
   const [sharingPack, setSharingPack] = useState<{ pack: DubPack; buddy: Buddy } | null>(null);
+  const [groupSharingPack, setGroupSharingPack] = useState<DubPack | null>(null);
+  const [confirmGroupAccess, setConfirmGroupAccess] = useState(false);
+  const groupSubmission = useAsyncSubmission("The group action failed. Try again.");
   const [sharing, setSharing] = useState(false);
   const [shareFailed, setShareFailed] = useState(false);
   const mobile = useMobileLayout();
@@ -157,19 +202,31 @@ export function MessengerTemplate({
   const conversationProfileRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    setSelectedBuddyId(initialBuddyId);
-    setMobileThreadOpen(Boolean(initialBuddyId));
-  }, [initialBuddyId, navigationKey]);
+    if (navigationRef.current.initialBuddyId === initialBuddyId && navigationRef.current.navigationKey === navigationKey) return;
+    navigationRef.current = { initialBuddyId, navigationKey };
+    setSelectedBuddyId(defaultBuddyId);
+    setMobileThreadOpen(Boolean(defaultBuddyId));
+    if (defaultBuddyId) setListView("conversations");
+    const frame = requestAnimationFrame(() => conversationProfileRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [initialBuddyId, navigationKey, defaultBuddyId]);
 
-  const selectedBuddy =
-    buddies.find((buddy) => buddy.id === selectedBuddyId) ?? buddies[0];
-  const selectedConversation = conversations.find(
+  const selectedGroup = groupConversations.find((group) => `group:${group.id}` === selectedBuddyId);
+  const selectedDirect = buddies.find((buddy) => buddy.id === selectedBuddyId)
+    ?? (!selectedBuddyId.startsWith("group:") ? threadBuddies[0] : undefined);
+  const selectedBuddy = selectedGroup ? {
+    id: `group:${selectedGroup.id}`, displayName: selectedGroup.name, username: "", avatarUrl: undefined,
+    presence: "offline" as const, aListApproved: selectedGroup.members.every((member) => member.aListApproved),
+  } : selectedDirect;
+  const conversationBuddies = buddies.filter((buddy) => threadBuddyIds.has(buddy.id) || Boolean(buddy.unread) || buddy.id === selectedBuddy?.id);
+  const selectedConversation = selectedGroup ?? conversations.find(
     (conversation) => conversation.buddyId === selectedBuddy?.id,
   );
   const message = selectedBuddy ? drafts[selectedBuddy.id] ?? "" : "";
   const messageSubmission = useAsyncSubmission("Message could not be sent. Your draft is saved. Try again.");
   const [sendingTo, setSendingTo] = useState<{ id: string; name: string } | null>(null);
   const visibleBuddies = buddies.slice(0, visibleBuddyCount);
+  const visibleConversations = conversationBuddies.slice(0, visibleConversationCount);
   const filteredDubs = shareableDubs.filter((dub) =>
     (dub.distribution !== "alist" || dub.aListPublic === true || selectedBuddy?.aListApproved === true)
     && [dub.title, dub.artist].some((value) => value.toLocaleLowerCase().includes(shareQuery.trim().toLocaleLowerCase())),
@@ -184,7 +241,17 @@ export function MessengerTemplate({
     setIsShareMenuOpen(false);
     setShareFailed(false);
     setShareQuery("");
-  }, [selectedBuddy?.id]);
+    setGroupSharingPack(null);
+  }, [selectedBuddy?.id, selectedGroup?.archived]);
+
+  useEffect(() => {
+    const accessible = new Set(groupConversations.map((group) => `group:${group.id}`));
+    setDrafts((current) => {
+      const stale = Object.keys(current).filter((id) => id.startsWith("group:") && !accessible.has(id));
+      if (!stale.length) return current;
+      return Object.fromEntries(Object.entries(current).filter(([id]) => !stale.includes(id)));
+    });
+  }, [groupConversations]);
 
   useEffect(() => {
     if (!isShareMenuOpen || mobile) return;
@@ -217,19 +284,28 @@ export function MessengerTemplate({
     }
   }
 
-  function selectConversation(buddyId: string) {
+  function selectConversation(buddyId: string, trigger: HTMLButtonElement, source: "friends" | "conversations") {
+    returnTargetRef.current = trigger;
+    setListView(source);
     setSelectedBuddyId(buddyId);
     setMobileThreadOpen(true);
     onSelectConversation(buddyId);
-    if (mobile) {
-      requestAnimationFrame(() => conversationProfileRef.current?.focus({ preventScroll: true }));
-    }
+    requestAnimationFrame(() => conversationProfileRef.current?.focus({ preventScroll: true }));
+  }
+
+  function returnToLists() {
+    setMobileThreadOpen(false);
+    requestAnimationFrame(() => {
+      const target = returnTargetRef.current;
+      if (target?.isConnected && target.getClientRects().length > 0) target.focus({ preventScroll: true });
+      else listsRef.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+    });
   }
 
   async function submitMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = message.trim();
-    if (!selectedBuddy || !text || messageSubmission.pending) return;
+    if (!selectedBuddy || selectedGroup?.archived || !text || messageSubmission.pending) return;
     const buddyId = selectedBuddy.id;
     const sent = await messageSubmission.run(() => {
       setSendingTo({ id: buddyId, name: selectedBuddy.displayName });
@@ -271,7 +347,36 @@ export function MessengerTemplate({
   return (
     <div className={`messenger-template${conversationOnly ? " messenger-template--window" : ""}`}>
       <section className={`messenger${mobileThreadOpen && selectedBuddy ? " messenger--thread-open" : ""}`} aria-label="Messenger">
-        {!conversationOnly && <aside className="messenger__sidebar" aria-label="Conversations">
+        {!conversationOnly && <div className="messenger__lists" data-view={listView} ref={listsRef}>
+          <CollectionTabs className="messenger__list-tabs" label="Messenger lists"
+            selectedId={`${listsId}-${listView}-tab`} onSelect={(id) => setListView(id === `${listsId}-friends-tab` ? "friends" : "conversations")}
+            tabs={[
+              { id: `${listsId}-friends-tab`, label: "Friends", panelId: `${listsId}-friends` },
+              { id: `${listsId}-conversations-tab`, label: groupInvitations.length ? `Conversations (${groupInvitations.length} ${groupInvitations.length === 1 ? "invitation" : "invitations"})` : "Conversations", panelId: `${listsId}-conversations` },
+            ]} />
+          <aside className="messenger__sidebar messenger__friends" id={`${listsId}-friends`} role="tabpanel" aria-labelledby={`${listsId}-friends-tab`}>
+            <div className="messenger__sidebar-head"><h2>Friends</h2><Badge>{buddies.length}</Badge></div>
+            <InfiniteScroll className="messenger__friend-list" contentClassName="messenger__conversation-list"
+              hasMore={visibleBuddies.length < buddies.length} itemCount={visibleBuddies.length} label="Friends"
+              loadDirection="end" loading={false}
+              onLoadMore={() => setVisibleBuddyCount((count) => Math.min(count + 20, buddies.length))}>
+              {visibleBuddies.map((buddy) => <button key={buddy.id} type="button"
+                aria-label={`Chat with ${buddy.displayName}`} aria-current={selectedBuddy?.id === buddy.id ? "true" : undefined}
+                className={`conversation-link messenger__friend${selectedBuddy?.id === buddy.id ? " is-selected" : ""}`}
+                onClick={(event) => selectConversation(buddy.id, event.currentTarget, "friends")}>
+                <span className={`buddy-row__avatar buddy-row__avatar--${buddy.presence}`}>
+                  <Avatar name={buddy.displayName} size="small" src={buddy.avatarUrl} status={buddy.presence === "offline" ? "inactive" : "active"} />
+                  <PresenceIndicator presence={buddy.presence} />
+                </span>
+                <span className="conversation-link__copy">
+                  <strong>{buddy.displayName}{buddy.aListApproved && <AListBadge />}</strong>
+                  <span>@{buddy.username}</span><span>{buddy.presence}</span>
+                </span>
+              </button>)}
+              {buddies.length === 0 && <p className="messenger__empty">No friends yet. Add friends from Friend List to start chatting.</p>}
+            </InfiniteScroll>
+          </aside>
+          <aside className="messenger__sidebar messenger__threads" id={`${listsId}-conversations`} role="tabpanel" aria-labelledby={`${listsId}-conversations-tab`}>
           <div className="messenger__sidebar-head">
             <h1>Messages</h1>
             {connectionBadge}
@@ -285,18 +390,33 @@ export function MessengerTemplate({
             >
               <span className="sr-only">Start conversation</span>
             </Button>
+            {onCreateGroup && <Button size="small" variant="tertiary" aria-label="New group" title="New group"
+              leadingIcon={<Users aria-hidden="true" />} onClick={() => onCreateGroup()} />}
           </div>
           <InfiniteScroll
             className="messenger__conversations"
             contentClassName="messenger__conversation-list"
-            hasMore={visibleBuddies.length < buddies.length}
-            itemCount={visibleBuddies.length}
+            hasMore={visibleConversations.length < conversationBuddies.length}
+            itemCount={visibleConversations.length + groupConversations.length + groupInvitations.length}
             label="Conversations"
             loadDirection="end"
             loading={false}
-            onLoadMore={() => setVisibleBuddyCount((count) => Math.min(count + 20, buddies.length))}
+            onLoadMore={() => setVisibleConversationCount((count) => Math.min(count + 20, conversationBuddies.length))}
           >
-            {visibleBuddies.map((buddy) => {
+            {groupInvitations.length > 0 && <section className="messenger__invitations" aria-label="Group invitations">
+              <h2>Group invitations</h2>
+              {groupInvitations.map((invite) => <GroupInvitationCard key={invite.id} invite={invite} onRespond={onRespondGroupInvitation} />)}
+            </section>}
+            {groupConversations.map((group) => <button type="button" className={`conversation-link${selectedGroup?.id === group.id ? " is-selected" : ""}`}
+              key={`group:${group.id}`} aria-current={selectedGroup?.id === group.id ? "true" : undefined}
+              aria-label={`Open group conversation ${group.name}`} onClick={(event) => selectConversation(`group:${group.id}`, event.currentTarget, "conversations")}>
+              <Avatar name={group.name} size="medium" />
+              <span className="conversation-link__copy"><strong>{group.name}</strong>
+                <span>{groupStatus(group)}</span>
+                <span>{group.messages.at(-1)?.unsent ? "This message was unsent." : group.messages.at(-1)?.text ?? (group.invitations.length ? "Waiting for friends to join" : "Start the conversation")}</span>
+              </span>{group.unread > 0 && <Badge>{group.unread}</Badge>}
+            </button>)}
+            {visibleConversations.map((buddy) => {
               const conversation = conversations.find(
                 (item) => item.buddyId === buddy.id,
               );
@@ -307,7 +427,7 @@ export function MessengerTemplate({
                   aria-label={`Open conversation with ${buddy.displayName}`}
                   className={`conversation-link${selectedBuddy?.id === buddy.id ? " is-selected" : ""}`}
                   key={buddy.id}
-                  onClick={() => selectConversation(buddy.id)}
+                  onClick={(event) => selectConversation(buddy.id, event.currentTarget, "conversations")}
                   type="button"
                 >
                   <span className={`buddy-row__avatar buddy-row__avatar--${buddy.presence}`}>
@@ -327,19 +447,21 @@ export function MessengerTemplate({
                 </button>
               );
             })}
-            {buddies.length === 0 && <p className="messenger__empty">No conversations yet. Start one with a friend.</p>}
+            {conversationBuddies.length === 0 && groupConversations.length === 0 && <p className="messenger__empty">No conversations yet. Choose someone from Friends to start chatting.</p>}
           </InfiniteScroll>
-        </aside>}
+          </aside>
+        </div>}
 
         {selectedBuddy ? (
           <div className="chat-panel">
             <header className="chat-panel__header">
-              <button aria-label={`View ${selectedBuddy.displayName}'s profile`} className="buddy-row__avatar" onClick={() => onOpenProfile(selectedBuddy.username)} type="button"><Avatar name={selectedBuddy.displayName} size="small" src={selectedBuddy.avatarUrl} /></button>
+              {!conversationOnly && <Button className="messenger__back" aria-label={`Back to ${listView === "friends" ? "Friends" : "Conversations"}`}
+                leadingIcon={<Undo aria-hidden="true" />} size="small" variant="tertiary" onClick={returnToLists} />}
+              <button aria-label={selectedGroup ? "Group details" : `View ${selectedBuddy.displayName}'s profile`} className="buddy-row__avatar" onClick={() => selectedGroup ? onGroupDetails?.(selectedGroup.id) : onOpenProfile(selectedBuddy.username)} type="button"><Avatar name={selectedBuddy.displayName} size="small" src={selectedBuddy.avatarUrl} /></button>
               <div>
-                <button className="text-button conversation-link__profile" onClick={() => onOpenProfile(selectedBuddy.username)} ref={conversationProfileRef} type="button"><strong>{selectedBuddy.displayName}{selectedBuddy.aListApproved && <AListBadge />}</strong></button>
+                <button className="text-button conversation-link__profile" onClick={() => selectedGroup ? onGroupDetails?.(selectedGroup.id) : onOpenProfile(selectedBuddy.username)} ref={conversationProfileRef} type="button"><strong>{selectedBuddy.displayName}{!selectedGroup && selectedBuddy.aListApproved && <AListBadge />}</strong></button>
                 <span>
-                  <PresenceIndicator presence={selectedBuddy.presence} />
-                  {selectedBuddy.presence}
+                  {selectedGroup ? groupStatus(selectedGroup) : <><PresenceIndicator presence={selectedBuddy.presence} />{selectedBuddy.presence}</>}
                 </span>
               </div>
               <span className="chat-panel__connection">{connectionBadge}</span>
@@ -348,15 +470,17 @@ export function MessengerTemplate({
                 title="Open conversation window" leadingIcon={<WindowMaximize aria-hidden="true" />}
                 onClick={() => onOpenConversationWindow(selectedBuddy.id)} />}
               <Button
-                aria-label={`View ${selectedBuddy.displayName}'s profile`}
+                aria-label={selectedGroup ? "Manage group" : `View ${selectedBuddy.displayName}'s profile`}
                 className="app-icon-button"
                 leadingIcon={<MoreActions />}
-                onClick={() => onOpenProfile(selectedBuddy.username)}
+                onClick={() => selectedGroup ? onGroupDetails?.(selectedGroup.id) : onOpenProfile(selectedBuddy.username)}
                 size="small"
                 variant="tertiary"
               >
-                <span className="sr-only">View profile</span>
+                <span className="sr-only">{selectedGroup ? "Manage group" : "View profile"}</span>
               </Button>
+              {!selectedGroup && onCreateGroup && <Button size="small" variant="secondary" aria-label="Create group" title="Create group"
+                leadingIcon={<Plus aria-hidden="true" />} onClick={() => onCreateGroup(selectedBuddy.id)} />}
             </header>
 
             <InfiniteScroll
@@ -373,6 +497,12 @@ export function MessengerTemplate({
               role="log"
               scrollToBottomKey={selectedConversation?.messages.at(-1)?.id}
             >
+              {selectedGroup && !selectedGroup.archived && (selectedGroup.members.length === 1 || selectedGroup.messages.length === 0) && <section className="messenger__group-welcome" aria-label="About this group">
+                <Users aria-hidden="true" />
+                <h2>{selectedGroup.members.length === 1 ? "Only you have joined" : "Start your conversation"}</h2>
+                <p>{selectedGroup.invitations.length ? `${selectedGroup.invitations.length} invitations waiting for a response. Friends can read this conversation after accepting. Write a welcome while you wait.` : "Say hello, share a track, or invite more friends to join you."}</p>
+                {onGroupDetails && <Button variant="secondary" size="small" onClick={() => onGroupDetails(selectedGroup.id)}>Manage invitations</Button>}
+              </section>}
               {(selectedConversation?.messages ?? []).map((chatMessage) => {
                 const sharedDub = chatMessage.dubId
                   ? dubs.find((dub) => dub.id === chatMessage.dubId)
@@ -388,7 +518,7 @@ export function MessengerTemplate({
                     <div className="chat-message__row">
                       {chatMessage.sender === "you" && (
                         <div className="chat-message__meta">
-                          {!chatMessage.unsent && onUnsendMessage && (
+                          {!chatMessage.unsent && !selectedGroup?.archived && onUnsendMessage && (
                             <Button
                               aria-label="Unsend message"
                               className="chat-message__unsend"
@@ -406,6 +536,8 @@ export function MessengerTemplate({
                         </div>
                       )}
                       <div className="chat-message__content">
+                        {selectedGroup && chatMessage.author && <button type="button" className="text-button"
+                          onClick={() => { if (chatMessage.author) onOpenProfile(chatMessage.author.username); }}>{chatMessage.author.displayName}</button>}
                         {chatMessage.unsent ? (
                           <p className="chat-message__unsent">This message was unsent.</p>
                         ) : chatMessage.packId ? (
@@ -501,7 +633,8 @@ export function MessengerTemplate({
             </InfiniteScroll>
 
             <ChatComposer
-              disabled={messageSubmission.pending}
+              readOnly={selectedGroup?.archived}
+              disabled={messageSubmission.pending || selectedGroup?.archived}
               onChange={(value) => setDrafts((current) => ({ ...current, [selectedBuddy.id]: value }))}
               onSubmit={submitMessage}
               recipientName={selectedBuddy.displayName}
@@ -509,11 +642,13 @@ export function MessengerTemplate({
             />
 
             <div className="share-a-dub" ref={shareMenuRef}>
+              {selectedGroup?.archived && <p role="status">This group is archived. You can read its history, but cannot send messages.</p>}
               {messageSubmission.pending && <p className="chat-panel__submission" role="status">Sending to {sendingTo?.name}…</p>}
               {messageSubmission.error && sendingTo?.id === selectedBuddy.id && (
                 <p className="chat-panel__submission chat-panel__submission--error" role="alert">{messageSubmission.error}</p>
               )}
               <Button
+                disabled={selectedGroup?.archived}
                 aria-label="Share one of My Dubs"
                 aria-controls={shareMenuId}
                 aria-expanded={isShareMenuOpen}
@@ -529,6 +664,7 @@ export function MessengerTemplate({
                 <span aria-hidden="true" className="share-a-dub__label-compact">Share dub</span>
               </Button>
               {onSendPack && <Button aria-label="Share a pack" aria-expanded={isShareMenuOpen && shareCategory === "packs"}
+                disabled={selectedGroup?.archived}
                 aria-controls={shareMenuId} size="small" variant="secondary" leadingIcon={<Disc3 aria-hidden="true" />}
                 onClick={() => { setShareCategory("packs"); setIsShareMenuOpen(true); }}>Share pack</Button>}
               {isShareMenuOpen && (
@@ -553,7 +689,9 @@ export function MessengerTemplate({
                     {filteredPacks.map((pack) => <div key={pack.id} className="share-a-dub__pack">
                       <DubPackIdentity pack={pack} compact />
                       <Button size="small" variant="secondary" aria-label={`Share ${pack.title}`} onClick={() => {
-                        setSharingPack({ pack, buddy: selectedBuddy }); setIsShareMenuOpen(false);
+                        if (selectedGroup) { setGroupSharingPack(pack); setConfirmGroupAccess(false); }
+                        else if (selectedDirect) setSharingPack({ pack, buddy: selectedDirect });
+                        setIsShareMenuOpen(false);
                       }}>Share pack</Button>
                     </div>)}
                     {!filteredPacks.length && <p className="share-a-dub__empty">No published packs match. Publish a Dub, Sample or Vocal Pack in your collection first.</p>}
@@ -617,8 +755,8 @@ export function MessengerTemplate({
         ) : (
           <div className="empty-state">
             <MessageCircle aria-hidden="true" />
-            <strong>No conversations yet</strong>
-            <span>Add a friend to start a conversation.</span>
+            <strong>{buddies.length ? "Choose a friend" : "No conversations yet"}</strong>
+            <span>{buddies.length ? "Select someone from Friends to start chatting." : "Add a friend to start a conversation."}</span>
           </div>
         )}
       </section>
@@ -628,6 +766,19 @@ export function MessengerTemplate({
           if (sent) onOpenSharedPack?.(buddyId, pack);
           return sent;
         }} />}
+      {groupSharingPack && selectedGroup && onSendPack && <Modal isOpen className="group-conversation-dialog" title="Share pack with group" onClose={() => groupSubmission.requestClose(() => setGroupSharingPack(null))}>
+        <DubPackIdentity pack={groupSharingPack} compact />
+        <p>Send to all {selectedGroup.members.length} current members of {selectedGroup.name}. Pending invitees are not recipients.</p>
+        {groupSharingPack.distribution === "private" && <label><input type="checkbox" checked={confirmGroupAccess} disabled={groupSubmission.pending}
+          onChange={(event) => setConfirmGroupAccess(event.currentTarget.checked)} />Grant all current group members access to all current files in this private pack.</label>}
+        {groupSubmission.error && <p role="alert">{groupSubmission.error}</p>}
+        <Button disabled={groupSubmission.pending} variant="secondary" onClick={() => setGroupSharingPack(null)}>Cancel</Button>
+        <Button disabled={groupSubmission.pending || (groupSharingPack.distribution === "private" && !confirmGroupAccess)} onClick={() => void groupSubmission.run(async () => {
+          const sent = await onSendPack(`group:${selectedGroup.id}`, groupSharingPack, confirmGroupAccess);
+          if (sent) { onOpenSharedPack?.(`group:${selectedGroup.id}`, groupSharingPack); setGroupSharingPack(null); }
+          return sent;
+        })}>Send pack to group</Button>
+      </Modal>}
     </div>
   );
 }

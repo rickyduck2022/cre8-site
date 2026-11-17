@@ -40,6 +40,23 @@ function mobileRuleFor(css, selector) {
 }
 
 describe("footer player tab layout", () => {
+  it("compacts personal vault introductions on short mobile screens to leave tracks reachable above the player", () => {
+    const css = readFileSync(resolve("src", "templates", "CommunityPageTemplates.css"), "utf8");
+    const intro = mediaRuleFor(css, ".library-template--vault .page-intro .eyebrow, .library-template--vault .page-intro p", "(max-width: 760px) and (max-height: 600px)");
+    expect(intro.getPropertyValue("display")).toBe("none");
+  });
+  it("keeps the Simple Explorer entry reachable above the fixed player", () => {
+    const css = readFileSync(resolve("src", "templates", "CommunityPageTemplates.css"), "utf8");
+    expect(ruleFor(css, ".community-dashboard-template .dashboard-template__header:has(.account-menu__popover)").getPropertyValue("z-index")).toBe("var(--layer-popover)");
+  });
+  it("scrolls Simple mode metadata without clipping the player toolbar", () => {
+    const css = readFileSync(resolve("src", "templates", "CommunityPageTemplates.css"), "utf8");
+    const player = ruleFor(css, ".community-dashboard-template--simple .app-player:not(.app-player--collapsed)");
+    expect(player.getPropertyValue("overflow-y")).not.toBe("auto");
+    const metadata = ruleFor(css, ".community-dashboard-template--simple .app-player > .audio-player__metadata");
+    expect(metadata.getPropertyValue("max-height")).toBe("25dvh");
+    expect(metadata.getPropertyValue("overflow-y")).toBe("auto");
+  });
   it("uses the primary action role for the selected visibility icon", () => {
     const css = readFileSync(resolve("src", "foundations", "WorkspacePalette.css"), "utf8");
     expect(ruleFor(css, ".window-layer__visibility[data-selected]").getPropertyValue("color")).toBe("var(--action-primary)");

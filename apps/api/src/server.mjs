@@ -1,6 +1,6 @@
 import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { randomBytes, scryptSync, timingSafeEqual, randomUUID } from "node:crypto";
+import { createHash, randomBytes, scryptSync, timingSafeEqual, randomUUID } from "node:crypto";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pipeline } from "node:stream/promises";
@@ -11,6 +11,8 @@ import { createAudioPreviewService, dubPreviewSeconds, previewDurations } from "
 import { storedZip } from "./zipStore.mjs";
 import { parseWindowWorkspace } from "./windowWorkspace.mjs";
 import { afterCommit, afterRollback, commitContext, respondAfterCommit } from "./commitEffects.mjs";
+import { prepareGroup, changeGroup, groupMember, groupSummary } from "./groupConversations.mjs";
+import { accountDetails, createAccountEmailService, normalizeEmail } from "./accountEmail.mjs";
 
 const apiDirectory = fileURLToPath(new URL(".", import.meta.url));
 const defaultDataPath = resolve(process.env.COMMUNITY_DATA_PATH ?? resolve(apiDirectory, "../data/community.json"));
@@ -33,7 +35,7 @@ function onboardingProgress(user) {
   return { version: 1, desktop: platform("desktop"), mobile: platform("mobile") };
 }
 const sessionLifetimeSeconds = 60 * 60 * 24 * 7;
-const dataSchemaVersion = 7;
+const dataSchemaVersion = 9;
 const conversationPageSize = 30;
 const dubTags = new Set(["Jump Up", "Rollers", "Dancefloor", "Jungle", "Liquid", "Neurofunk", "Vocal", "Deep", "Minimal", "Techstep", "Atmospheric", "Old School"]);
 function normalizeDubTags(tags) {
@@ -86,6 +88,7 @@ export function createSeedState() {
     genre: "UK Garage, Bassline",
     role: "DJ / Producer",
     bio: "Collecting late-night rollers and sharing the ones that stay with me.",
+    isArtist: true, legacyUploadAccess: true, credentialVersion: 0,
   };
   const holikCredentials = hashPassword("holik");
   const holik = {
@@ -98,6 +101,7 @@ export function createSeedState() {
     genre: "Uncategorized",
     role: "DJ / Producer",
     bio: "",
+    isArtist: true, legacyUploadAccess: true, credentialVersion: 0,
   };
   return {
     schemaVersion: dataSchemaVersion,
@@ -121,6 +125,7 @@ export function createSeedState() {
     dubs: [],
     friendships: [],
     conversations: [],
+    groupConversations: [],
     likes: [],
     downloads: [],
     crates: [],
@@ -132,6 +137,7 @@ export function createSeedState() {
     dubShares: [],
     pushSubscriptions: [],
     packs: [],
+    accountMail: [],
   };
 }
 
@@ -181,6 +187,22 @@ export function normalizeCommunityData(data, mediaDirectory = defaultMediaDirect
   if (data.schemaVersion === 6) {
     data.packs = [];
     data.schemaVersion = 7;
+  }
+  if (data.schemaVersion === 7) {
+    data.groupConversations = [];
+    data.schemaVersion = 8;
+  }
+  if (data.schemaVersion === 8) {
+    for (const user of data.users) {
+      const artist = data.artists.some((item) => item.userId === user.id)
+        || data.dubs.some((item) => item.uploaderId === user.id)
+        || (data.packs ?? []).some((item) => item.ownerId === user.id);
+      user.isArtist = artist;
+      user.legacyUploadAccess = artist;
+      user.credentialVersion = 0;
+    }
+    data.accountMail = [];
+    data.schemaVersion = 9;
   }
   if (data.schemaVersion !== dataSchemaVersion) {
     throw new Error(`Unsupported community data schema version: ${data.schemaVersion}.`);
@@ -246,6 +268,7 @@ function seedAdministrator(data, dataPath, seed, persist = () => saveData(dataPa
     passwordSalt: credentials.salt,
     passwordHash: credentials.hash,
     seededAdministrator: true,
+    isArtist: true, legacyUploadAccess: true, credentialVersion: 0,
     presence: "offline",
     genre: "Uncategorized",
     role: "DJ / Producer",
@@ -705,11 +728,18 @@ function externallySharedDub(data, dub, authenticated) {
 }
 
 function visibleMessage(data, user, message) {
+  const { deliveryRequest, ...visible } = message;
   if (message.packId && !canAccessPack(data.packs?.find((pack) => pack.id === message.packId), user)) {
-    return { ...message, packId: undefined, text: "This pack is no longer available." };
+    return { ...visible, packId: undefined, text: "This pack is no longer available." };
   }
-  if (!message.dubId || canAccessDub(data, data.dubs.find((dub) => dub.id === message.dubId), user)) return message;
-  return { ...message, dubId: undefined, text: "This dub is no longer available." };
+  if (!message.dubId || canAccessDub(data, data.dubs.find((dub) => dub.id === message.dubId), user)) return visible;
+  return { ...visible, dubId: undefined, text: "This dub is no longer available." };
+}
+
+function visibleGroupMessage(data, user, message) {
+  const author = data.users.find((person) => person.id === message.senderId);
+  return visibleMessage(data, user, { ...message, sender: message.senderId === user.id ? "you" : "them",
+    author: author ? { userId: author.id, displayName: author.displayName, username: author.username, avatarUrl: author.avatarUrl } : undefined });
 }
 
 function publicDub(data, dub, currentUserId) {
@@ -800,6 +830,7 @@ function visibleWindowWorkspace(data, user) {
         const pack = data.packs.find((item) => item.id === entry.id.slice(5));
         return pack && (pack.ownerId === user.id || canAccessPack(pack, user));
       }
+      if (entry.id.startsWith("conversation:group:")) return Boolean(groupMember(data.groupConversations.find((group) => group.id === entry.id.slice(19)), user.id));
       return data.friendships.some((friendship) => friendship.ownerId === user.id && friendship.id === entry.id.slice(13));
     }),
     playerTrackId: canAccessDub(data, data.dubs.find((dub) => dub.id === layout.playerTrackId), user) ? layout.playerTrackId : null,
@@ -820,7 +851,7 @@ function visibleWindowWorkspace(data, user) {
 }
 
 function communitySnapshot(data, user) {
-  const artists = data.artists.filter((artist) => artist.userId === user.id);
+  const artists = user.isArtist === true ? data.artists.filter((artist) => artist.userId === user.id) : [];
   const friendships = data.friendships.filter((friendship) => friendship.ownerId === user.id);
   const friendUserIds = new Set(friendships.map((friendship) => friendship.friendUserId));
   const receivedPackIds = new Set(data.conversations
@@ -828,6 +859,11 @@ function communitySnapshot(data, user) {
     .flatMap((conversation) => conversation.messages
       .filter((message) => message.sender === "them" && message.packId && !message.unsent)
       .map((message) => message.packId)));
+  for (const group of data.groupConversations.filter((item) => groupMember(item, user.id))) {
+    for (const message of group.messages) {
+      if (message.senderId !== user.id && message.packId && !message.unsent) receivedPackIds.add(message.packId);
+    }
+  }
   const receivedPacks = data.packs.filter((pack) => canAccessPack(pack, user)
     && (receivedPackIds.has(pack.id) || (pack.grants ?? []).some((grant) => (grant.userId ?? grant.id) === user.id)));
   const receivedDubIds = new Set([
@@ -869,6 +905,7 @@ function communitySnapshot(data, user) {
     };
   });
   return {
+    account: accountDetails(data, user),
     windowWorkspace: visibleWindowWorkspace(data, user),
     lastPlayback: user.lastPlayback && canAccessDub(data, data.dubs.find((dub) => dub.id === user.lastPlayback.dubId), user)
       ? user.lastPlayback : null,
@@ -900,6 +937,18 @@ function communitySnapshot(data, user) {
     sharedPackIds: receivedPacks.map((pack) => pack.id),
     buddies,
     conversations,
+    groupRevision: user.groupRevision ?? 0,
+    groupConversations: data.groupConversations.filter((group) => groupMember(group, user.id)).map((group) => ({
+      ...groupSummary(data, group, user),
+      unsentMessageIds: group.messages.filter((message) => message.unsent).map((message) => message.id),
+      messages: group.messages.slice(-conversationPageSize).map((message) => visibleGroupMessage(data, user, message)),
+      hasMoreMessages: group.messages.length > conversationPageSize,
+    })),
+    groupInvitations: data.groupConversations.filter((group) => !group.archived).flatMap((group) =>
+      group.invitations.filter((invite) => invite.userId === user.id).map((invite) => ({
+        id: invite.id, groupId: group.id, name: group.name,
+        inviter: data.users.find((person) => person.id === group.creatorId)?.displayName,
+      }))),
     likedDubIds: data.likes.filter((like) => like.userId === user.id && canAccessDub(data, data.dubs.find((dub) => dub.id === like.dubId), user)).map((like) => like.dubId),
     suggestedMembers: data.users
       .filter((other) => other.id !== user.id && !friendUserIds.has(other.id))
@@ -985,6 +1034,12 @@ function findOrCreateConversation(data, ownerId, buddyId) {
   return conversation;
 }
 
+function deliveryRequest(requestId, payload) {
+  if (requestId === undefined) return null;
+  if (typeof requestId !== "string" || !/^[a-zA-Z0-9:_-]{1,128}$/.test(requestId)) return { error: "Invalid delivery request identifier.", status: 400 };
+  return { id: requestId, signature: createHash("sha256").update(JSON.stringify(payload)).digest("hex") };
+}
+
 function createConversationMessage(data, user, buddyId, input) {
   const friendship = data.friendships.find(
     (item) => item.id === buddyId && item.ownerId === user.id,
@@ -994,37 +1049,66 @@ function createConversationMessage(data, user, buddyId, input) {
   if (!text || text.length > 2000) {
     return { error: "Message must contain between 1 and 2000 characters.", status: 400 };
   }
+  const replay = deliveryRequest(input.requestId, { text, dubId: input.dubId ?? null, packId: input.packId ?? null, confirmPackAccess: input.confirmPackAccess === true });
+  if (replay?.error) return replay;
+  if (replay) {
+    const previous = data.conversations.find((item) => item.ownerId === user.id && item.buddyId === buddyId)
+      ?.messages.find((message) => message.sender === "you" && message.deliveryRequest?.id === replay.id);
+    if (previous) return previous.deliveryRequest.signature === replay.signature
+      ? { replayed: true } : { error: "This delivery request was already used for a different message.", status: 409 };
+  }
   const recipient = data.users.find((item) => item.id === friendship.friendUserId);
   if (!recipient) return { error: "Friend not found.", status: 404 };
+  const mediaError = shareMessageMedia(data, user, [recipient], input);
+  if (mediaError) return mediaError;
+  const recipientFriendship = findOrCreateFriendship(data, recipient, user);
+  const sentAt = new Date().toISOString();
+  const messageId = randomUUID();
+  const dubId = input.dubId || undefined;
+  const senderMessage = { id: messageId, sender: "you", text, sentAt, dubId, packId: input.packId || undefined, ...(replay ? { deliveryRequest: replay } : {}) };
+  const recipientMessage = { id: messageId, sender: "them", text, sentAt, dubId, packId: input.packId || undefined };
+  findOrCreateConversation(data, user.id, friendship.id).messages.push(senderMessage);
+  findOrCreateConversation(data, recipient.id, recipientFriendship.id).messages.push(recipientMessage);
+  recipientFriendship.unread = (recipientFriendship.unread ?? 0) + 1;
+  return { message: senderMessage, recipientId: recipient.id, recipientBuddyId: recipientFriendship.id };
+}
+
+function shareMessageMedia(data, user, recipients, input) {
   if (input.packId !== undefined && (typeof input.packId !== "string" || !input.packId || input.dubId !== undefined)) {
     return { error: "Share either a dub or a pack.", status: 400 };
   }
+  if (input.dubId !== undefined && (typeof input.dubId !== "string" || !input.dubId)) return { error: "Choose a valid dub.", status: 400 };
+  const pack = input.packId && data.packs?.find((item) => item.id === input.packId);
+  const dub = input.dubId && data.dubs.find((item) => item.id === input.dubId);
   if (input.packId) {
-    const pack = data.packs?.find((item) => item.id === input.packId);
     if (!pack || pack.status !== "published" || !canAccessPack(pack, user)
       || (pack.distribution === "private" && pack.ownerId !== user.id)) {
       return { error: "The shared pack is unavailable.", status: 404 };
     }
-    if (pack.distribution === "alist" && !pack.aListPublic && !recipient.aListApproved) {
+    if (pack.distribution === "alist" && !pack.aListPublic && recipients.some((recipient) => !recipient.aListApproved)) {
       return { error: "A-List packs can only be shared with approved A-List members.", status: 403 };
     }
-    if (pack.distribution === "private" && !(pack.grants ?? []).some((grant) => (grant.userId ?? grant.id) === recipient.id)) {
+    if (pack.distribution === "private" && recipients.some((recipient) => !(pack.grants ?? []).some((grant) => (grant.userId ?? grant.id) === recipient.id))) {
       if (input.confirmPackAccess !== true) {
         return { error: "Confirm access to all current pack files before sharing.", status: 409 };
       }
+    }
+  }
+  if (input.dubId) {
+    if (!canAccessDub(data, dub, user) || (dub.distribution === "private" && dub.uploaderId !== user.id)) {
+      return { error: "The shared dub is unavailable to this recipient.", status: 404 };
+    }
+    if (dub.distribution === "alist" && dub.aListPublic !== true && recipients.some((recipient) => recipient.aListApproved !== true)) {
+      return { error: "A-List dubs can only be shared with approved A-List members.", status: 404 };
+    }
+  }
+  for (const recipient of recipients) {
+    if (pack?.distribution === "private" && !(pack.grants ?? []).some((grant) => (grant.userId ?? grant.id) === recipient.id)) {
       pack.grants ??= [];
       pack.grants.push({ userId: recipient.id, grantedAt: new Date().toISOString() });
       pack.updatedAt = new Date().toISOString();
     }
-  }
-  if (input.dubId) {
-    const dub = data.dubs.find((item) => item.id === input.dubId);
-    if (!canAccessDub(data, dub, user) || (dub.distribution === "private" && dub.uploaderId !== user.id)) {
-      return { error: "The shared dub is unavailable to this recipient.", status: 404 };
-    }
-    if (dub.distribution === "alist" && dub.aListPublic !== true && recipient.aListApproved !== true) {
-      return { error: "A-List dubs can only be shared with approved A-List members.", status: 404 };
-    }
+    if (!dub) continue;
     if (dub.distribution === "private" && !data.dubGrants.some((grant) => grant.dubId === dub.id && grant.userId === recipient.id)) {
       data.dubGrants.push({ dubId: dub.id, userId: recipient.id });
     }
@@ -1032,16 +1116,7 @@ function createConversationMessage(data, user, buddyId, input) {
       share.dubId !== dub.id || share.senderId !== user.id || share.recipientId !== recipient.id);
     data.dubShares.push({ dubId: dub.id, senderId: user.id, recipientId: recipient.id, version: dub.version });
   }
-  const recipientFriendship = findOrCreateFriendship(data, recipient, user);
-  const sentAt = new Date().toISOString();
-  const messageId = randomUUID();
-  const dubId = input.dubId || undefined;
-  const senderMessage = { id: messageId, sender: "you", text, sentAt, dubId, packId: input.packId || undefined };
-  const recipientMessage = { ...senderMessage, sender: "them" };
-  findOrCreateConversation(data, user.id, friendship.id).messages.push(senderMessage);
-  findOrCreateConversation(data, recipient.id, recipientFriendship.id).messages.push(recipientMessage);
-  recipientFriendship.unread = (recipientFriendship.unread ?? 0) + 1;
-  return { message: senderMessage, recipientId: recipient.id, recipientBuddyId: recipientFriendship.id };
+  return null;
 }
 
 function unsendConversationMessage(data, user, buddyId, messageId) {
@@ -1130,6 +1205,9 @@ export function createApiServer({
   adminDirectory = defaultAdminDirectory,
   guidesDirectory = defaultGuidesDirectory,
   storage,
+  accountEmail = createAccountEmailService(),
+  accountClock = Date.now,
+  logger = console,
   adminSeed = { username: process.env.ADMIN_SEED_USERNAME, password: process.env.ADMIN_SEED_PASSWORD },
   pushService = createPushService({
     publicKey: process.env.VAPID_PUBLIC_KEY,
@@ -1146,8 +1224,201 @@ export function createApiServer({
   const socketSessions = new WeakMap();
   const socketExpiryTimers = new WeakMap();
   const webSocketServer = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
-  const persist = () => storage ? storage.markDirty() : saveData(dataPath, data);
+  const persist = () => {
+    if (storage) storage.markDirty();
+    else if (commitContext.getStore()?.owner === jsonOwner && !commitContext.getStore().finished) commitContext.getStore().dirty = true;
+    else saveData(dataPath, data);
+  };
+  const jsonOwner = {};
+  let jsonQueue = Promise.resolve();
+  function runJson(work) {
+    const execute = async () => {
+      const original = structuredClone(data);
+      const originalSessions = new Map(sessions);
+      const context = { owner: jsonOwner, effects: [], rollbackEffects: [], status: 200, finished: false, dirty: false };
+      return commitContext.run(context, async () => {
+        const rollback = async () => {
+          for (const key of Object.keys(data)) delete data[key];
+          Object.assign(data, original);
+          sessions.clear();
+          for (const [key, value] of originalSessions) sessions.set(key, value);
+          for (const effect of context.rollbackEffects) await effect();
+        };
+        let value;
+        try {
+          value = await work();
+          if (context.status >= 400) await rollback();
+          else if (context.dirty) saveData(dataPath, data);
+        } catch (error) {
+          await rollback();
+          throw error;
+        }
+        context.finished = true;
+        if (context.status < 400) for (const effect of context.effects) {
+          try { await effect(); }
+          catch (error) { logger.error("Community post-commit effect failed.", { code: error.code ?? error.name }); }
+        }
+        await context.response?.();
+        return value;
+      });
+    };
+    const result = jsonQueue.then(execute);
+    jsonQueue = result.catch(() => {});
+    return result;
+  }
+  const runAccountWork = (work) => storage ? storage.run(undefined, work) : runJson(work);
+  const tokenHash = (token) => createHash("sha256").update(token).digest("hex");
+  async function readAccountInput(request) {
+    const input = await readJson(request, 16 * 1024);
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      throw Object.assign(new Error("Provide an account request object."), { status: 400 });
+    }
+    return input;
+  }
+  const passwordMatches = (user, password) => {
+    if (typeof password !== "string" || password.length > 128) return false;
+    const candidate = scryptSync(password, user.passwordSalt, 64);
+    const expected = Buffer.from(user.passwordHash, "hex");
+    return candidate.length === expected.length && timingSafeEqual(candidate, expected);
+  };
+  const requireMail = () => {
+    if (!accountEmail) throw Object.assign(new Error("Account email is unavailable. Please try again later."), { status: 503 });
+  };
+  const mailLimits = new Map();
+  function limitMail(request, identifier, purpose) {
+    const now = accountClock();
+    for (const [key, entry] of mailLimits) if (entry.until <= now) mailLimits.delete(key);
+    const limits = [
+      [`source:${request.socket.remoteAddress}`, 20, 15 * 60 * 1000],
+      ...(identifier ? [[`${purpose}:${identifier}`, purpose === "reset" ? 3 : 1, purpose === "reset" ? 60 * 60 * 1000 : 60000]] : []),
+    ];
+    if (mailLimits.size >= 10000) throw Object.assign(new Error("Too many account requests. Please try again later."), { status: 429 });
+    for (const [key, maximum, window] of limits) {
+      const entry = mailLimits.get(key) ?? { count: 0, until: now + window };
+      if (entry.count >= maximum) throw Object.assign(new Error("Too many account requests. Please try again later."), { status: 429 });
+      entry.count++;
+      mailLimits.set(key, entry);
+    }
+  }
+  function emailTaken(email, exceptId) {
+    return data.users.some((item) => item.id !== exceptId && (item.email === email || item.pendingEmail === email));
+  }
+  let mailTimer;
+  let mailRunning = false;
+  let mailStopped = false;
+  function scheduleMail(delay = 0) {
+    if (mailStopped || !accountEmail) return;
+    if (mailTimer) {
+      if (delay !== 0) return;
+      clearTimeout(mailTimer);
+    }
+    mailTimer = setTimeout(() => {
+      mailTimer = undefined;
+      void processMail().catch((error) => {
+        logger.error("Account mail worker failed.", { code: error.code ?? error.name });
+      });
+    }, delay);
+    mailTimer.unref();
+  }
+  function enqueueMail(user, purpose, email) {
+    const now = accountClock();
+    data.accountMail = data.accountMail.filter((job) => job.createdAt > now - 7 * 86400000
+      && !(job.userId === user.id && job.purpose === purpose));
+    data.accountMail.push({
+      id: randomUUID(), userId: user.id, purpose, email, version: user.credentialVersion,
+      createdAt: now, nextAttemptAt: now, attempts: 0,
+    });
+    delete user[purpose === "reset" ? "resetChallenge" : "verificationChallenge"];
+    persist();
+    afterCommit(() => scheduleMail());
+  }
+  async function processMail() {
+    if (mailRunning || mailStopped || !accountEmail) return;
+    mailRunning = true;
+    let nextDelay;
+    try {
+      let delivery;
+      await runAccountWork(() => {
+        if (mailStopped) return;
+        const now = accountClock();
+        const retained = data.accountMail.filter((job) => job.createdAt > now - 7 * 86400000);
+        if (retained.length !== data.accountMail.length) { data.accountMail = retained; persist(); }
+        const job = data.accountMail.find((item) => item.attempts < 3 && item.nextAttemptAt <= now);
+        if (!job) {
+          const pending = data.accountMail.filter((item) => item.attempts < 3);
+          if (pending.length) nextDelay = Math.max(1000, Math.min(...pending.map((item) => item.nextAttemptAt)) - now);
+          return;
+        }
+        nextDelay = 0;
+        const person = data.users.find((item) => item.id === job.userId);
+        const applicable = person && person.credentialVersion === job.version
+          && (job.purpose === "reset" ? person.email === job.email && person.emailVerifiedAt
+            : (person.pendingEmail ?? (!person.emailVerifiedAt && person.email)) === job.email);
+        if (!applicable) {
+          data.accountMail = data.accountMail.filter((item) => item.id !== job.id);
+          persist();
+          return;
+        }
+        const token = randomBytes(32).toString("hex");
+        person[job.purpose === "reset" ? "resetChallenge" : "verificationChallenge"] = {
+          hash: tokenHash(token), email: job.email, version: job.version,
+          expiresAt: now + (job.purpose === "reset" ? 30 * 60000 : 24 * 60 * 60000),
+        };
+        job.attempts++;
+        job.nextAttemptAt = now + job.attempts * 60000;
+        persist();
+        delivery = {
+          id: job.id, to: job.email, purpose: job.purpose, attempts: job.attempts,
+          url: `${accountEmail.origin}/#/${job.purpose === "reset" ? "reset-password" : "verify-email"}?token=${token}`,
+        };
+      });
+      if (delivery && !mailStopped) {
+        try {
+          await accountEmail.send(delivery);
+          if (mailStopped) return;
+          await runAccountWork(() => {
+            if (mailStopped) return;
+            data.accountMail = data.accountMail.filter((job) => job.id !== delivery.id);
+            persist();
+          });
+        } catch (error) {
+          logger.error(delivery.attempts >= 3 ? "Account email delivery permanently failed." : "Account email delivery failed; retry scheduled.", {
+            code: /^MAIL_HTTP_\d{3}$/.test(error.code ?? "") ? error.code : "MAIL_DELIVERY_FAILED",
+          });
+        }
+      }
+    } catch (error) {
+      nextDelay = 60000;
+      throw error;
+    } finally {
+      mailRunning = false;
+      if (nextDelay !== undefined) scheduleMail(nextDelay);
+    }
+  }
+  function consumeChallenge(token, purpose) {
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) {
+      throw Object.assign(new Error("This link is invalid, expired or already used. Request a new one."), { status: 400 });
+    }
+    const field = purpose === "reset" ? "resetChallenge" : "verificationChallenge";
+    const person = data.users.find((item) => item[field]?.hash === tokenHash(token));
+    const challenge = person?.[field];
+    if (!person || challenge.expiresAt <= accountClock() || challenge.version !== person.credentialVersion
+      || (purpose === "reset" ? !person.emailVerifiedAt || person.email !== challenge.email
+        : (person.pendingEmail ?? (!person.emailVerifiedAt && person.email)) !== challenge.email)) {
+      throw Object.assign(new Error("This link is invalid, expired or already used. Request a new one."), { status: 400 });
+    }
+    return { person, challenge, field };
+  }
   const audioPreview = createAudioPreviewService();
+  function publishGroupChange(userIds) {
+    const affected = [...new Set(userIds)];
+    for (const id of affected) {
+      const person = data.users.find((item) => item.id === id);
+      if (person) person.groupRevision = (person.groupRevision ?? 0) + 1;
+    }
+    persist();
+    for (const id of affected) broadcastCommunity(id);
+  }
 
   const handleRequest = async (request, response) => {
     const url = new URL(request.url ?? "/", "http://localhost");
@@ -1155,7 +1426,7 @@ export function createApiServer({
     const route = url.pathname;
     const session = route.startsWith("/api/") ? sessions.get(cookies.cre8_session) : undefined;
     const user = session && session.expiresAt > Date.now()
-      ? data.users.find((item) => item.id === session.userId)
+      ? data.users.find((item) => item.id === session.userId && item.credentialVersion === session.credentialVersion)
       : undefined;
     const match = route.match(/^\/api\/(dubs|buddies|crates|conversations)\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?$/);
     const packRouteMatch = route.match(/^\/api\/packs\/([^/]+)(?:\/(.*))?$/);
@@ -1191,20 +1462,19 @@ export function createApiServer({
         return;
       }
       if (request.method === "POST" && route === "/api/login") {
-        const credentials = await readJson(request);
-        const account = data.users.find((item) => item.username.toLowerCase() === String(credentials.username ?? "").trim().toLowerCase());
+        const credentials = await readAccountInput(request);
+        const identifier = String(credentials.username ?? "").trim().toLowerCase();
+        const account = data.users.find((item) => item.username.toLowerCase() === identifier || item.email === identifier);
         if (!account || !account.passwordSalt || !account.passwordHash || typeof credentials.password !== "string") {
-          json(response, 401, { error: "Invalid username or password." });
+          json(response, 401, { error: "Invalid email, username or password." });
           return;
         }
-        const candidate = scryptSync(credentials.password, account.passwordSalt, 64);
-        const expected = Buffer.from(account.passwordHash, "hex");
-        if (candidate.length !== expected.length || !timingSafeEqual(candidate, expected)) {
-          json(response, 401, { error: "Invalid username or password." });
+        if (!passwordMatches(account, credentials.password)) {
+          json(response, 401, { error: "Invalid email, username or password." });
           return;
         }
         const token = randomBytes(32).toString("hex");
-        sessions.set(token, { userId: account.id, expiresAt: Date.now() + sessionLifetimeSeconds * 1000 });
+        sessions.set(token, { userId: account.id, credentialVersion: account.credentialVersion, expiresAt: Date.now() + sessionLifetimeSeconds * 1000 });
         const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
         json(response, 200, { user: { id: account.id, username: account.username, displayName: account.displayName } }, {
           "set-cookie": `cre8_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${sessionLifetimeSeconds}${secure}`,
@@ -1212,7 +1482,19 @@ export function createApiServer({
         return;
       }
       if (request.method === "POST" && route === "/api/register") {
-        const input = await readJson(request);
+        const input = await readAccountInput(request);
+        const email = input.email === undefined || (typeof input.email === "string" && !input.email.trim())
+          ? undefined : normalizeEmail(input.email);
+        if (email === null || (input.isArtist !== undefined && typeof input.isArtist !== "boolean")) {
+          json(response, 400, { error: "Enter a valid email address and artist choice." });
+          return;
+        }
+        if (email) requireMail();
+        limitMail(request, email, "verification");
+        if (email && emailTaken(email)) {
+          json(response, 409, { error: "That email is unavailable. Try signing in or recovering your account." });
+          return;
+        }
         const displayName = String(input.displayName ?? "").trim();
         const requestedUsername = String(input.username ?? "").trim().toLowerCase();
         const baseUsername = (requestedUsername || displayName.toLowerCase())
@@ -1226,7 +1508,7 @@ export function createApiServer({
             ? String(input.genre).slice(0, 100).split(",").map((item) => item.trim().slice(0, 40)).filter(Boolean).slice(0, 2)
             : ["Drum & Bass"];
         if (!displayName || displayName.length > 60) {
-          json(response, 400, { error: "Enter an artist name up to 60 characters." });
+          json(response, 400, { error: "Enter a display name up to 60 characters." });
           return;
         }
         if (requestedUsername && !/^[a-z0-9._-]{3,24}$/.test(requestedUsername)) {
@@ -1235,7 +1517,7 @@ export function createApiServer({
         }
         const generatedUsername = baseUsername.length >= 3
           ? baseUsername
-          : `artist-${randomBytes(3).toString("hex")}`;
+          : `member-${randomBytes(3).toString("hex")}`;
         if (typeof password !== "string" || password.length < 8 || password.length > 128) {
           json(response, 400, { error: "Password must be between 8 and 128 characters." });
           return;
@@ -1259,9 +1541,11 @@ export function createApiServer({
           createdAt: new Date().toISOString(),
           passwordSalt: credentials.salt,
           passwordHash: credentials.hash,
+          ...(email ? { email } : {}),
+          isArtist: input.isArtist === true, legacyUploadAccess: false, credentialVersion: 0,
           presence: "online",
           genre: genres.join(", ") || "Drum & Bass",
-          role: "DJ / Producer",
+          role: input.isArtist === true ? "DJ / Producer" : "Member",
           bio: "",
           links: [],
         };
@@ -1273,14 +1557,74 @@ export function createApiServer({
           role: account.role,
         };
         data.users.push(account);
-        data.artists.push(artist);
-        persist();
+        if (account.isArtist) data.artists.push(artist);
+        if (email) enqueueMail(account, "verification", email);
+        else persist();
         const token = randomBytes(32).toString("hex");
-        sessions.set(token, { userId: account.id, expiresAt: Date.now() + sessionLifetimeSeconds * 1000 });
+        sessions.set(token, { userId: account.id, credentialVersion: account.credentialVersion, expiresAt: Date.now() + sessionLifetimeSeconds * 1000 });
         const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
         json(response, 201, { user: { id: account.id, username, displayName } }, {
           "set-cookie": `cre8_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${sessionLifetimeSeconds}${secure}`,
         });
+        return;
+      }
+      if (request.method === "POST" && (route === "/api/forgot-password" || route === "/api/account/verification")) {
+        requireMail();
+        const input = await readAccountInput(request);
+        const email = route === "/api/account/verification" && user
+          ? user.pendingEmail ?? (!user.emailVerifiedAt && user.email)
+          : normalizeEmail(input.email);
+        if (!email && !user) {
+          json(response, 400, { error: "Enter a valid email address." });
+          return;
+        }
+        const purpose = route === "/api/forgot-password" ? "reset" : "verification";
+        limitMail(request, email ?? user.id, purpose);
+        const person = purpose === "verification" && user ? user
+          : data.users.find((item) => item.email === email);
+        if (person && email && (purpose === "reset" ? person.emailVerifiedAt : !person.emailVerifiedAt || person.pendingEmail)) {
+          enqueueMail(person, purpose, email);
+        }
+        json(response, 202, { status: "accepted", message: "If an eligible account matches, an email will be sent. Check your inbox and spam folder." });
+        return;
+      }
+      if (request.method === "POST" && route === "/api/reset-password") {
+        const input = await readAccountInput(request);
+        if (typeof input.password !== "string" || input.password.length < 8 || input.password.length > 128) {
+          json(response, 400, { error: "Password must be between 8 and 128 characters." });
+          return;
+        }
+        const { person } = consumeChallenge(input.token, "reset");
+        const credentials = hashPassword(input.password);
+        person.passwordSalt = credentials.salt;
+        person.passwordHash = credentials.hash;
+        person.credentialVersion++;
+        delete person.resetChallenge;
+        delete person.verificationChallenge;
+        data.accountMail = data.accountMail.filter((job) => job.userId !== person.id);
+        persist();
+        afterCommit(() => {
+          for (const socket of socketsByUser.get(person.id) ?? []) socket.close(1008, "Password changed. Sign in again.");
+        });
+        json(response, 200, { status: "ok" });
+        return;
+      }
+      if (request.method === "POST" && route === "/api/account/verify") {
+        const input = await readAccountInput(request);
+        const { person, challenge } = consumeChallenge(input.token, "verification");
+        if (emailTaken(challenge.email, person.id)) {
+          json(response, 409, { error: "This email is no longer available. Choose another in Account settings." });
+          return;
+        }
+        person.email = challenge.email;
+        person.emailVerifiedAt = new Date(accountClock()).toISOString();
+        delete person.pendingEmail;
+        delete person.verificationChallenge;
+        delete person.resetChallenge;
+        data.accountMail = data.accountMail.filter((job) => job.userId !== person.id);
+        persist();
+        broadcastCommunity(person.id);
+        json(response, 200, { status: "ok" });
         return;
       }
       if (request.method === "POST" && route === "/api/logout") {
@@ -1356,6 +1700,49 @@ export function createApiServer({
         json(response, 200, { pack: result, authenticated: Boolean(user) });
         return;
       }
+      if (route === "/api/account" && !user) {
+        json(response, 401, { error: "Sign in to continue." });
+        return;
+      }
+      if (route === "/api/account" && request.method === "GET") {
+        json(response, 200, accountDetails(data, user));
+        return;
+      }
+      if (route === "/api/account" && request.method === "PATCH") {
+        const input = await readAccountInput(request);
+        if (input.email !== undefined) {
+          requireMail();
+          const email = normalizeEmail(input.email);
+          if (!email) throw Object.assign(new Error("Enter a valid email address."), { status: 400 });
+          if (!passwordMatches(user, input.password)) throw Object.assign(new Error("Your current password is incorrect."), { status: 403 });
+          if (emailTaken(email, user.id)) throw Object.assign(new Error("That email is unavailable."), { status: 409 });
+          if (user.email === email && user.emailVerifiedAt) throw Object.assign(new Error("That email is already verified."), { status: 400 });
+          limitMail(request, email, "verification");
+          user.pendingEmail = email;
+          enqueueMail(user, "verification", email);
+        } else if (typeof input.isArtist === "boolean") {
+          if (!input.isArtist && !accountDetails(data, user).canOptOut) {
+            throw Object.assign(new Error("Remove your tracks and packs, including drafts, before opting out."), { status: 409 });
+          }
+          user.isArtist = input.isArtist;
+          if (user.isArtist && !data.artists.some((artist) => artist.userId === user.id)) {
+            data.artists.push({ id: randomUUID(), userId: user.id, name: user.displayName, genres: [], role: user.role });
+          }
+          persist();
+        } else throw Object.assign(new Error("Provide an email or artist choice."), { status: 400 });
+        broadcastCommunity(user.id);
+        json(response, 200, accountDetails(data, user));
+        return;
+      }
+      const artistWrite = (request.method === "POST" && ["/api/dubs", "/api/packs"].includes(route))
+        || (route === "/api/uploads" && request.method === "POST" && !["avatar", "banner"].includes(url.searchParams.get("type")))
+        || (packRouteMatch && ["POST", "PATCH"].includes(request.method) && (!packRouteMatch[2]
+          || /^(tracks(?:\/[^/]+)?|publish)$/.test(packRouteMatch[2])))
+        || (match?.[1] === "dubs" && request.method === "PATCH");
+      if (artistWrite && user && !accountDetails(data, user).canUpload) {
+        json(response, 403, { error: "Opt into being an artist in Account settings to upload music." });
+        return;
+      }
       if (request.method === "GET" && publicPackArtworkMatch) {
         response.setHeader("cache-control", "private, no-store");
         const pack = data.packs.find((item) => item.id === decodeURIComponent(publicPackArtworkMatch[1]));
@@ -1382,6 +1769,96 @@ export function createApiServer({
       }
       if (!user) {
         json(response, 401, { error: "Sign in to continue." });
+        return;
+      }
+      if (route === "/api/group-conversations" && request.method === "POST") {
+        const input = await readJson(request) ?? {};
+        const replay = deliveryRequest(input.requestId, { name: typeof input.name === "string" ? input.name.trim() : input.name,
+          userIds: Array.isArray(input.userIds) ? [...input.userIds].sort() : input.userIds,
+          initialShare: input.initialShare ? { dubId: input.initialShare.dubId ?? null, packId: input.initialShare.packId ?? null,
+            confirmAccess: input.initialShare.confirmAccess === true } : null });
+        if (replay?.error) { json(response, replay.status, { error: replay.error }); return; }
+        const previous = replay && data.groupConversations.find((group) => group.creatorId === user.id && group.creationRequest?.id === replay.id);
+        if (previous) {
+          if (previous.creationRequest.signature !== replay.signature) { json(response, 409, { error: "This delivery request was already used for a different group." }); return; }
+          json(response, 200, { groupId: previous.id, snapshot: communitySnapshot(data, user) });
+          return;
+        }
+        const result = prepareGroup(data, user, input);
+        if (result.error) { json(response, result.status, { error: result.error }); return; }
+        if (input.initialShare !== undefined) {
+          const share = input.initialShare;
+          if (!replay || !share || share.confirmAccess !== true || Boolean(share.dubId) === Boolean(share.packId)) {
+            json(response, 400, { error: "Confirm the initial private release share and supply a delivery request identifier." }); return;
+          }
+          const media = share.packId ? data.packs.find((pack) => pack.id === share.packId && pack.ownerId === user.id && pack.status === "published")
+            : data.dubs.find((dub) => dub.id === share.dubId && dub.uploaderId === user.id && !dub.draftPackId);
+          if (!media || media.distribution !== "private") { json(response, 404, { error: "Choose your published private release." }); return; }
+          const mediaError = shareMessageMedia(data, user, input.userIds.map((id) => data.users.find((person) => person.id === id)),
+            { dubId: share.dubId, packId: share.packId, confirmPackAccess: true });
+          if (mediaError) { json(response, mediaError.status, { error: mediaError.error }); return; }
+          result.group.messages.push({ id: randomUUID(), sequence: result.group.nextSequence++, senderId: user.id,
+            text: `Shared a ${share.packId ? "pack" : "track"}: ${media.title}`, sentAt: new Date().toISOString(), dubId: share.dubId, packId: share.packId });
+        }
+        if (replay) result.group.creationRequest = replay;
+        data.groupConversations.push(result.group);
+        publishGroupChange(result.affected);
+        json(response, 201, { groupId: result.group.id, snapshot: communitySnapshot(data, user) });
+        return;
+      }
+      const groupRoute = route.match(/^\/api\/group-conversations\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?$/);
+      if (groupRoute) {
+        const [, groupId, action, messageId] = groupRoute;
+        const hasBody = request.headers["content-length"] !== "0" && (request.headers["content-length"] || request.headers["transfer-encoding"]);
+        const input = hasBody && (request.method === "POST" || request.method === "PATCH") ? (await readJson(request) ?? {}) : {};
+        const group = data.groupConversations.find((item) => item.id === groupId);
+        const member = groupMember(group, user.id);
+        if (request.method === "GET") {
+          if (!member) { json(response, 404, { error: "Group not found." }); return; }
+          if (!action) { json(response, 200, groupSummary(data, group, user)); return; }
+          if (action === "messages") {
+            const before = url.searchParams.get("before");
+            const end = before ? group.messages.findIndex((message) => message.id === before) : group.messages.length;
+            if (end < 0) { json(response, 400, { error: "Message cursor not found." }); return; }
+            const start = Math.max(0, end - conversationPageSize);
+            json(response, 200, { buddyId: `group:${groupId}`, messages: group.messages.slice(start, end).map((message) => visibleGroupMessage(data, user, message)), hasMoreMessages: start > 0 });
+            return;
+          }
+        }
+        if (action === "messages" && (request.method === "POST" || request.method === "DELETE")) {
+          if (!member) { json(response, 404, { error: "Group not found." }); return; }
+          if (group.archived) { json(response, 409, { error: "This group is archived and read-only." }); return; }
+          let message;
+          if (request.method === "POST") {
+            const text = typeof input.text === "string" ? input.text.trim() : "";
+            if (!text || text.length > 2000) { json(response, 400, { error: "Message must contain between 1 and 2000 characters." }); return; }
+            const recipients = group.members.filter((entry) => entry.userId !== user.id).map((entry) => data.users.find((person) => person.id === entry.userId));
+            const mediaError = shareMessageMedia(data, user, recipients, input);
+            if (mediaError) { json(response, mediaError.status, { error: mediaError.error }); return; }
+            message = { id: randomUUID(), sequence: group.nextSequence++, senderId: user.id, text, sentAt: new Date().toISOString(), dubId: input.dubId, packId: input.packId };
+            group.messages.push(message);
+          } else {
+            message = group.messages.find((item) => item.id === messageId && item.senderId === user.id);
+            if (!message) { json(response, 404, { error: "Message not found." }); return; }
+            message.text = ""; message.dubId = undefined; message.packId = undefined; message.unsent = true;
+          }
+          publishGroupChange(group.members.map((entry) => entry.userId));
+          for (const entry of group.members) {
+            if (request.method === "POST" && entry.userId !== user.id) sendMessagePush(user, {
+              message, recipientId: entry.userId, groupId: group.id, groupName: group.name,
+            });
+          }
+          json(response, request.method === "POST" ? 201 : 200, communitySnapshot(data, user));
+          return;
+        }
+        if (request.method === "POST" && ["accept", "decline", "leave", "read", "rename", "invite", "cancel", "remove"].includes(action)) {
+          const result = changeGroup(data, group, user, action, input);
+          if (result.error) { json(response, result.status, { error: result.error }); return; }
+          publishGroupChange(result.affected);
+          json(response, 200, communitySnapshot(data, user));
+          return;
+        }
+        json(response, 404, { error: "Group route not found." });
         return;
       }
       if (request.method === "GET" && route === "/api/packs") {
@@ -2360,11 +2837,11 @@ export function createApiServer({
           .filter((candidate) => candidate.id !== user.id && !friendIds.has(candidate.id))
           .filter((candidate) => candidate.username.toLocaleLowerCase().includes(query)
             || candidate.id.toLocaleLowerCase() === query
-            || data.artists.some((artist) => artist.userId === candidate.id && artist.id.toLocaleLowerCase() === query))
+            || (candidate.isArtist === true && data.artists.some((artist) => artist.userId === candidate.id && artist.id.toLocaleLowerCase() === query)))
           .slice(0, 8)
           .map((candidate) => ({
             id: candidate.id,
-            artistId: data.artists.find((artist) => artist.userId === candidate.id)?.id,
+            artistId: candidate.isArtist === true ? data.artists.find((artist) => artist.userId === candidate.id)?.id : undefined,
             username: candidate.username,
             displayName: candidate.displayName,
             genre: candidate.genre,
@@ -2785,6 +3262,7 @@ export function createApiServer({
           json(response, result.status, { error: result.error });
           return;
         }
+        if (result.replayed) { json(response, 200, communitySnapshot(data, user)); return; }
         persist();
         sendMessagePush(user, result);
         broadcastCommunity(user.id);
@@ -2985,7 +3463,7 @@ export function createApiServer({
       }
     };
     void Promise.resolve().then(() => {
-      if (!storage || !new URL(request.url ?? "/", "http://localhost").pathname.startsWith("/api/")) {
+      if (!new URL(request.url ?? "/", "http://localhost").pathname.startsWith("/api/")) {
         return handleRequest(request, response);
       }
       if (!["GET", "HEAD"].includes(request.method) && !isAllowedWebSocketOrigin(request)) {
@@ -2994,10 +3472,11 @@ export function createApiServer({
       }
       response.setHeader("cache-control", "private, no-store");
       response.setHeader("x-content-type-options", "nosniff");
-      return storage.run(parseCookies(request).cre8_session, () => {
+      const work = () => {
         if (request.destroyed || response.destroyed) throw Object.assign(new Error("Request was interrupted."), { code: "REQUEST_ABORTED" });
         return handleRequest(request, response);
-      });
+      };
+      return storage ? storage.run(parseCookies(request).cre8_session, work) : runJson(work);
     }).catch(fail);
   });
   if (storage) {
@@ -3012,9 +3491,9 @@ export function createApiServer({
     }
     if (!pushService) return;
     const dub = result.message.dubId && data.dubs.find((item) => item.id === result.message.dubId);
-    const title = dub ? `${sender.displayName} shared a dub` : `Message from ${sender.displayName}`;
+    const title = result.groupId ? `${sender.displayName} in ${result.groupName}` : dub ? `${sender.displayName} shared a dub` : `Message from ${sender.displayName}`;
     const body = dub ? `${dub.title}: ${result.message.text}` : result.message.text;
-    const payload = { title, body: body.slice(0, 180), buddyId: result.recipientBuddyId };
+    const payload = { title, body: body.slice(0, 180), ...(result.groupId ? { groupId: result.groupId } : { buddyId: result.recipientBuddyId }) };
     for (const item of data.pushSubscriptions.filter((entry) => entry.userId === result.recipientId)) {
       void Promise.resolve().then(() => pushService.send(item.subscription, payload)).catch((error) => {
         if (error.statusCode === 404 || error.statusCode === 410) {
@@ -3023,7 +3502,7 @@ export function createApiServer({
               entry.userId !== item.userId || entry.subscription.endpoint !== item.subscription.endpoint);
             persist();
           };
-          return Promise.resolve().then(() => storage ? storage.run(undefined, remove) : remove()).catch((persistError) => {
+          return Promise.resolve().then(() => storage ? storage.run(undefined, remove) : runJson(remove)).catch((persistError) => {
             console.error("Failed to remove expired push subscription.", { code: persistError.code ?? persistError.name });
           });
         } else {
@@ -3060,7 +3539,7 @@ export function createApiServer({
     const sessionToken = cookies.cre8_session;
     const session = sessions.get(sessionToken);
     const user = session && session.expiresAt > Date.now()
-      ? data.users.find((item) => item.id === session.userId)
+      ? data.users.find((item) => item.id === session.userId && item.credentialVersion === session.credentialVersion)
       : undefined;
 
     if (url.pathname !== "/api/chat") {
@@ -3114,11 +3593,18 @@ export function createApiServer({
       for (const socket of sockets) socket.terminate();
     }
   };
-  server.on("shutdown", closeSockets);
+  server.on("shutdown", () => {
+    mailStopped = true;
+    clearTimeout(mailTimer);
+    closeSockets();
+  });
   server.on("close", () => {
+    mailStopped = true;
+    clearTimeout(mailTimer);
     closeSockets();
     webSocketServer.close();
   });
+  server.once("listening", () => scheduleMail());
 
   return server;
 }

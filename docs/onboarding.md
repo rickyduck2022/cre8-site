@@ -6,6 +6,12 @@ For code ownership, entry points and validation, see the
 
 ## Current interaction contract
 
+The initial welcome offer uses the same frosted overlay as walkthrough steps,
+keeping the welcome card and its Get started/Not now controls clear. Dismissing
+the offer removes the overlay; a failed dismissal save retains the offer for
+retry. The existing per-account, per-platform acknowledgment determines whether
+it returns on later logins. No lesson starts automatically.
+
 The guide observes typed activity from the real controls and successful operation
 boundaries. It does not infer success from a submit-button click or a DOM mutation.
 Each action step declares ordered requirements in the lesson metadata. Alternative
@@ -44,6 +50,14 @@ Back/replay remain available. No uploads or shares are needed for this lesson.
 Moving to another step resets only the coach's reading position, so its next
 action is visible without moving keyboard focus or scrolling the collection.
 
+Each media menu also includes its blue personal vault and My Uploaded entry.
+All Uploads lives under Your space. A List release-feed links are not in the
+navigation; the A-List lesson retains its explicit Explore action. The saved-music lesson visits a personal vault: downloaded and liked
+tracks share one entry per file, without inventing download history for likes.
+Full Library remains the all-accessible collection. Direct A List views offer
+application guidance before approval instead of restricted
+content.
+
 Find and play follows the currently selected Dub, Sample or Vocal vault, including
 switching vaults mid-step, and keeps that vault for subsequent search/filter steps.
 Leaving these collections shows an explicit return instruction instead of silently
@@ -71,6 +85,13 @@ pack/upload window from blocking the collection tabs underneath it.
 
 Workspace guidance provides an explicit Open Workspace Explorer action, so
 revealing the Explorer cannot remove the button the member was told to click.
+In Simple mode this lesson becomes **Optional: Explorer**, with an introduction
+action rather than impossible open/minimize/save-window requirements. Enabling
+Explorer is explicit; continuing in Simple does not perform those window actions.
+Finishing that introduction does not mark Explorer's action lesson complete.
+The ordinary discovery, playback, upload, sharing and messaging lessons remain
+available. Keep mode-derived lesson definitions stable between renders so
+spotlight measurement does not repeatedly restart.
 Sharing separates audience selection from applying/cancelling filters. Friends
 guidance highlights lookup/Add rather than Remove/Profile, and messaging focuses
 on recipients and the composer. Unapproved members reach the A-List application

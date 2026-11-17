@@ -10,13 +10,19 @@ import type {
   DubUploadFormValues,
   MemberProfile,
   UploadProgressState,
-  ArtistRegistrationValues,
+  AccountRegistrationValues,
+  AccountDetails,
+  AccountUpdate,
   LibraryDownload,
   AListApplication,
   AListApplicationFields,
   NotificationMessage,
   WindowWorkspace,
   TutorialActivity,
+  GroupConversation,
+  GroupInvitation,
+  GroupAction,
+  ConversationTarget,
 } from "@craft/ui";
 import { uploadFile } from "../services/uploadFile";
 import { readAudioDurationSeconds } from "../services/readAudioDuration";
@@ -25,6 +31,7 @@ import { useChatConnection } from "./useChatConnection";
 import { useNotifications } from "./useNotifications";
 import { useUploadResults } from "./useUploadResults";
 import { downloadDubFile } from "../services/downloadDubFile";
+import { getAccount, patchAccount } from "../services/account";
 
 export interface Crate {
   id: string;
@@ -33,8 +40,12 @@ export interface Crate {
 }
 
 interface CommunitySnapshot {
+  groupRevision?: number;
+  groupConversations?: GroupConversation[];
+  groupInvitations?: GroupInvitation[];
   windowWorkspace?: WindowWorkspace | null;
   member: MemberProfile;
+  account: AccountDetails;
   lastPlayback: PlaybackPosition | null;
   artists: ArtistOption[];
   dubs: Dub[];
@@ -53,8 +64,11 @@ interface CommunitySnapshot {
 }
 
 interface CommunityState {
+  groupConversations: GroupConversation[];
+  groupInvitations: GroupInvitation[];
   windowWorkspace: WindowWorkspace | null;
   member: MemberProfile | null;
+  account: AccountDetails | null;
   lastPlayback: PlaybackPosition | null;
   artists: ArtistOption[];
   dubs: Dub[];
@@ -77,8 +91,11 @@ interface ApiError {
 }
 
 const initialState: CommunityState = {
+  groupConversations: [],
+  groupInvitations: [],
   windowWorkspace: null,
   member: null,
+  account: null,
   lastPlayback: null,
   artists: [],
   dubs: [],
@@ -120,6 +137,12 @@ function jsonBody(value: unknown) {
   return JSON.stringify(value);
 }
 
+function conversationPath(id: string) {
+  const target: ConversationTarget = id.startsWith("group:") ? { kind: "group", groupId: id.slice(6) } : { kind: "direct", buddyId: id };
+  return target.kind === "group" ? `/api/group-conversations/${encodeURIComponent(target.groupId)}`
+    : `/api/conversations/${encodeURIComponent(target.buddyId)}`;
+}
+
 function mergeMessages(...groups: ChatMessage[][]) {
   const byId = new Map<string, ChatMessage>();
   for (const message of groups.flat()) byId.set(message.id, message);
@@ -140,6 +163,7 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
   const [uploadError, setUploadError] = useState("");
   const [error, setError] = useState("");
   const seenMessageIds = useRef(new Set<string>());
+  const groupSnapshotRevision = useRef<{ ownerId: string; revision: number } | null>(null);
   const initialLoadFailed = useRef(false);
   const notificationState = useNotifications();
   const { notify } = notificationState;
@@ -153,6 +177,9 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     snapshot: CommunitySnapshot,
     announceIncomingMessages = false,
   ) {
+    const revision = snapshot.groupRevision ?? 0;
+    if (groupSnapshotRevision.current?.ownerId === snapshot.member.id && revision < groupSnapshotRevision.current.revision) return;
+    groupSnapshotRevision.current = { ownerId: snapshot.member.id, revision };
     const newMessages: Array<{ conversationId: string; message: string }> = [];
     for (const conversation of snapshot.conversations) {
       for (const message of conversation.messages) {
@@ -169,15 +196,38 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
         seenMessageIds.current.add(message.id);
       }
     }
+    for (const group of snapshot.groupConversations ?? []) {
+      for (const message of group.messages) {
+        if (announceIncomingMessages && state.groupConversations.some((known) => known.id === group.id)
+          && message.sender === "them" && !seenMessageIds.current.has(message.id)) {
+          newMessages.push({ conversationId: `group:${group.id}`, message: `${message.author?.displayName ?? "A member"} in ${group.name}: ${message.text}` });
+        }
+        seenMessageIds.current.add(message.id);
+      }
+    }
     setState((current) => ({
       ...current,
       member: snapshot.member,
+      account: snapshot.account,
       windowWorkspace: snapshot.windowWorkspace ?? null,
       lastPlayback: snapshot.lastPlayback,
       artists: snapshot.artists,
       dubs: snapshot.dubs,
       draftDubs: snapshot.draftDubs ?? [],
       packs: snapshot.packs ?? [],
+      groupInvitations: snapshot.groupInvitations ?? [],
+      groupConversations: (snapshot.groupConversations ?? []).map((group) => {
+        const existing = current.groupConversations.find((entry) => entry.id === group.id);
+        return { ...group, messages: mergeMessages(
+          (existing?.messages ?? []).map((message) =>
+            group.unsentMessageIds?.includes(message.id)
+              ? { ...message, text: "", dubId: undefined, packId: undefined, unsent: true }
+              : message.dubId && !snapshot.dubs.some((dub) => dub.id === message.dubId)
+              ? { ...message, dubId: undefined, text: "This dub is no longer available." }
+              : message.packId && !snapshot.packs?.some((pack) => pack.id === message.packId)
+                ? { ...message, packId: undefined, text: "This pack is no longer available." } : message),
+          group.messages) };
+      }),
       sharedDubIds: new Set(snapshot.sharedDubIds),
       sharedPackIds: new Set(snapshot.sharedPackIds ?? []),
       buddies: snapshot.buddies,
@@ -205,7 +255,7 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
       serverNotifications: snapshot.notifications,
     }));
     for (const incoming of newMessages) {
-      const buddyName = snapshot.buddies.find(
+      const buddyName = incoming.conversationId.startsWith("group:") ? "Group" : snapshot.buddies.find(
         (buddy) => buddy.id === incoming.conversationId,
       )?.displayName ?? "A friend";
       const excerpt = incoming.message.length > 100
@@ -216,8 +266,9 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
   }
 
   async function refreshCommunity() {
+    const ownerId = tutorialOwner.current;
     const snapshot = await requestApi<CommunitySnapshot>("/api/community");
-    applySnapshot(snapshot);
+    if (tutorialOwner.current === ownerId) applySnapshot(snapshot);
     return snapshot;
   }
 
@@ -286,7 +337,7 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     await refreshCommunity();
   }
 
-  async function registerArtist(values: ArtistRegistrationValues) {
+  async function registerAccount(values: AccountRegistrationValues) {
     setError("");
     await requestApi("/api/register", {
       method: "POST",
@@ -298,10 +349,32 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
   async function logout() {
     await playback.flushPosition();
     await requestApi("/api/logout", { method: "POST" });
+    clearSession();
+  }
+
+  function clearSession() {
     playback.reset();
     seenMessageIds.current.clear();
+    groupSnapshotRevision.current = null;
     notificationState.clearNotifications();
     setState(initialState);
+  }
+
+  async function refreshAccount() {
+    const ownerId = state.member?.id;
+    const account = await getAccount();
+    if (tutorialOwner.current === ownerId) setState((current) => ({ ...current, account }));
+    return account;
+  }
+
+  async function updateAccount(values: AccountUpdate) {
+    const ownerId = state.member?.id;
+    const account = await patchAccount(values);
+    if (tutorialOwner.current !== ownerId) return account;
+    setState((current) => ({ ...current, account }));
+    try { await refreshCommunity(); }
+    catch { notify("Account saved. Refresh the page to update community details.", "info"); }
+    return account;
   }
 
   async function downloadDub(dub: Dub) {
@@ -325,6 +398,7 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
   }
 
   async function addDub(values: DubUploadFormValues): Promise<Dub | null> {
+    const ownerId = state.member?.id;
     if (!values.audioFile) {
       setUploadError("Choose an audio file before sharing your dub.");
       return null;
@@ -352,10 +426,18 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
         }),
       });
       temporaryUploadIds = [];
-      await refreshCommunity();
+      if (tutorialOwner.current !== ownerId) return null;
+      try { await refreshCommunity(); }
+      catch (refreshError) {
+        if (tutorialOwner.current !== ownerId) return null;
+        notify(`${dub.title} is published, but the community could not be refreshed. ${refreshError instanceof Error ? refreshError.message : "Refresh the page to try again."}`, "error");
+        setState((current) => ({ ...current, dubs: [...current.dubs.filter((item) => item.id !== dub.id), dub] }));
+      }
+      if (tutorialOwner.current !== ownerId) return null;
       finishUpload(`${values.title.trim()} was uploaded${dub.distribution === "private" ? " privately" : dub.distribution === "alist" ? " to A-List" : dub.mediaKind === "vocal" ? " to the Vocal Vault" : " to the Dub Vault"}.`);
       return dub;
     } catch (requestError) {
+      if (tutorialOwner.current !== ownerId) return null;
       const message = requestError instanceof Error
         ? requestError.message
         : `The ${values.mediaKind === "vocal" ? "vocal" : "dub"} could not be uploaded.`;
@@ -364,11 +446,12 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
       finishUpload(message, "error");
       return null;
     } finally {
-      setUploadProgress(null);
+      if (tutorialOwner.current === ownerId) setUploadProgress(null);
     }
   }
 
   async function uploadDubMedia(audioFile?: File, artworkFile?: File) {
+    if (state.account?.canUpload !== true) throw new Error("Open Account settings to enable artist access before uploading music.");
     const durationSeconds = audioFile
       ? await readAudioDurationSeconds(audioFile)
       : undefined;
@@ -508,23 +591,67 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
   }
 
   async function markConversationRead(buddyId: string) {
+    const ownerId = state.member?.id;
     try {
-      applySnapshot(await requestApi<CommunitySnapshot>(
-        `/api/conversations/${encodeURIComponent(buddyId)}/read`,
+      const snapshot = await requestApi<CommunitySnapshot>(
+        `${conversationPath(buddyId)}/read`,
         { method: "POST" },
-      ));
+      );
+      if (tutorialOwner.current === ownerId) applySnapshot(snapshot);
     } catch (requestError) {
       notify(requestError instanceof Error ? requestError.message : "Conversation could not be marked read.", "error");
     }
   }
 
+  async function createGroupConversation(name: string, userIds: string[], options?: {
+    requestId: string; initialShare?: { dubId?: string; packId?: string; confirmAccess: true };
+  }): Promise<string | null> {
+    const ownerId = state.member?.id;
+    try {
+      const result = await requestApi<{ groupId: string; snapshot: CommunitySnapshot }>("/api/group-conversations", {
+        method: "POST", body: jsonBody({ name, userIds, ...options }),
+      });
+      if (tutorialOwner.current !== ownerId) return null;
+      applySnapshot(result.snapshot);
+      return result.groupId;
+    } catch (requestError) {
+      if (tutorialOwner.current === ownerId) notify(requestError instanceof Error ? requestError.message : "Group could not be created.", "error");
+      return null;
+    }
+  }
+
+  async function changeGroupConversation(groupId: string, action: GroupAction, input: { userId?: string; invitationId?: string; name?: string; confirm?: boolean } = {}): Promise<boolean> {
+    const ownerId = state.member?.id;
+    try {
+      const snapshot = await requestApi<CommunitySnapshot>(`/api/group-conversations/${encodeURIComponent(groupId)}/${action}`, {
+        method: "POST", body: jsonBody(input),
+      });
+      if (tutorialOwner.current !== ownerId) return false;
+      applySnapshot(snapshot);
+      return true;
+    } catch (requestError) {
+      notify(requestError instanceof Error ? requestError.message : "Group could not be updated.", "error");
+      return false;
+    }
+  }
+
   async function loadOlderMessages(buddyId: string, beforeId: string): Promise<ChatMessagePage | null> {
+    const ownerId = state.member?.id;
     try {
       const page = await requestApi<ChatMessagePage>(
-        `/api/conversations/${encodeURIComponent(buddyId)}/messages?before=${encodeURIComponent(beforeId)}`,
+        `${conversationPath(buddyId)}/messages?before=${encodeURIComponent(beforeId)}`,
       );
+      if (tutorialOwner.current !== ownerId) return null;
       setState((current) => ({
         ...current,
+        groupConversations: current.groupConversations.map((group) => `group:${group.id}` === buddyId
+          ? { ...group, messages: mergeMessages(page.messages.map((message) =>
+            group.unsentMessageIds?.includes(message.id) ? { ...message, text: "", dubId: undefined, packId: undefined, unsent: true }
+              : message.dubId && !current.dubs.some((dub) => dub.id === message.dubId)
+                ? { ...message, dubId: undefined, text: "This dub is no longer available." }
+                : message.packId && !current.packs.some((pack) => pack.id === message.packId)
+                  ? { ...message, packId: undefined, text: "This pack is no longer available." } : message),
+          group.messages), hasMoreMessages: page.hasMoreMessages } : group),
         conversations: current.conversations.map((conversation) =>
           conversation.buddyId === buddyId
             ? {
@@ -551,17 +678,20 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     }
   }
 
-  async function sendMessage(buddyId: string, text: string, dubId?: string, packId?: string, confirmPackAccess = false): Promise<boolean> {
+  async function sendMessage(buddyId: string, text: string, dubId?: string, packId?: string, confirmPackAccess = false, requestId?: string): Promise<boolean> {
+    const ownerId = state.member?.id;
     try {
-      applySnapshot(await requestApi<CommunitySnapshot>(
-        `/api/conversations/${encodeURIComponent(buddyId)}/messages`,
-        { method: "POST", body: jsonBody({ text, dubId, packId, confirmPackAccess }) },
-      ));
+      const snapshot = await requestApi<CommunitySnapshot>(
+        `${conversationPath(buddyId)}/messages`,
+        { method: "POST", body: jsonBody({ text, dubId, packId, confirmPackAccess, requestId }) },
+      );
+      if (tutorialOwner.current !== ownerId) return false;
+      applySnapshot(snapshot);
       reportTutorialActivity({ type: "message-sent" });
       if (dubId || packId) reportTutorialActivity({ type: "media-shared" });
       return true;
     } catch (requestError) {
-      notify(requestError instanceof Error ? requestError.message : "Message could not be sent.", "error");
+      if (tutorialOwner.current === ownerId) notify(requestError instanceof Error ? requestError.message : "Message could not be sent.", "error");
       return false;
     }
   }
@@ -582,11 +712,14 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
   }
 
   async function unsendMessage(buddyId: string, messageId: string): Promise<boolean> {
+    const ownerId = state.member?.id;
     try {
-      applySnapshot(await requestApi<CommunitySnapshot>(
-        `/api/conversations/${encodeURIComponent(buddyId)}/messages/${encodeURIComponent(messageId)}`,
+      const snapshot = await requestApi<CommunitySnapshot>(
+        `${conversationPath(buddyId)}/messages/${encodeURIComponent(messageId)}`,
         { method: "DELETE" },
-      ));
+      );
+      if (tutorialOwner.current !== ownerId) return false;
+      applySnapshot(snapshot);
       notify("Message unsent.");
       return true;
     } catch (requestError) {
@@ -690,7 +823,8 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     }
   }
 
-  const unreadCount = state.buddies.reduce((total, buddy) => total + (buddy.unread ?? 0), 0);
+  const unreadCount = state.buddies.reduce((total, buddy) => total + (buddy.unread ?? 0), 0)
+    + state.groupConversations.reduce((total, group) => total + group.unread, 0) + state.groupInvitations.length;
   const saveWindowWorkspace = useCallback(async (ownerId: string, workspace: WindowWorkspace) => {
     await requestApi("/api/workspace", { method: "PUT", body: jsonBody({ ownerId, workspace }), keepalive: true });
   }, []);
@@ -721,7 +855,10 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     saveWindowWorkspace,
     submitAListApplication,
     login,
-    registerArtist,
+    registerAccount,
+    refreshAccount,
+    updateAccount,
+    clearSession,
     logout,
     retryConnection,
     refreshCommunity,
@@ -760,6 +897,8 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     addBuddy,
     removeBuddy,
     markConversationRead,
+    createGroupConversation,
+    changeGroupConversation,
     loadOlderMessages,
     sendMessage,
     sendPackMessage: (buddyId: string, pack: DubPack, confirmAccess: boolean) =>
