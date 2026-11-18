@@ -23,7 +23,7 @@
       { "type": "waitFor", "target": { "role": "article", "name": "Sample Pack: Jungle Toolkit" }, "reveal": true }
     ] },
     { "caption": "5. Expand the pack in the message to inspect its files and play within that release.", "actions": [
-      { "type": "click", "target": { "role": "button", "name": "Show 2 samples", "within": { "role": "article", "name": "Sample Pack: Jungle Toolkit" } } }
+      { "type": "click", "target": { "role": "button", "name": "Show playlist", "within": { "role": "article", "name": "Sample Pack: Jungle Toolkit" } } }
     ] }
   ]
 }

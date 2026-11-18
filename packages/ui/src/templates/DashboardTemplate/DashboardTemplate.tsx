@@ -118,6 +118,8 @@ export function DashboardTemplate({
           onWheel={() => { browsingUntil.current = Date.now() + 1000; }}
           onTouchMove={() => { browsingUntil.current = Date.now() + 1000; }}
           onKeyDown={(event) => {
+            if (event.defaultPrevented || (event.target instanceof Element
+              && event.target.closest("button, input, textarea, select, [role='slider'], [contenteditable=true]"))) return;
             if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) browsingUntil.current = Date.now() + 1000;
           }}
           onScroll={(event) => {

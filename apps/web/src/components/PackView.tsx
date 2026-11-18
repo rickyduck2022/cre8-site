@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { AudioPlayer, Button, DubPackIdentity, PackPlaylist, PackPlaybackButton, PreviewNotice, SearchField, useModeChangeGuard, type PackQueueControls, type Buddy, type Dub } from "@craft/ui";
+import { AudioPlayer, Button, Download, DubPackIdentity, PackPlaylist, PackPlaybackButton, PreviewNotice, SearchField, useModeChangeGuard, type PackQueueControls, type Buddy, type Dub } from "@craft/ui";
 import { downloadPack, packRequest, packUrl, packTypeLabel, PackSignInRequired, signInForPack, type Pack } from "../services/packs";
 
 export interface PackPlayback {
@@ -113,7 +113,7 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
               if (current) onPlay(current);
               else onPlayAll(tracks, pack.id);
             }} />
-          {published && <Button variant="secondary" disabled={pending || !pack.items.length} loading={downloading} onClick={download}>{authenticated ? "Download pack (ZIP)" : "Sign in to download pack"}</Button>}
+          {published && <Button variant="primary" leadingIcon={<Download aria-hidden="true" />} disabled={pending || !pack.items.length} loading={downloading} onClick={download}>{authenticated ? "Download Pack" : "Sign in to download pack"}</Button>}
         </div>}
         <div className="pack-actions__secondary">
         {published && (owner || publicPack) && <Button variant="primary" onClick={() => setSharing(!sharing)} aria-expanded={sharing}>Share pack</Button>}

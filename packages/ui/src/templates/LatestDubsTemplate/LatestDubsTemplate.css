@@ -21,9 +21,6 @@
 .feed-list.vault-pack-grid { align-items: start; grid-template-columns: minmax(0, 1fr); }
 .vault-pack-grid > .empty-state,
 .vault-pack-grid > .latest-dubs-template__loading { grid-column: 1 / -1; }
-@container vault-collection (min-width: 54rem) {
-  .feed-list.vault-pack-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 
 .latest-dubs-template__title {
   margin: 0;

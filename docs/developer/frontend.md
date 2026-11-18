@@ -31,6 +31,12 @@ styles are imported by their components; global foundations and shared palettes
 define reusable roles. [UI package exports](../../packages/ui/package.json) point
 to `dist` outside the web development alias.
 
+Use the shared [DismissibleNotice](../../packages/ui/src/molecules/DismissibleNotice/DismissibleNotice.tsx)
+for persistent informational sections, including local-backend and recovery-email
+reminders. Dismissal is browser-local and reports storage failures. Scope account
+notice storage keys by member ID and remount with that ID as the React key when
+switching accounts; one member's dismissal must not hide another's reminder.
+
 Design colors are maintained together in token
 [CSS](../../packages/tokens/src/theme.css),
 [TypeScript](../../packages/tokens/src/index.ts) and
@@ -84,6 +90,10 @@ Explorer, pinned actions and guide overlays require short-height checks as well
 as width checks. Controls need accessible labels, keyboard equivalents, visible
 focus and adequate mobile touch targets. Drag-only functionality is insufficient:
 retain menu/keyboard alternatives for moving, grouping and ordering.
+
+The mobile community layout reserves footer space in its main region only.
+Keep the outer dashboard's bottom padding at zero so the scrolling feed continues
+behind the player control rail without an opaque empty strip.
 
 For changed layouts, measure overflow, bounding boxes, target size, settled
 computed colors and contrast in a browser. Test both media and audience variants.

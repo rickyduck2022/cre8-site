@@ -630,7 +630,9 @@ describe("Pack viewing and discovery", () => {
     let finish!: () => void;
     mocks.download.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
     render(<PackView {...props} />);
-    const button = screen.getByRole("button", { name: "Download pack (ZIP)" });
+    const button = screen.getByRole("button", { name: "Download Pack" });
+    expect(button).toHaveClass("button--primary");
+    expect(button.querySelector("svg")).not.toBeNull();
     fireEvent.click(button); fireEvent.click(button);
     expect(mocks.download).toHaveBeenCalledOnce();
     expect(button).toBeDisabled();

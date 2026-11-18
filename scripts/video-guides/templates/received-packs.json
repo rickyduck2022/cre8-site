@@ -10,7 +10,7 @@
       { "type": "waitFor", "target": { "role": "article", "name": "Dub Pack: Private Sessions" } }
     ] },
     { "caption": "2. The release appears once as a pack card. Expand it to see the individual files.", "actions": [
-      { "type": "click", "target": { "role": "button", "name": "Show 2 tracks" } }
+      { "type": "click", "target": { "role": "button", "name": "Show playlist" } }
     ] },
     { "caption": "3. Samples shared with you is separate and uses the green sample palette.", "actions": [
       { "type": "navigate", "destination": "shared-samples" },

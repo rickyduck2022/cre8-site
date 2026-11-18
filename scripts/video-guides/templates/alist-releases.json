@@ -9,7 +9,7 @@
       { "type": "waitFor", "target": { "role": "article", "name": "Dub Pack: A-List Exclusives" }, "reveal": true }
     ] },
     { "caption": "2. Expand the release to browse its ordered tracks.", "actions": [
-      { "type": "click", "target": { "role": "button", "name": "Show 2 tracks", "within": { "role": "article", "name": "Dub Pack: A-List Exclusives" } } }
+      { "type": "click", "target": { "role": "button", "name": "Show playlist", "within": { "role": "article", "name": "Dub Pack: A-List Exclusives" } } }
     ] },
     { "caption": "3. Open pack uses the dark A-List player with orange playback and waveform controls.", "actions": [
       { "type": "click", "target": { "role": "button", "name": "Open pack", "within": { "role": "article", "name": "Dub Pack: A-List Exclusives" } } },

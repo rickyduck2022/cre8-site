@@ -1,6 +1,6 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDownSolid as ChevronDown, ChevronRightSolid as ChevronRight, DownloadSolid as Download, MessageSolid as MessageCircle, PauseSolid as Pause, Play, MoveSolid, MinimizeSolid, MaximizeSolid } from "@craft/icons";
+import { ChevronDownSolid as ChevronDown, ChevronRightSolid as ChevronRight, DownloadSolid as Download, MessageSolid as MessageCircle, PauseSolid as Pause, Play, MoveSolid, WindowMinimize, WindowMaximize, WindowRestore } from "@craft/icons";
 import { AudioPlayer, Button, Modal, PackPlaylist, PlayerPositionMenu, PlayerTab, SnapPreview, TrackArtwork, packTypeLabel, type Dub, type DubPack, type PackPlaylistProps } from "@craft/ui";
 import { useAsyncSubmission } from "@craft/ui";
 import type { PlayerLayoutController } from "../hooks/usePlayerLayout";
@@ -85,14 +85,14 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
           minimized={layout.isMinimized}
           positionMenu={layout.simple ? <>
             <PlayerTab aria-label={layout.collapsed ? "Expand audio player" : "Collapse audio player"} aria-expanded={!layout.collapsed}
-              leadingIcon={layout.collapsed ? <MaximizeSolid /> : <MinimizeSolid />} onClick={() => layout.changeMinimized(!layout.collapsed)} />
+              leadingIcon={layout.collapsed ? <WindowRestore /> : <WindowMinimize />} onClick={() => layout.changeMinimized(!layout.collapsed)} />
             <PlayerTab aria-label={layout.isFullscreen ? "Return player to footer" : "Fullscreen audio player"}
-              leadingIcon={layout.isFullscreen ? <MinimizeSolid /> : <MaximizeSolid />}
+              leadingIcon={layout.isFullscreen ? <WindowRestore /> : <WindowMaximize />}
               onClick={() => layout.selectPosition(layout.isFullscreen ? "footer" : "fullscreen")} />
           </> : layout.desktop ? <PlayerTab
             aria-label={layout.collapsed ? "Expand audio player" : "Collapse audio player"}
             aria-expanded={!layout.collapsed}
-            leadingIcon={layout.collapsed ? <MaximizeSolid /> : <MinimizeSolid />}
+            leadingIcon={layout.collapsed ? <WindowRestore /> : <WindowMinimize />}
             onClick={() => layout.changeMinimized(!layout.collapsed)}
           /> : <PlayerPositionMenu
             positions={layout.positions}
@@ -117,7 +117,7 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
               title={pack ? "Share pack in Messenger" : `Share ${track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "sample" ? "sample" : "dub"} in Messenger`} leadingIcon={<MessageCircle aria-hidden="true" />}
               size="small" variant="tertiary" onClick={onShare} />}
             {onDownload && <Button aria-label={`Download ${pack ? packTypeLabel(pack.kind) : track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "sample" ? "sample" : "dub"}: ${pack?.title ?? track.title}`}
-              title={pack ? "Download pack ZIP" : `Download ${track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "sample" ? "sample" : "dub"}`} leadingIcon={<Download aria-hidden="true" />}
+              title={pack ? "Download Pack" : `Download ${track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "sample" ? "sample" : "dub"}`} leadingIcon={<Download aria-hidden="true" />}
               size="small" variant="tertiary" disabled={download.pending} loading={download.pending}
               onClick={() => void download.run(onDownload)} />}
           </div>}

@@ -7,7 +7,7 @@
   "steps": [
     { "caption": "1. Play a Sample Pack. Its green controls identify samples.", "actions": [
       { "type": "navigate", "destination": "samples" },
-      { "type": "click", "target": { "role": "button", "name": "Play all", "within": { "role": "article", "name": "Sample Pack: Jungle Toolkit" } } }
+      { "type": "click", "target": { "role": "button", "name": "Play", "within": { "role": "group", "name": "Jungle Toolkit playback controls" } } }
     ] },
     { "caption": "2. Choose Full screen from the persistent player's position menu.", "actions": [
       { "type": "click", "target": { "role": "button", "name": "Choose player position" } },

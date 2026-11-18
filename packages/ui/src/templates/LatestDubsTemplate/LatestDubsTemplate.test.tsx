@@ -64,7 +64,7 @@ describe("LatestDubsTemplate ownership controls", () => {
     expect(onPlaySingle).toHaveBeenCalledWith(playable);
     expect(onPlay).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("tab", { name: "Packs", exact: true }));
-    fireEvent.click(screen.getByRole("button", { name: "Show 1 track", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Show playlist", exact: true }));
     fireEvent.click(screen.getAllByRole("button", { name: "Play", exact: true }).at(-1)!);
     expect(onPlay).toHaveBeenCalledWith(playable);
     expect(onPlaySingle).toHaveBeenCalledTimes(1);
@@ -124,7 +124,7 @@ describe("LatestDubsTemplate ownership controls", () => {
     expect(within(header).getByRole("searchbox")).toBeVisible();
     header.remove();
   });
-  it.each(["dub", "sample"] as const)("separates individual %s files from a pack grid while retaining filters and playback", (kind) => {
+  it.each(["dub", "sample"] as const)("separates individual %s files from full-width pack rows while retaining filters and playback", (kind) => {
     const play = vi.fn();
     const single = { ...dub, id: "single", title: "Standalone" };
     const release = { ...pack, kind: "sample" as const };
@@ -163,7 +163,7 @@ describe("LatestDubsTemplate ownership controls", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Packs", exact: true }));
     expect(screen.getByRole("article", { name: "Dub Pack: Night Sessions" })).toBeVisible();
     rerender(<LatestDubsTemplate {...packProps} mediaKind="dub" dubs={[second]} packs={[pack]} queryAlreadyFiltered query="Closing" />);
-    fireEvent.click(screen.getByRole("button", { name: "Show 2 tracks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show playlist" }));
     expect(screen.getByText(/1 track matches your filters/)).toBeVisible();
     expect(screen.queryByRole("article", { name: "My Dub" })).not.toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Closing Dub" })).toBeVisible();
@@ -179,7 +179,7 @@ describe("LatestDubsTemplate ownership controls", () => {
     const packCard = within(feed).getByRole("article", { name: "Dub Pack: Night Sessions" });
     expect(packCard).toContainElement(within(feed).getByRole("region", { name: "Audio player: My Dub" }));
     expect(within(feed).queryByRole("article", { name: "My Dub" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Show 2 tracks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show playlist" }));
     expect(within(feed).getByRole("article", { name: "My Dub" })).toBeVisible();
     expect(within(feed).getByRole("article", { name: "Closing Dub" })).toBeVisible();
   });
@@ -188,7 +188,7 @@ describe("LatestDubsTemplate ownership controls", () => {
     const { rerender } = render(<LatestDubsTemplate {...packProps} dubs={[second]} packs={[pack, { ...pack, id: "other", title: "Other release" }]} queryAlreadyFiltered />);
     const feed = screen.getByRole("region", { name: "Community uploads" });
     expect(within(feed).getAllByRole("article")).toHaveLength(2);
-    fireEvent.click(screen.getAllByRole("button", { name: "Show 2 tracks" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Show playlist" })[0]);
     expect(screen.getByText(/1 track matches your filters/)).toBeVisible();
     expect(within(feed).queryByRole("article", { name: "My Dub" })).not.toBeInTheDocument();
     rerender(<LatestDubsTemplate {...packProps} dubs={[dub, second]} packs={[pack]} crateId="crate" />);

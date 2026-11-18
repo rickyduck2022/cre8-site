@@ -40,6 +40,15 @@ function mobileRuleFor(css, selector) {
 }
 
 describe("footer player tab layout", () => {
+  it("keeps pack browsing single-column even in wide vault containers", () => {
+    const css = readFileSync(resolve("src", "templates", "LatestDubsTemplate", "LatestDubsTemplate.css"), "utf8");
+    const rules = Array.from(css.matchAll(/\.feed-list\.vault-pack-grid\s*\{([^}]+)\}/g));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const [, declarations] of rules) {
+      expect(declarations).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    }
+  });
+
   it("compacts personal vault introductions on short mobile screens to leave tracks reachable above the player", () => {
     const css = readFileSync(resolve("src", "templates", "CommunityPageTemplates.css"), "utf8");
     const intro = mediaRuleFor(css, ".library-template--vault .page-intro .eyebrow, .library-template--vault .page-intro p", "(max-width: 760px) and (max-height: 600px)");
@@ -230,6 +239,13 @@ describe("footer player tab layout", () => {
     expect(ruleFor(css, ".app-player").getPropertyValue("position")).toBe("relative");
     expect(ruleFor(css, ".community-dashboard-template .app-player.audio-player--minimized").getPropertyValue("position")).toBe("fixed");
     expect(mobileRuleFor(css, ".mobile-tabs").getPropertyValue("position")).toBe("relative");
+  });
+
+  it("reserves the mobile footer once so content continues behind the player control rail", () => {
+    const css = readFileSync(resolve("src", "templates", "CommunityPageTemplates.css"), "utf8");
+    expect(mobileRuleFor(css, ".community-dashboard-template.dashboard-template").getPropertyValue("padding-bottom")).toBe("0");
+    expect(mobileRuleFor(css, ".community-dashboard-template .dashboard-template__main").getPropertyValue("padding-bottom"))
+      .toBe("calc(var(--app-player-height) + var(--mobile-navigation-height))");
   });
 
   it("keeps header navigation outside the scrollable content", () => {

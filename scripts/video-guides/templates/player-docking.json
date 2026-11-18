@@ -6,7 +6,7 @@
   "assets": { "audio": { "env": "GUIDE_AUDIO_PATH" } },
   "steps": [
     { "caption": "1. Start Night Sessions. Playback remains available as you navigate.", "actions": [
-      { "type": "click", "target": { "role": "button", "name": "Play all", "within": { "role": "article", "name": "Dub Pack: Night Sessions" } } }
+      { "type": "click", "target": { "role": "button", "name": "Play", "within": { "role": "group", "name": "Night Sessions playback controls" } } }
     ] },
     { "caption": "2. Choose Right dock to keep the player beside the content.", "actions": [
       { "type": "click", "target": { "role": "button", "name": "Choose player position" } },

@@ -79,7 +79,7 @@ it.each([false, true])("distinguishes per-file preview lengths from original pla
     expect(screen.getByText("2 tracks · 4:02 · 1.0 MB")).toBeVisible();
     expect(screen.queryByRole("region", { name: "Preview limitations" })).not.toBeInTheDocument();
     expect(screen.queryByText(/maximum.*reduced quality/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Download pack (ZIP)" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Download Pack" })).toBeVisible();
   } else {
     expect(screen.getByText("2 tracks · 1:32 of previews · 1.0 MB full download")).toBeVisible();
     expect(screen.getByRole("region", { name: "Preview limitations" })).toHaveTextContent("Each file is shortened to its preview length");

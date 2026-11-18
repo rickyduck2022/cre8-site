@@ -75,7 +75,7 @@
     {
       "caption": "9. Download the ZIP. Each dub's like is counted once, even on repeat downloads.",
       "actions": [
-        { "type": "download", "target": { "role": "button", "name": "Download pack (ZIP)" } },
+        { "type": "download", "target": { "role": "button", "name": "Download Pack" } },
         { "type": "waitFor", "target": { "text": "Pack downloaded. Each dub's like is counted once." } }
       ]
     }

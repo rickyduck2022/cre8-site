@@ -3,6 +3,10 @@
   --audio-active: var(--media-accent);
 }
 
+.audio-player {
+  --audio-volume-idle: color-mix(in srgb, var(--media-accent, var(--audio-active)) 45%, var(--text-secondary));
+}
+
 .collection-tabs > .filter-tab.window-kind--dialog {
   --window-tab-border: var(--window-dialog-tab-border);
   --window-tab-indicator: var(--window-dialog-tab-border);

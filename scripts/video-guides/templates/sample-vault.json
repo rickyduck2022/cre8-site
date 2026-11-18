@@ -14,7 +14,7 @@
       { "type": "waitFor", "target": { "role": "heading", "name": "Sample Vault" } }
     ] },
     { "caption": "3. Expand a Sample Pack to see its ordered files without leaving the vault.", "actions": [
-      { "type": "click", "target": { "role": "button", "name": "Show 2 samples", "within": { "role": "article", "name": "Sample Pack: Jungle Toolkit" } } },
+      { "type": "click", "target": { "role": "button", "name": "Show playlist", "within": { "role": "article", "name": "Sample Pack: Jungle Toolkit" } } },
       { "type": "waitFor", "target": { "role": "list", "name": "Jungle Toolkit playlist" }, "reveal": true }
     ] },
     { "caption": "4. Your Samples contains your own sample releases and their pack management tools.", "actions": [

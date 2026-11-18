@@ -134,6 +134,16 @@ export const AudioPlayer = forwardRef<HTMLElement, AudioPlayerProps>(function Au
 
   if (!track) return null;
 
+  const volumeControls = <div className="audio-player__volume" role="group" aria-label="Volume controls">
+    <button type="button" className="audio-player__mute" aria-label={volumeLevel === 0 ? "Unmute" : "Mute"}
+      aria-pressed={volumeLevel === 0} title={volumeLevel === 0 ? "Unmute" : "Mute"}
+      onClick={() => handleVolumeChange(volumeLevel === 0 ? audibleVolume.current : 0)}>
+      {volumeLevel === 0 ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
+    </button>
+    <input aria-label="Volume" max="100" min="0" type="range" value={Math.round(volumeLevel * 100)}
+      onChange={(event) => handleVolumeChange(Number(event.currentTarget.value) / 100)} />
+  </div>;
+
   return (
     <section
       ref={ref}
@@ -144,6 +154,7 @@ export const AudioPlayer = forwardRef<HTMLElement, AudioPlayerProps>(function Au
         "audio-player",
         `media-kind--${mediaKind}`,
         `audio-player--${variant}`,
+        currentPlaying && "audio-player--playing",
         colorVariant !== "default" && "audio-player--playable",
         colorVariant === "controller" && "audio-player--controller",
         distribution === "alist" && "audio-player--alist",
@@ -192,6 +203,7 @@ export const AudioPlayer = forwardRef<HTMLElement, AudioPlayerProps>(function Au
         repeat={repeat}
         shuffle={shuffle}
       />
+      {variant === "inline" && volumeControls}
       <div className="audio-player__timeline">
         <span className="audio-player__time">{formatTime(currentTimeSeconds)}</span>
         <Waveform
@@ -214,23 +226,7 @@ export const AudioPlayer = forwardRef<HTMLElement, AudioPlayerProps>(function Au
             : track.duration ?? "00:00"}
         </span>
       </div>
-      <div className="audio-player__volume" role="group" aria-label="Volume controls">
-        <button type="button" className="audio-player__mute" aria-label={volumeLevel === 0 ? "Unmute" : "Mute"}
-          aria-pressed={volumeLevel === 0} title={volumeLevel === 0 ? "Unmute" : "Mute"}
-          onClick={() => handleVolumeChange(volumeLevel === 0 ? audibleVolume.current : 0)}>
-          {volumeLevel === 0 ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
-        </button>
-        <input
-          aria-label="Volume"
-          max="100"
-          min="0"
-          onChange={(event) =>
-            handleVolumeChange(Number(event.currentTarget.value) / 100)
-          }
-          type="range"
-          value={Math.round(volumeLevel * 100)}
-          />
-      </div>
+      {variant !== "inline" && volumeControls}
       {endAction && (
         <div className="audio-player__end-action">{endAction}</div>
       )}

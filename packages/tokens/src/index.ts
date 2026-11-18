@@ -116,6 +116,7 @@ export const semanticTokens = {
     "sample-active": "var(--color-green-400)",
     "vocal-active": "var(--color-violet-400)",
     inactive: "var(--color-neutral-700)",
+    "volume-idle": "color-mix(in srgb, var(--media-accent, var(--audio-active)) 45%, var(--text-secondary))",
   },
   focus: {
     ring: "var(--color-cyan-400)",

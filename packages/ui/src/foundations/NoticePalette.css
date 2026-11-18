@@ -1,0 +1,4 @@
+.dismissible-notice {
+  --notice-surface: color-mix(in srgb, var(--color-blue-500) 9%, var(--surface-raised));
+  --notice-border: color-mix(in srgb, var(--color-blue-500) 30%, var(--border-default));
+}

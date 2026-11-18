@@ -18,10 +18,10 @@ describe("AudioPlayer playback indicator", () => {
       }
     }
   });
-  it("mutes and restores the last audible level without changing playback", () => {
+  it.each(["full", "inline"] as const)("mutes and restores the last audible level in %s players without changing playback", (variant) => {
     const volumeChange = vi.fn();
     const play = vi.fn();
-    render(<AudioPlayer track={track} onVolumeChange={volumeChange} onPlayChange={play} />);
+    render(<AudioPlayer track={track} variant={variant} onVolumeChange={volumeChange} onPlayChange={play} />);
     fireEvent.change(screen.getByRole("slider", { name: "Volume", exact: true }), { target: { value: "35" } });
     fireEvent.click(screen.getByRole("button", { name: "Mute", exact: true }));
     expect(screen.getByRole("slider", { name: "Volume", exact: true })).toHaveValue("0");
@@ -30,6 +30,15 @@ describe("AudioPlayer playback indicator", () => {
     expect(screen.getByRole("slider", { name: "Volume", exact: true })).toHaveValue("35");
     expect(volumeChange.mock.calls.map(([volume]) => volume)).toEqual([0.35, 0, 0.35]);
     expect(play).not.toHaveBeenCalled();
+  });
+
+  it("places inline volume controls between play and seeking in keyboard order", () => {
+    render(<AudioPlayer track={{ ...track, duration: "03:00" }} variant="inline" transportVariant="minimal" onSeek={vi.fn()} />);
+    const play = screen.getByRole("button", { name: "Play", exact: true });
+    const volume = screen.getByRole("slider", { name: "Volume", exact: true });
+    const progress = screen.getByRole("slider", { name: "Night Drive playback progress" });
+    expect(play.compareDocumentPosition(volume) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(volume.compareDocumentPosition(progress) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("respects controlled volume changes and provides an audible fallback when initially muted", () => {
@@ -169,14 +178,18 @@ describe("AudioPlayer playback indicator", () => {
 
   it("only shows the indicator while the controlled player is playing", () => {
     const { rerender } = render(<AudioPlayer track={track} playing={false} />);
+    const player = screen.getByRole("region", { name: "Audio player: Night Drive" });
+    expect(player).not.toHaveClass("audio-player--playing");
     expect(screen.queryByRole("status", { name: "Now playing" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Play" })).not.toHaveClass("is-playing");
 
     rerender(<AudioPlayer track={track} playing />);
+    expect(player).toHaveClass("audio-player--playing");
     expect(screen.getByRole("status", { name: "Now playing" })).toHaveClass("badge--audio");
     expect(screen.getByRole("button", { name: "Pause" })).toHaveClass("is-playing");
 
     rerender(<AudioPlayer track={track} playing={false} />);
+    expect(player).not.toHaveClass("audio-player--playing");
     expect(screen.queryByRole("status", { name: "Now playing" })).not.toBeInTheDocument();
   });
 
@@ -184,9 +197,11 @@ describe("AudioPlayer playback indicator", () => {
     const onPlayChange = vi.fn();
     render(<AudioPlayer track={track} onPlayChange={onPlayChange} />);
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    expect(screen.getByRole("region", { name: "Audio player: Night Drive" })).toHaveClass("audio-player--playing");
     expect(onPlayChange).toHaveBeenLastCalledWith(true);
     expect(screen.getByRole("status", { name: "Now playing" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    expect(screen.getByRole("region", { name: "Audio player: Night Drive" })).not.toHaveClass("audio-player--playing");
     expect(onPlayChange).toHaveBeenLastCalledWith(false);
     expect(screen.queryByRole("status", { name: "Now playing" })).not.toBeInTheDocument();
   });

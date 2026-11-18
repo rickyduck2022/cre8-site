@@ -5,6 +5,11 @@ import { expect, it } from "vitest";
 const theme = readFileSync(resolve("..", "tokens", "src", "theme.css"), "utf8");
 const palette = readFileSync(resolve("src", "foundations", "MediaPalette.css"), "utf8");
 const tokens = JSON.parse(readFileSync(resolve("..", "tokens", "src", "tokens.json"), "utf8"));
+it("resolves idle volume tint on each player so nested media, audience and theme overrides are respected", () => {
+  const player = palette.match(/\.audio-player\s*\{([^}]+)\}/)?.[1];
+  expect(player).toContain(`--audio-volume-idle: ${tokens.semantic.audio["volume-idle"]};`);
+});
+
 it("keeps nested navigation subdued with semantic media selection and quiet counts", () => {
   const nested = palette.slice(palette.indexOf('.navigation .navigation__items--nested'));
   expect(nested).toContain("background: var(--media-selection-surface)");

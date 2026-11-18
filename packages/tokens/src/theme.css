@@ -126,6 +126,7 @@
   --window-manager-vocal-muted: color-mix(in srgb, var(--audio-vocal-active) 22%, var(--window-manager-canvas));
   --window-manager-vocal-open: color-mix(in srgb, var(--audio-vocal-active) 30%, var(--window-manager-canvas));
   --audio-inactive: var(--color-neutral-700);
+  --audio-volume-idle: color-mix(in srgb, var(--media-accent, var(--audio-active)) 45%, var(--text-secondary));
 
   --focus-ring: var(--color-cyan-400);
   --link-default: var(--color-blue-500);

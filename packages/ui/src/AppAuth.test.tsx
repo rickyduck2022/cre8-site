@@ -1,10 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../apps/web/src/app/App";
+import type { AccountDetails } from "./types/domain";
 
-const mocks = vi.hoisted(() => ({ login: vi.fn(), register: vi.fn(), clearSession: vi.fn(), refreshAccount: vi.fn(), notify: vi.fn(), signedIn: false }));
+const mocks = vi.hoisted(() => ({
+  login: vi.fn(), register: vi.fn(), clearSession: vi.fn(), refreshAccount: vi.fn(), notify: vi.fn(),
+  signedIn: false, memberId: "me", account: null as AccountDetails | null,
+}));
 vi.mock("../../../apps/web/src/hooks/useCommunity", () => ({
   useCommunity: () => ({
     loading: false,
@@ -14,8 +18,11 @@ vi.mock("../../../apps/web/src/hooks/useCommunity", () => ({
     refreshAccount: mocks.refreshAccount,
     notify: mocks.notify,
     unreadCount: 0,
+    notifications: [],
+    activeNotifications: [],
     state: {
-      member: mocks.signedIn ? { id: "me", username: "amber", displayName: "Amber" } : null,
+      member: mocks.signedIn ? { id: mocks.memberId, username: "amber", displayName: "Amber" } : null,
+      account: mocks.account,
       dubs: [], packs: [], artists: [], conversations: [], sharedDubIds: new Set(), likedDubIds: new Set(), suggestedMembers: [], buddies: [],
     },
   }),
@@ -23,8 +30,22 @@ vi.mock("../../../apps/web/src/hooks/useCommunity", () => ({
 vi.mock("../../../apps/web/src/hooks/useDubSearch", () => ({ useDubSearch: () => ({ results: [] }) }));
 vi.mock("../../../apps/web/src/hooks/useMemberSearch", () => ({ useMemberSearch: () => ({ members: [], isSearching: false }) }));
 
+beforeAll(() => {
+  HTMLDialogElement.prototype.show = function () { this.open = true; };
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+});
+
 beforeEach(() => {
   mocks.signedIn = false;
+  mocks.memberId = "me";
+  mocks.account = null;
+  const storage = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => { storage.set(key, value); },
+    removeItem: (key: string) => { storage.delete(key); },
+  });
 });
 
 afterEach(() => {
@@ -35,6 +56,36 @@ afterEach(() => {
 });
 
 describe("authentication screens", () => {
+  it.each([null, "amber@example.test"])("shows a dismissible recovery reminder with a working settings action (email=%s)", async (email) => {
+    mocks.signedIn = true;
+    mocks.account = { email, pendingEmail: null, emailVerified: false, isArtist: false, canUpload: false, canOptOut: true };
+    mocks.refreshAccount.mockResolvedValue(mocks.account);
+    render(<App />);
+    const notice = screen.getByRole("note", { name: "recovery email reminder" });
+    expect(notice).toHaveTextContent(email ? "Verify your email to enable password recovery." : "Add and verify a recovery email to protect your account.");
+    expect(screen.getByRole("button", { name: "Dismiss recovery email reminder" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Account settings", exact: true }));
+    expect(await screen.findByRole("dialog", { name: "Account settings" })).toBeVisible();
+    expect(mocks.refreshAccount).toHaveBeenCalledOnce();
+  });
+
+  it("persists recovery reminder dismissal per account and hides it after verification", () => {
+    mocks.signedIn = true;
+    mocks.account = { email: null, pendingEmail: null, emailVerified: false, isArtist: false, canUpload: false, canOptOut: true };
+    const { unmount } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss recovery email reminder" }));
+    expect(screen.queryByRole("note", { name: "recovery email reminder" })).not.toBeInTheDocument();
+    unmount();
+    const { rerender } = render(<App />);
+    expect(screen.queryByRole("note", { name: "recovery email reminder" })).not.toBeInTheDocument();
+    mocks.memberId = "another-member";
+    rerender(<App />);
+    expect(screen.getByRole("note", { name: "recovery email reminder" })).toBeVisible();
+    mocks.account = { ...mocks.account, email: "amber@example.test", emailVerified: true };
+    rerender(<App />);
+    expect(screen.queryByRole("note", { name: "recovery email reminder" })).not.toBeInTheDocument();
+  });
+
   it("returns to the shared dub after successful sign-in but stays on failure", async () => {
     window.history.replaceState(null, "", "#sign-in?dub=shared-one");
     mocks.login.mockRejectedValueOnce(new Error("Incorrect password")).mockResolvedValueOnce(undefined);

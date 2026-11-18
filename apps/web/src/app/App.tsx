@@ -33,6 +33,7 @@ import {
   type AccountRecoveryValues,
   BuddyListTemplate,
   Button,
+  DismissibleNotice,
   DashboardTemplate,
   DubManagementDialogs,
   DubUploadForm,
@@ -1293,10 +1294,13 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
           variant="compact"
         />
         {appStatus}
-        {state.account && !state.account.emailVerified && <div role="status">
+        {state.account && !state.account.emailVerified && <DismissibleNotice
+          key={state.member.id}
+          label="recovery email reminder"
+          storageKey={`cre8:recovery-email-notice-dismissed:${state.member.id}`}>
           <span>{state.account.email ? "Verify your email to enable password recovery." : "Add and verify a recovery email to protect your account."}</span>{" "}
           <Button size="small" variant="tertiary" onClick={openAccountSettings}>Account settings</Button>
-        </div>}
+        </DismissibleNotice>}
         {previewTrack && playerLayout.isHeader && <div aria-hidden="true" className="app-header-player-slot" />}
         </div>
       }

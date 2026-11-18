@@ -90,10 +90,10 @@
 }
 
 .dub-card .audio-player .audio-player__volume input {
-  accent-color: var(--surface-media-section);
+  accent-color: var(--audio-volume-idle);
 }
 
-.dub-card .audio-player.dub-card__player--current .audio-player__volume input {
+.dub-card .audio-player.audio-player--playing .audio-player__volume input {
   accent-color: var(--audio-active);
 }
 

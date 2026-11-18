@@ -245,51 +245,6 @@ button {
   padding: 2rem var(--app-content-inline-padding);
 }
 
-.demo-notice {
-  align-items: flex-start;
-  background: color-mix(in srgb, var(--color-blue-500) 9%, var(--surface-raised));
-  border: 1px solid color-mix(in srgb, var(--color-blue-500) 30%, var(--border-default));
-  border-radius: 0.5rem;
-  color: var(--text-secondary);
-  display: flex;
-  font-size: var(--type-size-label);
-  gap: 0.625rem;
-  line-height: 1.55;
-  padding: 0.75rem 0.875rem;
-}
-
-.demo-notice strong {
-  color: var(--text-primary);
-}
-
-.demo-notice__copy {
-  flex: 1;
-  min-width: 0;
-}
-
-.demo-notice__dismiss.button {
-  color: var(--text-secondary);
-  flex: none;
-  font-size: 1.25rem;
-  line-height: 1;
-  min-height: 2rem;
-  min-width: 2rem;
-  padding: var(--spacing-1);
-}
-
-.demo-notice__error {
-  color: var(--text-primary);
-}
-
-.demo-notice__pulse {
-  background: var(--link-default);
-  border-radius: 50%;
-  flex: none;
-  height: 0.5rem;
-  margin-top: 0.25rem;
-  width: 0.5rem;
-}
-
 .page-intro {
   align-items: flex-end;
   display: flex;
@@ -2135,6 +2090,10 @@ button {
     padding-bottom: calc(var(--app-player-height) + var(--mobile-navigation-height));
   }
 
+  .community-dashboard-template.dashboard-template {
+    padding-bottom: 0;
+  }
+
   .community-dashboard-template--has-player.community-dashboard-template--messenger:not(.community-dashboard-template--player-minimized) .dashboard-template__main {
     padding-bottom: calc(var(--measured-app-player-height, 10rem) + var(--mobile-navigation-height));
   }
@@ -2408,11 +2367,6 @@ button {
 
   .app-content--messenger {
     padding: 0;
-  }
-
-  .demo-notice {
-    font-size: var(--type-size-micro);
-    padding: 0.625rem;
   }
 
   .page-intro {

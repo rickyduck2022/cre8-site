@@ -2,6 +2,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
 
+it("uses muted media volume on idle and paused cards, restoring the accent only during playback", () => {
+  const css = readFileSync(resolve("src", "organisms", "DubCard", "DubCard.css"), "utf8");
+  expect(css).toMatch(/\.dub-card \.audio-player \.audio-player__volume input\s*\{[^}]*accent-color: var\(--audio-volume-idle\)/);
+  expect(css).toMatch(/\.dub-card \.audio-player\.audio-player--playing \.audio-player__volume input\s*\{[^}]*accent-color: var\(--audio-active\)/);
+  expect(css).not.toMatch(/\.dub-card \.audio-player\.dub-card__player--current \.audio-player__volume input/);
+});
+
 it("keeps window players inside narrow containers without fixed column minimums", () => {
   const css = readFileSync(resolve("src", "organisms", "Organisms.css"), "utf8");
   expect(css).toMatch(/\.organism-card\.audio-player--window\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);

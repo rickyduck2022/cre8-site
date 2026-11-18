@@ -25,7 +25,7 @@ describe("SharedWithMeTemplate", () => {
     expect(screen.getByRole("article", { name: `${label} Pack: Shared release` })).toBeVisible();
     expect(container.querySelectorAll("article.dub-card")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Share pack" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Play pack" }));
+    fireEvent.click(screen.getByRole("button", { name: "Play", exact: true }));
     expect(onPlayPack).toHaveBeenCalledWith([dub], "received");
     fireEvent.click(screen.getByRole("button", { name: "Open pack" }));
     expect(onOpenPack).toHaveBeenCalledWith(expect.objectContaining({ id: "received" }));

@@ -96,6 +96,10 @@ transfers. An unavailable ZIP count is not presented as zero.
   Files/Packs collection controls and richer filter panels.
 - More consistent upload choices and numbered editor sections, per-file progress,
   retries, validation and mobile touch targets.
+- Full-width pack rows without duplicate Play/Pause buttons. Show/Hide playlist
+  and Open pack share two columns; the playlist appears immediately beneath and
+  scrolls into view when opened. Expanded track volume sits
+  between play and waveform without changing standalone or main-player layouts.
 
 ## Fixes and reliability changes
 

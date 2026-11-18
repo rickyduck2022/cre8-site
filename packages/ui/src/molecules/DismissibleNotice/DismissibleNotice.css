@@ -1,0 +1,59 @@
+@import "../../foundations/NoticePalette.css";
+
+.dismissible-notice {
+  align-items: flex-start;
+  background: var(--notice-surface);
+  border: 1px solid var(--notice-border);
+  border-radius: 0.5rem;
+  color: var(--text-secondary);
+  display: flex;
+  font-size: var(--type-size-label);
+  gap: 0.625rem;
+  line-height: 1.55;
+  padding: 0.75rem 0.875rem;
+}
+
+.dismissible-notice strong {
+  color: var(--text-primary);
+}
+
+.dismissible-notice__copy {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dismissible-notice__dismiss.button {
+  color: var(--text-secondary);
+  flex: none;
+  font-size: 1.25rem;
+  line-height: 1;
+  min-height: 2rem;
+  min-width: 2rem;
+  padding: var(--spacing-1);
+}
+
+.dismissible-notice__error {
+  color: var(--text-primary);
+}
+
+.dismissible-notice__pulse {
+  background: var(--link-default);
+  border-radius: 50%;
+  flex: none;
+  height: 0.5rem;
+  margin-top: 0.25rem;
+  width: 0.5rem;
+}
+
+@media (max-width: 760px) {
+  .dismissible-notice {
+    font-size: var(--type-size-micro);
+    padding: 0.625rem;
+  }
+
+  .dismissible-notice__dismiss.button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}

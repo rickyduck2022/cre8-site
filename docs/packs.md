@@ -255,18 +255,18 @@ floating windows and menus. Media colours and the dark A-List treatment remain
 independent of the chosen appearance. Light theme overrides are exported as
 `lightThemeTokens` by `@craft/tokens` and mirrored in CSS and JSON.
 
-Each grid pack card reuses the shared pack identity and includes its own audio
-player, with pack-scoped transport and seeking. Open, playlist, ZIP and share
-actions fill a two-column button grid rather than a crowded action row; playback
-also has a full-width **Play pack / Pause pack** button above the other card
-actions, using the same exact pack queue as the embedded player. Across pack
-cards, **Open pack** sits beside **Share pack** in the main actions.
-Both use the shared orange primary button variant, including workspace Open and
+Pack cards always occupy full-width rows, including in wide vault containers.
+Each reuses the shared pack identity and includes its own audio
+player, with pack-scoped transport and seeking. Playback uses that embedded
+player without a duplicate full-width Play/Pause pack button. Download and share
+retain their responsive action layout. **Show/Hide playlist** and **Open pack**
+sit together in a dedicated two-column browsing row, always visible on mobile.
+Open, download and share use the shared orange primary button variant, including workspace Open and
 pack-view Share actions. Open pack includes a folder icon. Playback retains the
 blue/turquoise Dub and green Sample media variants.
-The full-width card playback button has the same 44px minimum height as the
-other card actions. Play pack also expands the inline playlist, matching Show
-tracks/samples; pausing leaves it open. Player transport, volume, share/download
+Browsing buttons have the same 44px minimum height as the other card actions.
+Starting or resuming from the embedded player expands the inline playlist, matching Show
+playlist; pausing leaves it open. Player transport, volume, share/download
 and layout controls use solid icon variants in every player mode without
 changing unrelated navigation icons.
 Owner-only **Edit pack** and **Delete pack** sit in a dedicated two-button
@@ -274,19 +274,31 @@ control row below the other actions, separated by a divider. Both owner controls
 visible on mobile instead of moving into the overflow menu.
 Deletion requires confirmation, preserves the underlying files, and reports
 failures inline so owners can retry.
-**Show tracks / samples** expands an ordered,
-scrollable playlist using the shared DubCard playlist variant. **Play all** and
-**Download ZIP** operate on the whole pack; individual playback, seeking and
+**Show playlist / Hide playlist** is not an overflow action. It includes a media-specific file count,
+rotating chevron and expanded media styling. The header stays outside the bounded,
+scrollable track list, which sits directly below the browsing row without other
+actions or messages in between. Opening scrolls the playlist into the
+main viewport without moving keyboard focus, respecting reduced-motion settings.
+The list height adapts to short screens. Closing does not
+stop playback, reset progress or change the queue.
+Expanded pack tracks place play, adjustable volume and waveform in that order.
+Narrow rows compact the volume slider and hide timestamps to retain waveform
+space; standalone cards and main-player layouts are unchanged. The shared
+DubCard playlist variant retains individual playback and downloads. Embedded pack playback and
+**Download Pack** operate on the whole pack; individual playback, seeking and
 downloads remain available in the expanded list.
 
 On mobile, ordinary media card actions stay on one row; actions that do not fit move
 into the card's **More actions** menu. This applies to release cards, playlist
-files and pack workspace cards. Expanding a pack highlights its playlist
+files and pack workspace cards, but never the dedicated playlist disclosure. Expanding a pack highlights its playlist
 toggle in the release's media colour (gold for A-List) until it is collapsed.
 Vault grid pack cards instead keep their actions visible in the button grid.
 Shared audio volume controls are borderless and offer **Mute / Unmute**, restoring
 the last audible volume (70% when first opened muted). Narrow vault cards retain
 the mute button while hiding the slider to leave room for transport.
+Card and pack-card volume sliders use a muted version of their media accent
+while idle or paused, returning to the full accent only during playback.
+Volume remains adjustable in either state; A-List release colours retain precedence.
 
 Owners can choose **Edit pack** directly from their pack workspace cards or
 owned release cards in the vault, Your Dubs/Samples and their profile. The button
@@ -1022,7 +1034,8 @@ The mini-player places transport beside the track identity, with share and
 download icon buttons underneath. These actions share/download the active pack
 (a ZIP for downloads), or the individual dub when no pack queue is active.
 
-**Download pack (ZIP)** shows the number of files and estimated size. The server
+**Download Pack** uses the orange primary style and download icon, and downloads
+the whole pack as a ZIP. The pack details show the file count and estimated size. The server
 validates the entire archive and access before download: missing or inaccessible
 files cause an explicit error, not a silently incomplete archive. Downloads use
 the existing per-dub download and unique-like accounting. Each personal vault keeps one

@@ -130,6 +130,37 @@ describe("DashboardTemplate", () => {
     expect(screen.queryByRole("button", { name: "Apply filters" })).not.toBeInTheDocument();
   });
 
+  it("does not mistake playlist and seeking keys for deliberate page scrolling", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(10000));
+      const { container } = render(<DashboardTemplate header={<div />} navigation={<div />} scrollContent>
+        <button>Hide playlist</button>
+        <div role="slider" aria-label="Seek" tabIndex={0} onKeyDown={(event) => event.preventDefault()} />
+      </DashboardTemplate>);
+      const viewport = screen.getByRole("region", { name: "Page content" });
+      const main = container.querySelector("main");
+      fireEvent.wheel(viewport);
+      viewport.scrollTop = 200;
+      fireEvent.scroll(viewport);
+      expect(main).toHaveClass("dashboard-template--browse-compact");
+      vi.setSystemTime(new Date(12000));
+      fireEvent.keyDown(screen.getByRole("button", { name: "Hide playlist" }), { key: " " });
+      viewport.scrollTop = 130;
+      fireEvent.scroll(viewport);
+      expect(main).toHaveClass("dashboard-template--browse-compact");
+      fireEvent.keyDown(screen.getByRole("slider", { name: "Seek" }), { key: "Home" });
+      viewport.scrollTop = 60;
+      fireEvent.scroll(viewport);
+      expect(main).toHaveClass("dashboard-template--browse-compact");
+      fireEvent.keyDown(viewport, { key: "PageUp" });
+      viewport.scrollTop = 0;
+      fireEvent.scroll(viewport);
+      expect(main).not.toHaveClass("dashboard-template--browse-compact");
+    } finally { vi.useRealTimers(); }
+  });
+
   it("does not hide keyboard-focused header controls during mobile browsing", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     const { container } = render(<DashboardTemplate header={<button>Header action</button>} navigation={<div />} scrollContent>Content</DashboardTemplate>);

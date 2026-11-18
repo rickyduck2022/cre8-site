@@ -105,7 +105,7 @@ it("opens a pack with playback and owned editing without leaving the community a
   const detail = screen.getByRole("dialog", { name: pack.title, exact: true });
   expect(detail).toHaveClass("modal");
   expect(within(detail).getByRole("button", { name: "Edit pack", exact: true })).toBeVisible();
-  expect(within(detail).getByRole("button", { name: /Download pack/ })).toBeVisible();
+  expect(within(detail).getByRole("button", { name: "Download Pack" })).toBeVisible();
   expect(window.location.hash).not.toContain("#pack");
   expect(data.playPack).not.toHaveBeenCalled();
 });

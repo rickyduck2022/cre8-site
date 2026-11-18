@@ -8,11 +8,11 @@
     { "caption": "1. Find Night Sessions in Dub Vault. Each pack is one release card.", "actions": [
       { "type": "waitFor", "target": { "role": "article", "name": "Dub Pack: Night Sessions" } }
     ] },
-    { "caption": "2. Show tracks reveals numbered files in the release order.", "actions": [
-      { "type": "click", "target": { "role": "button", "name": "Show 2 tracks", "within": { "role": "article", "name": "Dub Pack: Night Sessions" } } }
+    { "caption": "2. Show playlist reveals numbered files in the release order.", "actions": [
+      { "type": "click", "target": { "role": "button", "name": "Show playlist", "within": { "role": "article", "name": "Dub Pack: Night Sessions" } } }
     ] },
-    { "caption": "3. Play all starts this pack only. Next, shuffle and repeat stay inside its playlist.", "actions": [
-      { "type": "click", "target": { "role": "button", "name": "Play all", "within": { "role": "article", "name": "Dub Pack: Night Sessions" } } }
+    { "caption": "3. Play starts this pack only. Next, shuffle and repeat stay inside its playlist.", "actions": [
+      { "type": "click", "target": { "role": "button", "name": "Play", "within": { "role": "group", "name": "Night Sessions playback controls" } } }
     ] },
     { "caption": "4. Open pack moves to the fullscreen player with the same queue and current track.", "actions": [
       { "type": "click", "target": { "role": "button", "name": "Open pack", "within": { "role": "article", "name": "Dub Pack: Night Sessions" } } },
