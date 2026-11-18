@@ -25,7 +25,7 @@ it("shares metadata validation between uploads and existing-file editing", () =>
 it("formats pack counts and audience consistently", () => {
   expect(packFileCount("sample", 1)).toBe("1 sample");
   expect(packFileCount("dub", 2)).toBe("2 tracks");
-  expect(packAudience({ distribution: "alist", aListPublic: true })).toBe("Public A-List");
+  expect(packAudience({ distribution: "alist", aListPublic: true })).toBe("A-List");
 });
 
 it("surfaces API errors and distinguishes expired authentication", async () => {

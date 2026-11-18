@@ -6,6 +6,7 @@ import { UploadProgress } from "../UploadProgress/UploadProgress";
 import { TagSelector } from "../TagSelector/TagSelector";
 import { FriendPicker } from "../FriendPicker/FriendPicker";
 import { PrivateDeliveryField, privateDeliveryValid } from "../PrivateDeliveryField/PrivateDeliveryField";
+import { ReleaseAudienceField } from "../ReleaseAudienceField/ReleaseAudienceField";
 import type { UploadProgressState } from "../notificationTypes";
 import type { Buddy, Dub, PrivateDeliverySelection } from "../../types/domain";
 import { useAsyncSubmission } from "../../utils/useAsyncSubmission";
@@ -35,7 +36,6 @@ export interface DubUploadFormProps {
   uploadProgress?: UploadProgressState | null;
   submissionError?: string;
   initialDub?: Dub;
-  aListApproved?: boolean;
   buddies?: Buddy[];
   aListMembers?: Buddy[];
   initialBuddyIds?: string[];
@@ -50,7 +50,6 @@ export function DubUploadForm({
   initialDub,
   initialMediaKind = "dub",
   lockMediaKind = false,
-  aListApproved = false,
   buddies = [],
   aListMembers = [],
   initialBuddyIds = [],
@@ -65,11 +64,10 @@ export function DubUploadForm({
   const submission = useAsyncSubmission(`The ${noun} could not be ${isEditing ? "saved" : "shared"}. Check the notification and try again.`);
   const isSubmitting = submission.pending;
   const [distribution, setDistribution] = useState<"worldwide" | "private" | "alist">("worldwide");
-  const [aListPublic, setAListPublic] = useState(initialDub?.aListPublic === true);
   const [buddyIds, setBuddyIds] = useState<string[]>(initialBuddyIds);
   const [privateDelivery, setPrivateDelivery] = useState<PrivateDeliverySelection>(initialBuddyIds.length ? { mode: "individual", buddyIds: initialBuddyIds } : { mode: "none" });
   const effectiveDistribution = isEditing ? initialDub?.distribution : distribution;
-  const restrictedAList = effectiveDistribution === "alist" && !aListPublic;
+  const restrictedAList = effectiveDistribution === "alist";
   const eligibleRecipients = restrictedAList ? aListMembers : buddies;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -100,7 +98,7 @@ export function DubUploadForm({
       bpm: bpmValue ? Number(bpmValue) : undefined,
       message: String(formData.get("message") ?? ""),
       distribution: isEditing ? initialDub?.distribution : distribution,
-      aListPublic: effectiveDistribution === "alist" ? aListPublic : undefined,
+      aListPublic: effectiveDistribution === "alist" ? false : undefined,
       buddyIds: isEditing ? buddyIds.filter((id) => eligibleRecipients.some((buddy) => buddy.id === id))
         : distribution === "private" ? (privateDelivery.mode === "individual" ? privateDelivery.buddyIds : []) : undefined,
       privateDelivery: !isEditing && distribution === "private" ? privateDelivery : undefined,
@@ -114,7 +112,6 @@ export function DubUploadForm({
       form.reset();
       setTags([]);
       setDistribution("worldwide");
-      setAListPublic(false);
       setBuddyIds([]);
       setPrivateDelivery({ mode: "none" });
       setTitle(initialDub?.title ?? "");
@@ -149,30 +146,13 @@ export function DubUploadForm({
           </select>
         </label>
         {!isEditing && (
-          <label className="dub-upload-form__field">
-            <span>Distribution</span>
-            <select aria-label="Distribution" aria-describedby={!aListApproved ? `${formId}-alist-help` : undefined} value={distribution} onChange={(event) => {
-              const value = event.currentTarget.value;
-              if (value === "worldwide" || value === "private" || value === "alist") setDistribution(value);
-            }} name="distribution">
-              <option value="worldwide">Worldwide - visible to all members</option>
-              <option value="private">Private - share with selected friends</option>
-              <option value="alist" disabled={!aListApproved}>A-List</option>
-            </select>
-            {!aListApproved && <small id={`${formId}-alist-help`}>A-List approval is required for exclusive uploads.</small>}
-          </label>
+          <ReleaseAudienceField className="dub-upload-form__field" value={distribution} onChange={setDistribution} />
         )}
         {!isEditing && distribution === "private" && (
           <PrivateDeliveryField buddies={buddies} title={title}
             value={privateDelivery} onChange={setPrivateDelivery} disabled={isSubmitting} />
         )}
         {isEditing && <p>Distribution: {initialDub?.distribution === "alist" ? "A-List" : initialDub?.distribution === "private" ? "Private" : "Worldwide"} (cannot be changed after upload)</p>}
-        {effectiveDistribution === "alist" && (
-          <label className="dub-upload-form__public">
-            <input checked={aListPublic} onChange={(event) => { setAListPublic(event.currentTarget.checked); setBuddyIds([]); }} type="checkbox" />
-            <span><strong>Public</strong><small>Allow everyone to discover and play this A-List {noun}. Turn off to restrict access to approved A-List members; previously downloaded files cannot be recalled.</small></span>
-          </label>
-        )}
         {isEditing && (
           <div className="dub-upload-form__private-friends">
             <p>Optional: send the saved track to friends in Messenger. Changes create a new version; friends marked Shared received the current version.</p>

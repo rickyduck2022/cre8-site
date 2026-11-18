@@ -26,6 +26,18 @@ not by treating every URL as a community section.
 
 ## Shared UI and styling
 
+Media collections default to one newest-first list of packs and standalone
+singles, without All / Singles / Packs or media-type view tabs. The
+[collection model](../../packages/ui/src/utils/mediaCollection.ts) determines
+membership from eligible packs before searching and counts each
+release once. Templates supply scoped data and existing card callbacks; shared
+UI must not fetch app data. Drafts participate only in owned collections.
+Personal vault packs qualify through saved member IDs and show saved/unsaved
+markers without mutating likes, downloads or exact pack playback queues.
+Storybook's **Templates / Dub Vault / Mixed Releases** demonstrates the combined
+list, search and interactive disclosure; **LibraryTemplate / Saved Pack
+Members** demonstrates partial vault membership.
+
 Public exports are in [UI index](../../packages/ui/src/index.ts). Component-owned
 styles are imported by their components; global foundations and shared palettes
 define reusable roles. [UI package exports](../../packages/ui/package.json) point

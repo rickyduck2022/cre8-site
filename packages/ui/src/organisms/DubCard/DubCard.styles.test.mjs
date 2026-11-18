@@ -101,8 +101,8 @@ it("uses the waveform color for the current track's control and keeps its icon d
     const surface = rules.find((candidate) => candidate instanceof CSSStyleRule && candidate.selectorText === ".dub-card .organism-card.audio-player.dub-card__player--current");
     expect(surface.style.getPropertyValue("background")).toBe("var(--surface-media-section)");
     const inactiveVolume = rules.find((candidate) => candidate instanceof CSSStyleRule && candidate.selectorText === ".dub-card .audio-player .audio-player__volume input");
-    expect(inactiveVolume.style.getPropertyValue("accent-color")).toBe("var(--surface-media-section)");
-    const volume = rules.find((candidate) => candidate instanceof CSSStyleRule && candidate.selectorText === ".dub-card .audio-player.dub-card__player--current .audio-player__volume input");
+    expect(inactiveVolume.style.getPropertyValue("accent-color")).toBe("var(--audio-volume-idle)");
+    const volume = rules.find((candidate) => candidate instanceof CSSStyleRule && candidate.selectorText === ".dub-card .audio-player.audio-player--playing .audio-player__volume input");
     expect(volume.style.getPropertyValue("accent-color")).toBe("var(--audio-active)");
     const playing = ".dub-card .audio-player.dub-card__player--current .transport-controls .transport-controls__play";
     const rule = rules.find((candidate) => candidate instanceof CSSStyleRule && candidate.selectorText.replace(/\s+/g, " ") === `${playing}, ${playing}:hover:not(:disabled)`);

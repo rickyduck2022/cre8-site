@@ -30,9 +30,9 @@ export function readCommunityDatabaseConfig(env = process.env) {
 }
 
 export function validateCommunityState(data) {
-  if (!data || data.schemaVersion !== 9
+  if (!data || data.schemaVersion !== 10
     || Object.keys(data).some((key) => key !== "schemaVersion" && !communityCollections.includes(key))) {
-    throw new Error("Import requires an exact supported version-9 community state.");
+    throw new Error("Import requires an exact supported version-10 community state.");
   }
   for (const key of communityCollections) {
     if (!Array.isArray(data[key]) || data[key].some((item) => !item || typeof item !== "object" || Array.isArray(item))) {
@@ -89,6 +89,12 @@ export function validateCommunityState(data) {
     }
   }
   for (const artist of data.artists) requireReference(users, artist.userId);
+  for (const release of [...data.dubs, ...data.packs]) {
+    if ((release.distribution === "alist" && release.aListPublic !== undefined && release.aListPublic !== false)
+      || (release.draftAudience?.distribution === "alist" && release.draftAudience.aListPublic !== undefined && release.draftAudience.aListPublic !== false)) {
+      throw new Error("A-List releases and draft audiences must be exclusive.");
+    }
+  }
   for (const dub of data.dubs) {
     requireReference(users, dub.uploaderId);
     requireReference(artists, dub.artistId);
@@ -161,9 +167,11 @@ async function migration() {
   const sql = (await readFile(new URL("./community-postgres.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
   const upgrade = (await readFile(new URL("./community-postgres-v8.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
   const accountUpgrade = (await readFile(new URL("./community-postgres-v9.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
-  return { sql, upgrade, accountUpgrade, previousChecksum: createHash("sha256").update(sql).digest("hex"),
+  const audienceUpgrade = (await readFile(new URL("./community-postgres-v10.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
+  return { sql, upgrade, accountUpgrade, audienceUpgrade, previousChecksum: createHash("sha256").update(sql).digest("hex"),
     groupChecksum: createHash("sha256").update(sql + upgrade).digest("hex"),
-    checksum: createHash("sha256").update(sql + upgrade + accountUpgrade).digest("hex") };
+    accountChecksum: createHash("sha256").update(sql + upgrade + accountUpgrade).digest("hex"),
+    checksum: createHash("sha256").update(sql + upgrade + accountUpgrade + audienceUpgrade).digest("hex") };
 }
 
 export function createCommunityPostgres(config, { logger = console } = {}) {
@@ -197,7 +205,7 @@ export function createCommunityPostgres(config, { logger = console } = {}) {
   async function check(client, { allowEmpty = false } = {}) {
     const { checksum } = await migration();
     const { rows } = await client.query("SELECT * FROM cre8_community.metadata WHERE singleton = true FOR UPDATE");
-    if (rows.length !== 1 || rows[0].migration_checksum !== checksum || rows[0].data_schema !== 9
+    if (rows.length !== 1 || rows[0].migration_checksum !== checksum || rows[0].data_schema !== 10
       || (!allowEmpty && !rows[0].initialized)) {
       throw new Error("Community database schema/checksum mismatch or missing explicit initialization.");
     }
@@ -225,19 +233,24 @@ export function createCommunityPostgres(config, { logger = console } = {}) {
         if (!existing.rows[0].namespace) {
           const foreign = await client.query("SELECT tablename FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND schemaname NOT LIKE 'pg_toast%'");
           if (foreign.rowCount) throw new Error("Refusing to initialize community storage in a database containing other tables.");
-          const { sql, upgrade, accountUpgrade, checksum } = await migration();
+          const { sql, upgrade, accountUpgrade, audienceUpgrade, checksum } = await migration();
           await client.query(sql);
           await client.query(upgrade);
           await client.query(accountUpgrade);
-          await client.query("INSERT INTO cre8_community.metadata(singleton, migration_checksum, data_schema) VALUES (true, $1, 9)", [checksum]);
+          await client.query(audienceUpgrade);
+          await client.query("INSERT INTO cre8_community.metadata(singleton, migration_checksum, data_schema) VALUES (true, $1, 10)", [checksum]);
         } else {
-          const { accountUpgrade, previousChecksum, groupChecksum, checksum } = await migration();
+          const { accountUpgrade, audienceUpgrade, previousChecksum, groupChecksum, accountChecksum, checksum } = await migration();
           const { rows } = await client.query("SELECT * FROM cre8_community.metadata WHERE singleton = true FOR UPDATE");
           if (rows.length === 1 && ((rows[0].data_schema === 7 && rows[0].migration_checksum === previousChecksum)
             || (rows[0].data_schema === 8 && rows[0].migration_checksum === groupChecksum))) {
             // v9 supplies both constraint upgrades without validating an intermediate version against the old metadata row.
             await client.query(accountUpgrade);
-            await client.query("UPDATE cre8_community.metadata SET data_schema = 9, migration_checksum = $1", [checksum]);
+            await client.query(audienceUpgrade);
+            await client.query("UPDATE cre8_community.metadata SET data_schema = 10, migration_checksum = $1", [checksum]);
+          } else if (rows.length === 1 && rows[0].data_schema === 9 && rows[0].migration_checksum === accountChecksum) {
+            await client.query(audienceUpgrade);
+            await client.query("UPDATE cre8_community.metadata SET data_schema = 10, migration_checksum = $1", [checksum]);
           } else await check(client, { allowEmpty: true });
         }
         await client.query("COMMIT");
@@ -279,7 +292,7 @@ export function createCommunityPostgres(config, { logger = console } = {}) {
         const client = await pool.connect();
         const context = {
           owner: storage, effects: [], rollbackEffects: [], response: null, status: 200,
-          sessions: new Map(), data: { schemaVersion: 9 }, dirty: false, finished: false,
+          sessions: new Map(), data: { schemaVersion: 10 }, dirty: false, finished: false,
         };
         let discard = false;
         let committing = false;

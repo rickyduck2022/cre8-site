@@ -1,4 +1,5 @@
 import { TransportControls } from "../../molecules/TransportControls/TransportControls";
+import { Badge } from "../../atoms/Badge/Badge";
 import { DubCard, type DubCardProps } from "../DubCard/DubCard";
 import type { Dub, DubPack } from "../../types/domain";
 
@@ -22,6 +23,7 @@ export interface PackPlaylistProps extends PackQueueControls, Pick<DubCardProps,
   likedDubIds?: Set<string>;
   onPlayAll: (dubs: Dub[], packId?: string) => void;
   matchingDubIds?: Set<string>;
+  savedDubIds?: Set<string>;
   disabled?: boolean;
   label?: string;
   showControls?: boolean;
@@ -29,7 +31,7 @@ export interface PackPlaylistProps extends PackQueueControls, Pick<DubCardProps,
 }
 
 export function PackPlaylist({
-  pack, nowPlayingId, isPlaying, likedDubIds, onPlayAll, matchingDubIds, disabled = false, label,
+  pack, nowPlayingId, isPlaying, likedDubIds, onPlayAll, matchingDubIds, savedDubIds, disabled = false, label,
   activePackId, onActivateQueue, onPrevious, onNext, onShuffleChange, onRepeatChange, shuffle, repeat,
   onPlay, onSeek, onSeekProgress, showControls = true, preview = false, ...playback
 }: PackPlaylistProps) {
@@ -50,6 +52,7 @@ export function PackPlaylist({
     </fieldset>}
     <ol className="dub-pack-card__playlist" aria-label={label ?? `${pack.title} playlist`}>
       {pack.items.map(({ dub, key }, index) => (!matchingDubIds || matchingDubIds.has(dub.id)) && <li key={dub.id}>
+        {savedDubIds && <Badge>{savedDubIds.has(dub.id) ? "Saved in your vault" : "Not saved in your vault"}</Badge>}
         {preview && <p className="pack-muted">Preview &middot; {dub.duration} maximum &middot; reduced quality</p>}
         <DubCard {...playback} dub={dub} mediaKind={pack.kind} variant="playlist" trackNumber={index + 1} musicalKey={key}
           playbackDisabled={disabled} hasLiked={likedDubIds ? likedDubIds.has(dub.id) : dub.likedByCurrentUser === true}

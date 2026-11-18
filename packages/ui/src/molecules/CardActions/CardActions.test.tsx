@@ -69,13 +69,13 @@ it("moves only actions that do not fit into the mobile dialog and restores them 
   expect(screen.queryByRole("button", { name: "More actions for Night Sessions" })).not.toBeInTheDocument();
 });
 
-it("keeps all grid actions visible on mobile rather than moving them into overflow", () => {
+it.each(["grid", "responsive-grid"] as const)("keeps all %s actions visible on mobile rather than moving them into overflow", (layout) => {
   width = 80;
   const edit = vi.fn();
-  render(<CardActions title="Grid release" layout="grid">
+  render(<CardActions title="Grid release" layout={layout}>
     <Button>Open pack</Button><Button onClick={edit}>Edit pack</Button><Button>Download ZIP</Button>
   </CardActions>);
-  expect(screen.getByRole("button", { name: "Open pack" }).closest(".card-actions")).toHaveClass("card-actions--grid");
+  expect(screen.getByRole("button", { name: "Open pack" }).closest(".card-actions")).toHaveClass(`card-actions--${layout}`);
   expect(screen.getByRole("button", { name: "Download ZIP" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "More actions for Grid release" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Edit pack" }));

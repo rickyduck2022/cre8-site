@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MyDubsTemplate } from "./MyDubsTemplate";
 import type { Dub } from "../communityTypes";
+import type { DubPack } from "../../types/domain";
 import { createEmptyDubSearchFilters } from "../../organisms/DubSearch/DubSearch";
 
 afterEach(cleanup);
@@ -31,6 +32,84 @@ function renderPage() {
 }
 
 describe("MyDubsTemplate", () => {
+  it("interleaves owned packs and singles, suppresses pack members, and keeps one search/list", () => {
+    const member = { ...dub, id: "pack-track", title: "Packed Track", uploadedAt: "2026-11-18T12:00:00.000Z" };
+    const single = { ...dub, id: "solo", title: "Solo Track", uploadedAt: "2026-11-17T12:00:00.000Z" };
+    const pack: DubPack = {
+      id: "pack-1", title: "Fresh Release", description: "", kind: "dub", status: "draft",
+      distribution: "private", aListPublic: false, licence: "", ownerUsername: "amber", ownerDisplayName: "Amber",
+      items: [{ dub: member }], createdAt: "2026-11-19T12:00:00.000Z", updatedAt: "2026-11-19T12:00:00.000Z", totalBytes: 1,
+    };
+    const onCollectionCountChange = vi.fn();
+    const props = {
+      mediaKind: "all" as const, title: "All Uploads", dubs: [member, single], packs: [pack], onCollectionCountChange,
+      collectionSearch: { query: "", filters: { ...createEmptyDubSearchFilters(), distributions: ["worldwide", "private", "alist"] as NonNullable<Dub["distribution"]>[] }, onClear: vi.fn() },
+      likedDubIds: new Set<string>(), nowPlayingId: null, isPlaying: false, onPlay: vi.fn(), onDownload: vi.fn(),
+      onEditDub: vi.fn(), onDeleteDub: vi.fn(), renderPack: (entry: DubPack) => <article>{entry.title}</article>,
+    };
+    const { container, rerender } = render(<MyDubsTemplate {...props} />);
+    const list = container.querySelector(".my-dubs-template__list")!;
+    expect(list.children).toHaveLength(2);
+    expect(list.children[0]).toHaveTextContent("Fresh Release");
+    expect(list.children[1]).toHaveTextContent("Solo Track");
+    expect(screen.queryByText("Packed Track")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "All Uploads" })).toContainElement(list);
+    expect(onCollectionCountChange).toHaveBeenLastCalledWith(2);
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+  });
+
+  it("uses one pagination count for interleaved pack and single entries", () => {
+    const singles = Array.from({ length: 5 }, (_, index) => ({
+      ...dub, id: `single-${index}`, title: `Solo ${index}`,
+      uploadedAt: `2026-11-${String(17 - index).padStart(2, "0")}T12:00:00.000Z`,
+    }));
+    const pack: DubPack = {
+      id: "pack-1", title: "Fresh Release", description: "", kind: "dub", status: "published",
+      distribution: "worldwide", aListPublic: false, licence: "", ownerUsername: "amber", ownerDisplayName: "Amber",
+      items: [], createdAt: "2026-11-19T12:00:00.000Z", updatedAt: "2026-11-19T12:00:00.000Z", totalBytes: 1,
+    };
+    const props = {
+      mediaKind: "all" as const, dubs: singles, packs: [pack],
+      collectionSearch: { query: "", filters: { ...createEmptyDubSearchFilters(), distributions: ["worldwide", "private", "alist"] as NonNullable<Dub["distribution"]>[] }, onClear: vi.fn() },
+      likedDubIds: new Set<string>(), nowPlayingId: null, isPlaying: false, onPlay: vi.fn(), onDownload: vi.fn(),
+      onEditDub: vi.fn(), onDeleteDub: vi.fn(), renderPack: (entry: DubPack) => <article>{entry.title}</article>,
+    };
+    const { container } = render(<MyDubsTemplate {...props} />);
+    const list = container.querySelector(".my-dubs-template__list")!;
+    expect(screen.getByText("6 releases")).toBeVisible();
+    expect(screen.getByRole("group", { name: "Your uploads pagination" })).toHaveTextContent("1–5 of 6");
+    fireEvent.click(screen.getByRole("button", { name: "Next Your uploads page" }));
+    expect(list).toHaveTextContent("Solo 4");
+    expect(list).not.toHaveTextContent("Fresh Release");
+  });
+
+  it("keeps singles visible on pack-load failure and provides a retry action", () => {
+    const retry = vi.fn();
+    render(<MyDubsTemplate mediaKind="all" dubs={[dub]} packs={[]} collectionLoading={false}
+      collectionError="offline" onRetryCollection={retry} likedDubIds={new Set()} nowPlayingId={null} isPlaying={false}
+      onDownload={vi.fn()} onPlay={vi.fn()} onEditDub={vi.fn()} onDeleteDub={vi.fn()} />);
+    expect(screen.getByText("Night Drive")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("standalone uploads are shown");
+    fireEvent.click(screen.getByRole("button", { name: "Retry loading packs" }));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("clears the ordinary upload search when there are no mixed matches", () => {
+    const clear = vi.fn();
+    const pack: DubPack = {
+      id: "pack-1", title: "Fresh Release", description: "", kind: "dub", status: "draft",
+      distribution: "private", aListPublic: false, licence: "", ownerUsername: "amber", ownerDisplayName: "Amber",
+      items: [{ dub }], createdAt: "2026-11-19T12:00:00.000Z", updatedAt: "2026-11-19T12:00:00.000Z", totalBytes: 1,
+    };
+    render(<MyDubsTemplate mediaKind="all" dubs={[dub]} packs={[pack]}
+      collectionSearch={{ query: "not found", filters: { ...createEmptyDubSearchFilters(), distributions: ["worldwide", "private", "alist"] }, onClear: clear }}
+      likedDubIds={new Set()} nowPlayingId={null} isPlaying={false} onDownload={vi.fn()} onPlay={vi.fn()}
+      onEditDub={vi.fn()} onDeleteDub={vi.fn()} renderPack={(entry) => <article>{entry.title}</article>} />);
+    expect(screen.getByText("No matching releases")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Show all uploads" }));
+    expect(clear).toHaveBeenCalledOnce();
+  });
+
   it("uses controlled All Uploads filters without a duplicate search and offers a working empty-state reset", () => {
     const clear = vi.fn();
     const filters = { ...createEmptyDubSearchFilters(), distributions: ["worldwide", "private", "alist"] as NonNullable<Dub["distribution"]>[] };
@@ -40,9 +119,9 @@ describe("MyDubsTemplate", () => {
     expect(screen.getByText("Night Drive", { exact: true })).toBeVisible();
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     rerender(<MyDubsTemplate {...props} collectionSearch={{ query: "missing", filters, onClear: clear }} />);
-    expect(screen.getByText("No files found")).toBeVisible();
+    expect(screen.getByText("No matching releases")).toBeVisible();
     expect(screen.queryByText("Your first file starts here")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Show all files" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show all uploads" }));
     expect(clear).toHaveBeenCalledOnce();
   });
   it("reuses upload entry points and empty states for sample pack creation", () => {
@@ -200,7 +279,7 @@ describe("MyDubsTemplate", () => {
     fireEvent.click(screen.getByText("Statistics for Night Drive"));
     expect(screen.getByText("Supporter details are unavailable.")).toBeVisible();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search my dubs" }), { target: { value: "bass" } });
-    expect(screen.getByText("No dubs found")).toBeInTheDocument();
+    expect(screen.getByText("No matching releases")).toBeInTheDocument();
   });
 
   it("passes edit and delete actions to the shared dub management flow", () => {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SharedWithMeTemplate } from "./SharedWithMeTemplate";
 import type { Dub, DubPack } from "../communityTypes";
@@ -13,6 +13,25 @@ const dub: Dub = {
 };
 
 describe("SharedWithMeTemplate", () => {
+  it("interleaves shared packs and standalone singles without type tabs and supports member search", () => {
+    const pack: DubPack = { id: "received", title: "Shared release", description: "", kind: "dub", status: "published",
+      distribution: "private", aListPublic: false, licence: "", ownerUsername: "amber", ownerDisplayName: "Amber",
+      items: [{ dub }], totalBytes: 0, createdAt: "2026-11-02", updatedAt: "2026-11-02" };
+    const newest = { ...dub, id: "new", title: "New single", uploadedAt: "2026-11-03" };
+    const oldest = { ...dub, id: "old", title: "Old single", uploadedAt: "2026-11-01" };
+    render(<SharedWithMeTemplate dubs={[dub, oldest, newest]} packs={[pack]} onPlayPack={vi.fn()} onOpenPack={vi.fn()}
+      onPlay={vi.fn()} onDownload={vi.fn()} />);
+    const list = screen.getByRole("list", { name: "Dubs shared with me" });
+    expect(Array.from(list.children).map((row) => row.querySelector(".pack-identity h2")?.textContent
+      ?? row.querySelector('[aria-label^="Audio player: "]')?.getAttribute("aria-label")?.replace("Audio player: ", "")))
+      .toEqual(["New single", "Shared release", "Old single"]);
+    expect(screen.getByText("3 shared releases")).toBeVisible();
+    expect(screen.queryByRole("tablist", { name: /shared with me view/ })).not.toBeInTheDocument();
+    expect(within(list).queryByRole("article", { name: "Secret track" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Secret track" } });
+    expect(screen.getByText("1 shared release")).toBeVisible();
+    expect(screen.getByRole("article", { name: "Dub Pack: Shared release" })).toBeVisible();
+  });
   it.each(["dub", "sample", "vocal"] as const)("shows received %s packs as playable releases without duplicate standalone members", (kind) => {
     const pack: DubPack = { id: "received", title: "Shared release", description: "", kind: "dub", status: "published",
       distribution: "private", aListPublic: false, licence: "Original works", ownerUsername: "amber", ownerDisplayName: "Amber",
@@ -81,7 +100,7 @@ describe("SharedWithMeTemplate", () => {
     const alist: Dub = { ...dub, id: "alist", title: "Exclusive", distribution: "alist" };
     const onShareWithFriend = vi.fn();
     render(<SharedWithMeTemplate dubs={[dub, publicDub, alist]} currentUsername="meladee" onPlay={vi.fn()} onDownload={vi.fn()} onShareWithFriend={onShareWithFriend} />);
-    expect(screen.getByText("3 shared dubs")).toBeVisible();
+    expect(screen.getByText("3 shared releases")).toBeVisible();
     expect(screen.getByRole("region", { name: "Audio player: Worldwide" })).toBeVisible();
     expect(screen.getByRole("region", { name: "Audio player: Exclusive" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Share Worldwide" }));
@@ -93,7 +112,7 @@ describe("SharedWithMeTemplate", () => {
     const onPlay = vi.fn();
     const onDownload = vi.fn();
     render(<SharedWithMeTemplate dubs={[dub]} currentUsername="meladee" onPlay={onPlay} onDownload={onDownload} onShareWithFriend={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />);
-    expect(screen.getByText("1 shared dub")).toBeVisible();
+    expect(screen.getByText("1 shared release")).toBeVisible();
     expect(screen.getByRole("region", { name: "Audio player: Secret track" }).closest("article")).toHaveClass("dub-card--private");
     expect(screen.queryByRole("button", { name: "Share Secret track" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Actions for Secret track" })).not.toBeInTheDocument();
@@ -109,7 +128,7 @@ describe("SharedWithMeTemplate", () => {
     expect(screen.getByText("No dubs shared with you")).toBeVisible();
     const dubs = Array.from({ length: 6 }, (_, index) => ({ ...dub, id: String(index), title: `Track ${index}` }));
     rerender(<SharedWithMeTemplate {...props} dubs={dubs} />);
-    expect(screen.getByText("6 shared dubs")).toBeVisible();
+    expect(screen.getByText("6 shared releases")).toBeVisible();
     expect(screen.queryByRole("region", { name: "Audio player: Track 5" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Next Shared dubs page" }));
     expect(screen.getByRole("region", { name: "Audio player: Track 5" })).toBeVisible();

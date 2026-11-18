@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AudioLines, ChevronRight, Search } from "@craft/icons";
 import { Badge } from "../../atoms/Badge/Badge";
 import { Button } from "../../atoms/Button/Button";
@@ -8,9 +8,11 @@ import { ShareDubIcon } from "../../molecules/ShareDubIcon/ShareDubIcon";
 import { DubCard } from "../../organisms/DubCard/DubCard";
 import { DubStatistics } from "../../organisms/DubStatistics/DubStatistics";
 import type { Dub } from "../communityTypes";
+import type { DubPack } from "../../types/domain";
 import type { MediaKind } from "../../types/domain";
 import { matchesOwnedFile, type DubSearchFilters } from "../../utils/collectionFilters";
-import { getDubSearchFilterCount } from "../../organisms/DubSearch/DubSearch";
+import { createEmptyDubSearchFilters, getDubSearchFilterCount } from "../../organisms/DubSearch/DubSearch";
+import { getMediaCollectionEntries, matchesCollectionPack } from "../../utils/mediaCollection";
 import "../CommunityPageTemplates.css";
 import "./MyDubsTemplate.css";
 
@@ -18,6 +20,12 @@ export interface MyDubsTemplateProps {
   mediaKind?: MediaKind | "all";
   title?: string;
   collectionSearch?: { query: string; filters: DubSearchFilters; onClear: () => void };
+  packs?: DubPack[];
+  onCollectionCountChange?: (count: number) => void;
+  collectionLoading?: boolean;
+  collectionError?: string;
+  onRetryCollection?: () => void;
+  renderPack?: (pack: DubPack) => ReactNode;
   dubs: Dub[];
   likedDubIds: Set<string>;
   nowPlayingId: string | null;
@@ -51,6 +59,12 @@ export function MyDubsTemplate({
   mediaKind,
   title = mediaKind === "vocal" ? "Your Vocals" : mediaKind === "sample" ? "Your Samples" : "My Dubs",
   collectionSearch,
+  packs = [],
+  onCollectionCountChange,
+  collectionLoading = false,
+  collectionError,
+  onRetryCollection,
+  renderPack,
   dubs,
   likedDubIds,
   nowPlayingId,
@@ -82,10 +96,16 @@ export function MyDubsTemplate({
   const isSample = mediaKind === "sample";
   const isVocal = mediaKind === "vocal";
   const isAll = mediaKind === "all";
+  const isAllUploads = isAll && title === "All Uploads";
   const noun = isAll ? "file" : isVocal ? "vocal" : isSample ? "sample" : "dub";
+  const countNoun = "release";
   const uploadLabel = isVocal ? "Share a vocal" : isSample ? "Create Sample Pack" : "Share a dub";
   const [query, setQuery] = useState("");
   const statisticsRefs = useRef(new Map<string, HTMLDetailsElement>());
+  const allAudiencesFilters = useMemo(() => ({
+    ...createEmptyDubSearchFilters(),
+    distributions: ["worldwide", "private", "alist"] as NonNullable<Dub["distribution"]>[],
+  }), []);
   const filteredDubs = useMemo(() => {
     if (collectionSearch) return dubs.filter((dub) => matchesOwnedFile(dub, collectionSearch.query, collectionSearch.filters));
     const needle = query.trim().toLocaleLowerCase();
@@ -94,9 +114,21 @@ export function MyDubsTemplate({
         .some((value) => value.toLocaleLowerCase().includes(needle)),
     );
   }, [dubs, query, collectionSearch]);
+  const entries = useMemo(() => getMediaCollectionEntries(dubs, packs, {
+    matchesDub: (dub) => collectionSearch
+      ? matchesOwnedFile(dub, collectionSearch.query, collectionSearch.filters)
+      : filteredDubs.includes(dub),
+    matchesPack: (pack) => collectionSearch
+      ? matchesCollectionPack(pack, collectionSearch.query, collectionSearch.filters)
+      : matchesCollectionPack(pack, query, allAudiencesFilters),
+  }), [dubs, packs, collectionSearch, filteredDubs, query, allAudiencesFilters]);
+  const count = entries.length;
+  useEffect(() => { onCollectionCountChange?.(entries.length); }, [entries.length, onCollectionCountChange]);
   const searchActive = collectionSearch ? Boolean(collectionSearch.query
     || getDubSearchFilterCount(collectionSearch.filters, ["worldwide", "private", "alist"])) : false;
-  const pagination = usePagination(filteredDubs, collectionSearch ? `${collectionSearch.query}|${JSON.stringify(collectionSearch.filters)}` : query);
+  const pagination = usePagination(entries, collectionSearch
+    ? `${collectionSearch.query}|${JSON.stringify(collectionSearch.filters)}`
+    : query);
   const manageAccess = (dubId: string) => {
     const details = statisticsRefs.current.get(dubId);
     if (!details) return;
@@ -110,10 +142,10 @@ export function MyDubsTemplate({
         <div>
           <span className="eyebrow">YOUR STUDIO</span>
           <h1>{title}</h1>
-          <p>{isAll ? "All your uploaded files in one place. Switch to Packs for your releases and drafts." : isVocal ? "Manage your individual vocals. Find releases and usage terms in Packs." : isSample ? "Manage your individual samples. Find releases and usage terms in Packs." : "Manage your individual dubs. Find your releases in Packs."}</p>
+          <p>{isAll ? "All your uploaded files and packs in one searchable list, including drafts." : isVocal ? "Manage your vocals and Vocal Packs together." : isSample ? "Manage your samples and Sample Packs together." : "Manage your dubs and Dub Packs together."}</p>
         </div>
         <div className="my-dubs-template__intro-actions">
-          <Badge dot variant="audio">{dubs.length} {noun}{dubs.length === 1 ? "" : "s"}</Badge>
+          <Badge dot variant="audio">{count} {countNoun}{count === 1 ? "" : "s"}</Badge>
           {onShareDub && <Button aria-label={uploadLabel} hideLabelOnMobile leadingIcon={<ShareDubIcon desktopIcon={<AudioLines />} />} onClick={onShareDub}>
             {uploadLabel}
           </Button>}
@@ -126,9 +158,17 @@ export function MyDubsTemplate({
         placeholder="Search your tracks, tags, or genres"
         value={query}
       />}
+      {collectionLoading && <p role="status">Loading your packs...</p>}
+      {collectionError && <div role="alert"><p>Your standalone uploads are shown, but packs could not be loaded: {collectionError}</p>
+        <Button variant="secondary" onClick={onRetryCollection}>Retry loading packs</Button></div>}
 
-      <section aria-label={title} className="my-dubs-template__list feed-list" ref={pagination.listRef}>
-        {pagination.items.map((dub) => (
+      <section role="region" aria-label={title}>
+        <div className="my-dubs-template__list feed-list" ref={pagination.listRef}>
+        {pagination.items.map((entry) => entry.type === "pack"
+          ? <div className="my-dubs-template__pack" key={`pack-${entry.pack.id}`}>{renderPack?.(entry.pack)}</div>
+          : (() => {
+          const dub = entry.dub;
+          return (
           <div className="my-dubs-template__track" key={dub.id}>
             <DubCard
               dub={dub}
@@ -170,19 +210,23 @@ export function MyDubsTemplate({
               <DubStatistics dub={dub} onRevokeGrant={onRevokeGrant} onOpenProfile={onOpenProfile} />
             </details>
           </div>
-        ))}
-        {filteredDubs.length === 0 && (
+          );
+        })())}
+        {entries.length === 0 && (
           <div className="empty-state">
             <Search aria-hidden="true" />
-            <strong>{dubs.length || searchActive ? `No ${noun}s found` : `Your first ${noun} starts here`}</strong>
-            <span>{dubs.length || searchActive ? collectionSearch ? "Try another search or clear your filters." : "Try another track, tag, or genre." : isAll ? "Use Upload to add a dub, sample or vocal, or create a pack." : isVocal ? "Upload a vocal or create a Vocal Pack with usage terms." : isSample ? "Create a Sample Pack to upload samples and define their usage terms." : "Share a dub to add it to your collection."}</span>
-            {collectionSearch && searchActive && <Button variant="secondary" onClick={collectionSearch.onClear}>Show all files</Button>}
+            <strong>{dubs.length || packs.length || searchActive ? isAllUploads ? "No releases found" : "No matching releases" : `Your first ${noun} starts here`}</strong>
+            <span>{dubs.length || packs.length || searchActive ? collectionSearch ? "Try another search or clear your filters." : "Try another track, tag, or genre." : isAll ? "Use Upload to add a dub, sample or vocal, or create a pack." : isVocal ? "Upload a vocal or create a Vocal Pack with usage terms." : isSample ? "Create a Sample Pack to upload samples and define their usage terms." : "Share a dub to add it to your collection."}</span>
+            {collectionSearch && searchActive && <Button variant="secondary" onClick={collectionSearch.onClear}>
+              {isAllUploads ? "Show all releases" : "Show all uploads"}
+            </Button>}
             {!dubs.length && onShareDub && <Button aria-label={uploadLabel} hideLabelOnMobile leadingIcon={<ShareDubIcon desktopIcon={<AudioLines />} />} onClick={onShareDub}>{uploadLabel}</Button>}
           </div>
         )}
+        </div>
       </section>
       <Pagination
-        itemCount={filteredDubs.length}
+        itemCount={entries.length}
         label={isAll ? "Your uploads" : isVocal ? "Your vocals" : isSample ? "Your samples" : "My dubs"}
         onPageChange={pagination.setPage}
         onPageSizeChange={pagination.setPageSize}

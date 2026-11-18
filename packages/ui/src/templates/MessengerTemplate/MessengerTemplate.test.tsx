@@ -486,7 +486,7 @@ describe("MessengerTemplate shared dubs", () => {
     expect(messenger).toHaveClass("messenger--thread-open");
   });
 
-  it("only offers restricted A-List dubs to approved recipients, while public A-List dubs remain shareable", () => {
+  it("only offers A-List dubs to approved recipients, ignoring legacy public flags", () => {
     const dub: Dub = { id: "restricted", title: "Restricted", artist: "You", uploader: "you", uploaderDisplayName: "You", uploadedAt: "", bpm: 0, genre: "Jungle", duration: "1:00", likes: 0, downloads: 0, artwork: "", message: "", distribution: "alist" };
     const publicDub = { ...dub, id: "public", title: "Public", aListPublic: true };
     render(<MessengerTemplate
@@ -499,10 +499,11 @@ describe("MessengerTemplate shared dubs", () => {
     />);
     fireEvent.click(screen.getByRole("button", { name: "Share one of My Dubs" }));
     expect(screen.queryByRole("button", { name: "Share Restricted with Amber" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Share Public with Amber" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Share Public with Amber" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Chat with Ben" }));
     fireEvent.click(screen.getByRole("button", { name: "Share one of My Dubs" }));
     expect(screen.getByRole("button", { name: "Share Restricted with Ben" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Share Public with Ben" })).toBeVisible();
   });
   it("selects conversations from the entire row and keeps profile access in the header", () => {
     const open = vi.fn();

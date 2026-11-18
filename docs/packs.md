@@ -122,16 +122,23 @@ Personal-vault entries use blue. Their accessible names retain the full
 media-specific destinations.
 
 **All Uploads** (`#all-uploads`, retained for existing links) sits under
-**Your space**. There are no separate A List, My Vaults or My Uploads parent
-menus and no A List release-feed links in the main navigation.
+**Your space**. Approved A-List members also see a dedicated **A List** navigation
+section with **All A List Releases**, **A List Dubs**, **A List Samples** and
+**A List Vocals**, on desktop and in mobile **More**. These discovery links are
+hidden before approval. There are no separate My Vaults or My Uploads parent menus.
 It contains only the signed-in member's files and packs, including draft packs.
-Files/Packs tabs and full expandable filters narrow the collection without
+One list interleaves standalone singles and packs, including draft packs,
+newest first. There are no All, Singles, Dubs, Samples, Vocals or Packs view tabs.
+Search and full expandable filters narrow the collection without
 mixing in other members' public or shared releases. Media type and audience
 apply to the file or pack itself. Pack title search and file-detail criteria
 combine: all active tags/BPM/format/bitrate criteria must match one same member
 file. Empty drafts remain visible unless file-detail criteria are selected.
 All audiences, including Private, start included. Filter selections persist
-across Files/Packs, and counts reflect the loaded owned collection.
+throughout the combined list, and counts reflect visible releases, not nested file counts.
+Files inside eligible packs, including drafts, stay inside their pack cards
+rather than appearing again as standalone singles. Draft grouping never changes
+file classification or publishes music.
 **Start an upload** opens the media-type and Single file / Pack chooser.
 **Open pack** opens the regular pack window rather than its editor. Owners can
 play nonempty drafts there or from the pack card; draft downloads and sharing
@@ -152,7 +159,10 @@ both files and packs to A-List distribution and the selected media kind.
 Pack kind is independent of member-file
 classification: an A-List Sample Pack containing vocals remains a Sample Pack.
 Before approval, these direct views show an application
-CTA instead of a feed. Existing public-release access elsewhere is unchanged.
+CTA instead of a feed. Worldwide discovery never mixes in A-List releases,
+even for approved members. Artist approval badges do not determine a release's
+audience: selecting Worldwide publishes to Worldwide; selecting A-List publishes
+to the A-List catalogue.
 Owner-only draft-pack files arrive in the snapshot's separate `draftDubs`
 catalog, available to the player and Full Library but excluded from vault
 discovery and other accounts. Removing them from a subsequent snapshot stops
@@ -170,7 +180,7 @@ be uploaded independently. Changing choices or closing the dialog confirms
 before discarding unsaved form or pack details. Busy submissions disable
 switching. Owned-page actions keep their contextual type locked.
 
-**Your Vocals** (`#my-vocals`) offers Files/Packs, editing, access management,
+**Your Vocals** (`#my-vocals`) offers a combined release list, editing, access management,
 deletion and **Add Vocal**.
 **Vocals shared with you** (`#shared-vocals`) separates received vocal files and
 packs from public discovery. Profiles, My Library, Messenger attachments,
@@ -223,23 +233,29 @@ This identifies release distribution, not just an approved artist:
 worldwide releases by approved artists retain their normal card styling.
 Non-A-List Dub/Sample/Vocal playback controls retain turquoise/green/violet palettes.
 
-The vaults offer **Dubs / Packs** or **Packs / Samples** views using
-the same shared raised collection tabs as docked pack windows, with
-Left/Right wrapping and Home/End selection, roving keyboard focus and a labelled
-results panel. Sample Vault defaults to Packs; Dub Vault defaults to Dubs and
-Vocal Vault defaults to Vocals. Vocal tabs use `--audio-vocal-active`.
-Sample collection and pack-window tabs use the green
+All media collections show singles and packs together without release-type
+tabs. Docked pack-window tabs remain available for arranging open windows,
+with Left/Right wrapping and Home/End selection and roving keyboard focus.
+Vocal window tabs use `--audio-vocal-active`.
+Sample pack-window tabs use the green
 `--audio-sample-active` token for their selected indicator and keyboard focus;
 Dub tabs use `--audio-dub-active`. The strip behind the tabs stays transparent
 in both themes; individual tabs retain their raised, hover and selected states.
 Shared palette contract tests enforce these
 mappings, including on A-List packs. Filters and sorting remain unchanged when
-selecting a tab. The file view
-shows individual files, including pack members; **Packs** shows published packs
-in a two-column grid when the content area has room, collapsing to one column on
-narrow screens. Search, audience filters and sorting stay applied when switching;
-each view paginates independently of the other content type. Mobile vaults put
-a title-only heading and tabs beside a Search and filters
+arranging windows. Only standalone files appear as single cards; pack members
+remain inside their eligible pack cards, using full-width responsive release rows.
+Search can match a release title or a member file; file-detail criteria must
+match the same member. Search, audience filters and sorting stay applied when
+searching. One count and pagination control describe the resulting releases;
+pack tracks are never split into separate top-level pages.
+Personal vaults include accessible packs containing any downloaded or liked
+track and mark saved versus unsaved members. Viewing a pack does not save its
+other files or grant access. A pack outside the current access/media scope
+cannot hide a saved standalone file. Full Library and received shares reuse the
+same mixed-list controls while retaining their respective access scopes.
+Mobile vaults put
+a title-only heading and a Search and filters
 toggle in the fixed collection header. Search and sort start collapsed but
 retain their state, show the active search/filter count, and surface errors.
 Expanded controls scroll within the header on short screens so pack playback
@@ -258,11 +274,12 @@ independent of the chosen appearance. Light theme overrides are exported as
 Pack cards always occupy full-width rows, including in wide vault containers.
 Each reuses the shared pack identity and includes its own audio
 player, with pack-scoped transport and seeking. Playback uses that embedded
-player without a duplicate full-width Play/Pause pack button. Download and share
-retain their responsive action layout. **Show/Hide playlist** and **Open pack**
-sit together in a dedicated two-column browsing row, always visible on mobile.
-Open, download and share use the shared orange primary button variant, including workspace Open and
-pack-view Share actions. Open pack includes a folder icon. Playback retains the
+player without a duplicate full-width Play/Pause pack button. **Show/Hide playlist**,
+**Open pack**, **Share pack** and **Download Pack** share a responsive action grid,
+always visible on mobile. Download comes last, at the right-hand end, and keeps
+the shared orange primary button variant. Open and Share use the same secondary
+background as the collapsed Show playlist control. Workspace Open and pack-view
+Share actions retain their primary variant. Open pack includes a folder icon. Playback retains the
 blue/turquoise Dub and green Sample media variants.
 Browsing buttons have the same 44px minimum height as the other card actions.
 Starting or resuming from the embedded player expands the inline playlist, matching Show
@@ -816,12 +833,14 @@ These colours are design-system roles, not per-page overrides. The token package
 owns `--audience-*` and `--release-alist-*`; shared `AudiencePalette.css`,
 `MediaPalette.css` and `DistributionSurfaces.css` map them to audience tiles,
 media interaction states and release surfaces. Change those roles to theme the
-experience consistently. Open pack uses the shared primary Button variant.
+experience consistently. Release-card Open pack uses the shared secondary Button
+variant; workspace Open pack retains the primary variant.
 
 In **Your Dubs** and **Your Samples**, the **Dubs/Samples** tab shows individual
 files and their statistics only; packs live exclusively in the **Packs** tab.
 Published packs also appear on the uploader's profile. Owners see their private
-releases; other members' profiles show public releases only. Drafts remain
+releases; other members' profiles show Worldwide releases and A-List releases
+their account is authorized to access. Drafts remain
 available in the matching **Your Dubs > Packs** or **Your Samples > Packs** view.
 
 Each owned pack card in that tab shows download statistics underneath its
@@ -880,8 +899,17 @@ underlying audio release.
 
 ## Distribution and access
 
-- Each pack has one audience. Existing dubs must match its distribution and,
-  for A-List packs, its public/restricted setting.
+- Each pack has one audience. Existing files must match its distribution.
+- Every artist already allowed to upload can choose A-List in the shared
+  Distribution field for files and packs; publishing does not require membership.
+- A-List releases are exclusive to accounts with existing A-List approval.
+  Artists retain management and playback access to their own releases without
+  gaining access to anyone else's A-List content or the A-List catalogue.
+  Eligible members can still access these releases through profiles, libraries,
+  Messenger and authenticated shared links.
+- There is no Public A-List option. Schema v10 preserves existing releases,
+  files and approvals but restricts formerly public A-List releases too. Old
+  public links no longer expose metadata, artwork or previews to non-members.
 - Drafts and their newly uploaded files are private to the uploader.
 - Published packs retain their original audience. A pack cannot broaden an
   included dub's permissions.

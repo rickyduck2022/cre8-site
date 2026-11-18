@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Button, NowPlaying, ProgressBar, SearchField, TrackArtwork, PrivateDeliveryField, privateDeliverySummary, privateDeliveryValid, useReportTutorialActivity, type ArtistOption, type Buddy, type Dub, type OnPrivatePublished, type PrivateDeliverySelection } from "@craft/ui";
+import { Button, NowPlaying, ProgressBar, SearchField, TrackArtwork, PrivateDeliveryField, ReleaseAudienceField, privateDeliverySummary, privateDeliveryValid, useReportTutorialActivity, type ArtistOption, type Buddy, type Dub, type OnPrivatePublished, type PrivateDeliverySelection } from "@craft/ui";
 import { uploadFile } from "../services/uploadFile";
 import { readAudioDurationSeconds } from "../services/readAudioDuration";
 import { canAddDubToPack, packAudience, packFileCount, packRequest, packTypeLabel, type Pack, type PackDetails } from "../services/packs";
@@ -11,7 +11,6 @@ interface Props {
   pack: Pack;
   dubs: Dub[];
   artists: ArtistOption[];
-  approved: boolean;
   onSaved: (pack: Pack) => void;
   onClose: () => void;
   onCommunityChange: () => Promise<void>;
@@ -29,7 +28,7 @@ interface UploadRow extends PackTrackValues {
   error?: string;
 }
 
-export function PackEditor({ pack: initial, dubs, artists, approved, onSaved, onClose, onCommunityChange, creating = false, onBusyChange, onDirtyChange, buddies = [], onPrivatePublished }: Props) {
+export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onCommunityChange, creating = false, onBusyChange, onDirtyChange, buddies = [], onPrivatePublished }: Props) {
   const reportActivity = useReportTutorialActivity();
   const [pack, setPack] = useState(initial);
   const [details, setDetails] = useState<PackDetails>({
@@ -302,15 +301,11 @@ export function PackEditor({ pack: initial, dubs, artists, approved, onSaved, on
             <label>Pack artwork (optional)<input type="file" accept=".jpg,.jpeg,.png,.webp" onChange={(event) => { setArtwork(event.currentTarget.files?.[0] ?? null); setSaved(""); }} /></label>
             {pack.artworkUrl && !artwork && <p className="pack-muted">Current artwork will be kept unless you choose a replacement.</p>}
             <p className="pack-muted">Without custom artwork, the first file's artwork is used.</p>
-            <label>Distribution<select disabled={published || pack.items.length > 0} value={details.distribution} onChange={(event) => {
-              const value = event.currentTarget.value;
-              if (value === "worldwide" || value === "private" || value === "alist") change("distribution", value);
-            }}><option value="worldwide">Worldwide</option><option value="private">Private</option><option value="alist" disabled={!approved}>A-List</option></select></label>
+            <ReleaseAudienceField disabled={published || pack.items.length > 0} value={details.distribution}
+              onChange={(value) => change("distribution", value)} />
             <p className="pack-muted">{published ? "The audience is fixed for this published pack." : pack.items.length ? "Remove all saved files before changing the audience." : "Choose the audience before adding files. Existing dubs must match it."} Publishing never broadens a dub's permissions.</p>
             {!published && details.distribution === "private" && onPrivatePublished && <PrivateDeliveryField value={delivery} onChange={setDelivery}
               buddies={buddies} title={details.title} pack disabled={pending} />}
-            {details.distribution === "alist" && <label className="pack-check"><input type="checkbox" checked={details.aListPublic}
-              disabled={published || pack.items.length > 0} onChange={(event) => change("aListPublic", event.currentTarget.checked)} />Public A-List pack</label>}
             {details.kind !== "dub" && <label>Usage licence<textarea ref={licenceInput} aria-label="Usage licence" aria-invalid={Boolean(error && !details.licence.trim())} maxLength={4000} value={details.licence} onChange={(event) => change("licence", event.currentTarget.value)}
               placeholder="Explain permitted uses, attribution and any restrictions." />
               <small>Required to continue. Download access alone does not grant reuse rights. Only license content you have permission to distribute.</small></label>}

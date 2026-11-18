@@ -24,10 +24,10 @@ function mobileRuleFor(css, selector, breakpoint) {
   style.textContent = css;
   document.head.append(style);
   try {
-    const media = Array.from(style.sheet?.cssRules ?? []).find(
+    const media = Array.from(style.sheet?.cssRules ?? []).filter(
       (candidate) => candidate instanceof CSSMediaRule && candidate.conditionText === `(max-width: ${breakpoint})`,
     );
-    const rule = Array.from(media?.cssRules ?? []).find(
+    const rule = media.flatMap((rule) => Array.from(rule.cssRules)).find(
       (candidate) => candidate instanceof CSSStyleRule && candidate.selectorText.replace(/\s+/g, " ") === selector.replace(/\s+/g, " "),
     );
     if (!rule) throw new Error(`Missing mobile CSS rule: ${selector}`);
@@ -38,12 +38,15 @@ function mobileRuleFor(css, selector, breakpoint) {
 }
 
 describe("A-List distribution surface", () => {
-  it("uses the private surface for A-List cards, players and statistics", () => {
+  it("keeps the neutral base surface separate from the gold A-List card override", () => {
     const surfaceCss = readFileSync(resolve("src", "foundations", "DistributionSurfaces.css"), "utf8");
-    const surface = ruleFor(surfaceCss, ".dub-card--private, .dub-card--alist, .audio-player--private, .audio-player--alist, .audio-player--worldwide, .my-dubs-template__statistics--private, .my-dubs-template__statistics--alist");
+    const surface = ruleFor(surfaceCss, ".dub-card:not(.dub-card--collection), .audio-player--private, .audio-player--alist, .audio-player--worldwide, .my-dubs-template__statistics--private, .my-dubs-template__statistics--alist");
     expect(surface.getPropertyValue("--surface-raised").trim()).toBe("var(--color-background)");
     expect(surface.getPropertyValue("--text-primary")).toBe("");
     expect(surface.getPropertyValue("--action-primary")).toBe("");
+    const alist = ruleFor(surfaceCss, ".dub-card.dub-card--alist");
+    expect(alist.getPropertyValue("background")).toBe("var(--release-alist-surface)");
+    expect(alist.getPropertyValue("border-color")).toBe("var(--release-alist-accent)");
   });
 
   it("uses the private palette for A-List navigation and filters", () => {
@@ -78,45 +81,44 @@ describe("mobile distribution layouts", () => {
     const distribution = mobileRuleFor(searchCss, ".dub-search__distribution", "520px");
     expect(ruleFor(cardCss, ".dub-card").getPropertyValue("border-radius")).toBe("0.75rem");
     expect(card.getPropertyValue("border-radius")).toBe("");
-    expect(card.getPropertyValue("padding")).toBe("1rem 0.625rem");
+    expect(card.getPropertyValue("padding")).toBe("1rem 0.625rem 0.5rem");
     expect(ruleFor(cardCss, ".dub-card").getPropertyValue("box-shadow")).toBe("var(--shadow-card)");
     expect(track.getPropertyValue("padding")).toBe("0.5rem 0");
-    expect(distribution.getPropertyValue("border-radius")).toBe("0");
+    expect(distribution.getPropertyValue("border-radius")).toBe("var(--radius-sm)");
   });
 
   describe("dub card audio player surface", () => {
     it("uses the distribution palette with horizontal padding and rounded corners", () => {
       const css = readFileSync(resolve("src", "organisms", "DubCard", "DubCard.css"), "utf8");
       const player = ruleFor(css, ".dub-card .organism-card.audio-player");
-      const privatePlayer = ruleFor(css, ".dub-card--private .organism-card.audio-player, .dub-card--alist .organism-card.audio-player, .dub-card .organism-card.audio-player--worldwide");
-      expect(player.getPropertyValue("background")).toBe("var(--surface-control)");
+      expect(player.getPropertyValue("background")).toBe("var(--surface-canvas)");
       expect(player.getPropertyValue("border-radius")).toBe("5px");
       expect(player.getPropertyPriority("border-radius")).toBe("important");
       expect(player.getPropertyValue("padding-left")).toBe("0.75rem");
       expect(player.getPropertyValue("padding-right")).toBe("0.75rem");
-      expect(privatePlayer.getPropertyValue("background")).toBe("var(--surface-canvas)");
       const surfaces = readFileSync(resolve("src", "foundations", "DistributionSurfaces.css"), "utf8");
-      expect(ruleFor(surfaces, ".dub-card--private, .dub-card--alist, .audio-player--private, .audio-player--alist, .audio-player--worldwide, .my-dubs-template__statistics--private, .my-dubs-template__statistics--alist")
-        .getPropertyValue("--surface-raised").trim()).toBe("var(--color-background)");
+      expect(ruleFor(surfaces, ".organism-card.audio-player.audio-player--alist, .dub-card .organism-card.audio-player.audio-player--alist")
+        .getPropertyValue("background")).toBe("var(--release-alist-surface)");
       const mobilePlayer = mobileRuleFor(css, ".dub-card .organism-card.audio-player", "760px");
-      expect(mobilePlayer.getPropertyValue("padding-top")).toBe("0.5rem");
-      expect(mobilePlayer.getPropertyValue("padding-bottom")).toBe("0.5rem");
+      expect(mobilePlayer.getPropertyValue("padding-top")).toBe("0.75rem");
+      expect(mobilePlayer.getPropertyValue("padding-bottom")).toBe("0.75rem");
     });
   });
 
-  it("uses a prominent light A-List distribution label and keeps approval ticks orange", () => {
+  it("uses semantic A-List distribution and approval accents", () => {
     const css = readFileSync(resolve("src", "organisms", "DubCard", "DubCard.css"), "utf8");
     const tag = ruleFor(css, ".dub-card__distribution--alist, .dub-card__distribution--alist:hover");
-    expect(tag.getPropertyValue("background")).toBe("var(--surface-inverse)");
-    expect(tag.getPropertyValue("color")).toBe("var(--text-inverse)");
-    expect(tag.getPropertyValue("font-size")).toBe("var(--type-size-label)");
-    expect(tag.getPropertyValue("font-weight")).toBe("var(--type-weight-strong)");
+    expect(tag.getPropertyValue("background")).toBe("var(--audience-alist)");
+    expect(tag.getPropertyValue("color")).toBe("var(--text-on-accent)");
+    const base = ruleFor(css, ".dub-card__distribution");
+    expect(base.getPropertyValue("font-size")).toBe("var(--type-size-label)");
+    expect(base.getPropertyValue("font-weight")).toBe("var(--type-weight-strong)");
     const badge = ruleFor(css, ".dub-card--alist .alist-badge");
-    expect(badge.getPropertyValue("--alist-badge-background").trim()).toBe("var(--color-orange-500)");
-    expect(badge.getPropertyValue("--alist-badge-foreground").trim()).toBe("var(--color-neutral-950)");
+    expect(badge.getPropertyValue("--alist-badge-background").trim()).toBe("var(--release-alist-accent)");
+    expect(badge.getPropertyValue("--alist-badge-foreground").trim()).toBe("var(--text-on-accent)");
   });
 
-  it("joins My Dubs statistics to the card without rounded corners or gaps", () => {
+  it("joins My Dubs statistics to the card with shared outside corners and no gap", () => {
     const css = readFileSync(resolve("src", "templates", "MyDubsTemplate", "MyDubsTemplate.css"), "utf8");
     const card = ruleFor(css, ".my-dubs-template__track > .dub-card");
     const details = ruleFor(css, ".my-dubs-template__statistics");
@@ -124,9 +126,10 @@ describe("mobile distribution layouts", () => {
     expect(card.getPropertyValue("border-bottom-left-radius")).toBe("0");
     expect(card.getPropertyValue("border-bottom-right-radius")).toBe("0");
     expect(details.getPropertyValue("margin")).toBe("0");
-    expect(summary.getPropertyValue("border-top")).toBe("0");
-    expect(summary.getPropertyValue("border-radius")).toBe("0");
-    expect(ruleFor(css, ".my-dubs-template__statistics .dub-statistics").getPropertyValue("border-radius")).toBe("0");
+    expect(details.getPropertyValue("border-top")).toBe("0");
+    expect(details.getPropertyValue("border-radius")).toBe("0 0 0.75rem 0.75rem");
+    expect(summary.getPropertyValue("background")).toBe("var(--surface-media-section)");
+    expect(details.getPropertyValue("overflow")).toBe("hidden");
   });
 
   it("retains desktop card spacing and library download dates on mobile", () => {
@@ -137,17 +140,17 @@ describe("mobile distribution layouts", () => {
     expect(css).not.toMatch(/\.feed-list\s*\{\s*gap:\s*0\s*;/);
     expect(ruleFor(css, ".dub-card-list__downloaded").getPropertyValue("margin")).toBe("0");
     const myDubs = readFileSync(resolve("src", "templates", "MyDubsTemplate", "MyDubsTemplate.css"), "utf8");
-    const card = mobileRuleFor(myDubs, ".my-dubs-template__track > .dub-card", "760px");
-    expect(card.getPropertyValue("border-bottom-left-radius")).toBe("0.75rem");
-    expect(card.getPropertyValue("border-bottom-right-radius")).toBe("0.75rem");
+    const card = ruleFor(myDubs, ".my-dubs-template__track > .dub-card");
+    expect(card.getPropertyValue("border-bottom-left-radius")).toBe("0");
+    expect(card.getPropertyValue("border-bottom-right-radius")).toBe("0");
   });
 
   it("keeps mobile search and navigation compact", () => {
     const search = readFileSync(resolve("src", "organisms", "DubSearch", "DubSearch.css"), "utf8");
-    expect(mobileRuleFor(search, ".dub-search__toggle-label", "760px").getPropertyValue("display")).toBe("none");
+    expect(mobileRuleFor(search, ".dub-search__toggle-label", "760px").getPropertyValue("display")).toBe("inline");
     const nav = readFileSync(resolve("src", "organisms", "MobileNavigation", "MobileNavigation.css"), "utf8");
     const container = ruleFor(nav, ".mobile-tabs.mobile-navigation");
-    expect(container.getPropertyValue("box-shadow")).toBe("0 -0.125rem 0.375rem var(--mobile-navigation-active-surface), 0 -0.375rem 1rem var(--mobile-navigation-active-surface)");
+    expect(container.getPropertyValue("box-shadow")).toBe("0 -0.125rem 0.375rem var(--color-background), 0 -0.375rem 1rem var(--color-background)");
     const shell = readFileSync(resolve("src", "templates", "CommunityPageTemplates.css"), "utf8");
     expect(mobileRuleFor(shell, ".mobile-tabs", "760px").getPropertyValue("border-top")).toBe("");
     expect(container.getPropertyValue("padding")).toBe("0");

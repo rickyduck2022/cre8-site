@@ -11,6 +11,7 @@ import { DubCardList, type DubCardListProps } from "../shared/DubCardList";
 import { DubSearchToolbar } from "../shared/DubSearchToolbar";
 import { CollectionHeaderContext } from "../shared/CollectionHeaderContext";
 import { allDistributions, dubFileType, hasInvalidDubSearchRange, matchesDubSearch } from "../shared/dubSearchFilters";
+import { getMediaCollectionEntries, matchesCollectionPack, matchingCollectionPackDubIds } from "../../utils/mediaCollection";
 import "../CommunityPageTemplates.css";
 
 export interface SharedWithMeTemplateProps extends Omit<DubCardListProps, "entries" | "label"> {
@@ -40,19 +41,11 @@ export function SharedWithMeTemplate({
     return dubs.filter((dub) => matchesDubSearch(dub, query, filters));
   }, [dubs, filters, invalidRange, query]);
   const entries = useMemo(() => {
-    type Entry = { type: "pack"; pack: DubPack } | { type: "dub"; dub: Dub };
     const received = onPlayPack && onOpenPack ? packs.filter((pack) => pack.status === "published" && (!mediaKind || pack.kind === mediaKind)) : [];
-    const packedIds = new Set(received.flatMap((pack) => pack.items.map(({ dub }) => dub.id)));
-    const needle = query.trim().toLocaleLowerCase();
-    const matchingPacks = invalidRange ? [] : received.filter((pack) => {
-      const matchesTitle = [pack.title, pack.description, pack.ownerDisplayName, pack.ownerUsername]
-        .some((value) => value.toLocaleLowerCase().includes(needle));
-      return filters.distributions.includes(pack.distribution)
-        && pack.items.some(({ dub }) => matchesDubSearch(dub, matchesTitle ? "" : query, filters));
+    return getMediaCollectionEntries(filteredDubs, received, {
+      matchesDub: () => !invalidRange,
+      matchesPack: (pack) => !invalidRange && matchesCollectionPack(pack, query, filters),
     });
-    const result: Entry[] = matchingPacks.map((pack) => ({ type: "pack", pack }));
-    result.push(...filteredDubs.filter((dub) => !packedIds.has(dub.id)).map((dub): Entry => ({ type: "dub", dub })));
-    return result;
   }, [packs, mediaKind, onPlayPack, onOpenPack, query, filters, invalidRange, filteredDubs]);
   const pagination = usePagination(entries, `${query}|${JSON.stringify(filters)}`);
   const hasSharedMedia = Boolean(dubs.length || packs.length);
@@ -61,13 +54,13 @@ export function SharedWithMeTemplate({
       <section className="page-intro">
         <div><span className="eyebrow">YOUR SHARED {nounTitle.toUpperCase()}</span><h1>{mediaKind ? `${nounTitle} shared with you` : "Shared With Me"}</h1>
           <p>{nounTitle} and packs shared with you in Messenger.</p></div>
-        <Badge>{dubs.length} shared {noun}{dubs.length === 1 ? "" : "s"}</Badge>
+        <Badge>{entries.length} shared {entries.length === 1 ? "release" : "releases"}</Badge>
       </section>
       <DubSearchToolbar query={query}>
         {(onSearch) => <DubSearch mediaKind={mediaKind} query={query} onQueryChange={setQuery} filters={filters} onFiltersChange={setFilters} onSearch={onSearch}
           defaultDistributions={allDistributions} distributionHint={`Filter the ${noun}s shared with you by distribution.`}
           fileTypes={[...new Set([...dubs, ...packs.flatMap((pack) => pack.items.map(({ dub }) => dub))].map(dubFileType).filter(Boolean))].sort()}
-          resultCount={entries.length} error={invalidRange ? "Minimum values must be less than or equal to maximum values." : null} />}
+          resultLabel="releases" resultCount={entries.length} error={invalidRange ? "Minimum values must be less than or equal to maximum values." : null} />}
       </DubSearchToolbar>
     </>
   );
@@ -82,6 +75,7 @@ export function SharedWithMeTemplate({
                 {...cardProps} pack={entry.pack} activePackId={activePackId} onActivateQueue={onActivateQueue}
                 nowPlayingId={cardProps.nowPlayingId ?? null} isPlaying={cardProps.isPlaying ?? false}
                 likedDubIds={cardProps.likedDubIds ?? new Set<string>()}
+                matchingDubIds={matchingCollectionPackDubIds(entry.pack, query, filters)}
                 onPlayAll={onPlayPack} onOpenPack={onOpenPack} onDownloadPack={onDownloadPack}
                 onSharePack={entry.pack.distribution !== "private" || entry.pack.ownerUsername === cardProps.currentUsername ? onSharePack : undefined}
               /> : entry.type === "dub" ? <DubCardList {...cardProps} onPlay={onPlaySingle ?? cardProps.onPlay} entries={[{ dub: entry.dub }]} label={entry.dub.title} /> : null}

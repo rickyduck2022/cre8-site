@@ -177,6 +177,7 @@ test("external dub links expose only public metadata and streams, preserving aut
       audioFileName: "original.wav", privateField: "never-expose-this", version: 1,
     });
   }
+  data.schemaVersion = 9;
   data.dubs.push({ ...data.dubs.find((dub) => dub.id === "worldwide"), id: "missing-media", storedAudioName: undefined, storedArtworkName: undefined });
   writeFileSync(join(audioDirectory, "invalid.wav"), "invalid audio");
   data.dubs.push({ ...data.dubs.find((dub) => dub.id === "worldwide"), id: "invalid-media", storedAudioName: "invalid.wav" });
@@ -190,7 +191,7 @@ test("external dub links expose only public metadata and streams, preserving aut
     });
     assert.equal(login.status, 200);
     const cookie = login.headers.get("set-cookie").split(";")[0];
-    for (const id of ["worldwide", "public-alist"]) {
+    for (const id of ["worldwide"]) {
       const metadata = await fetch(publicUrl(id));
       assert.equal(metadata.status, 200);
       assert.match(metadata.headers.get("cache-control"), /no-store/);
@@ -250,10 +251,10 @@ test("external dub links expose only public metadata and streams, preserving aut
     }
     const authenticatedAudio = await fetch(publicUrl("worldwide", "/audio"), { headers: { cookie: outsiderCookie } });
     assert.deepEqual(Buffer.from(await authenticatedAudio.arrayBuffer()), audio);
-    for (const id of ["private", "restricted-alist", "unknown"]) {
+    for (const id of ["private", "restricted-alist", "public-alist", "unknown"]) {
       for (const suffix of ["", "/audio", "/artwork"]) {
         assert.equal((await fetch(publicUrl(id, suffix))).status, 404);
-        assert.equal((await fetch(publicUrl(id, suffix), { headers: { cookie } })).status, 404);
+        assert.equal((await fetch(publicUrl(id, suffix), { headers: { cookie: outsiderCookie } })).status, 404);
       }
     }
     for (const suffix of ["/audio", "/artwork"]) {
@@ -907,7 +908,7 @@ test("schema v3 migration preserves records and defaults existing dubs to Worldw
     writeFileSync(join(mediaDirectory, "legacy.wav"), "audio");
     writeFileSync(dataPath, JSON.stringify(data));
     const migrated = initializeData(dataPath, mediaDirectory);
-    assert.equal(migrated.schemaVersion, 9);
+    assert.equal(migrated.schemaVersion, 10);
     assert.equal(migrated.dubs[0].distribution, "worldwide");
     assert.deepEqual(migrated.downloads, data.downloads);
     assert.equal(readFileSync(join(mediaDirectory, "legacy.wav"), "utf8"), "audio");
@@ -930,7 +931,7 @@ test("schema v4 migration preserves existing grants and A-List status", () => {
     data.dubGrants.push({ dubId: "private", userId: data.users[1].id });
     writeFileSync(dataPath, JSON.stringify(data));
     const migrated = initializeData(dataPath, join(directory, "audio"));
-    assert.equal(migrated.schemaVersion, 9);
+    assert.equal(migrated.schemaVersion, 10);
     assert.equal(migrated.users[0].aListApproved, true);
     assert.deepEqual(migrated.dubGrants, data.dubGrants);
     assert.deepEqual(migrated.aListApplications, []);
@@ -949,7 +950,7 @@ test("schema v5 migration preserves dubs and messages without guessing their sha
     data.conversations.push({ ownerId: "user-meladee", buddyId: "old-friend", messages: [{ id: "old-message", sender: "you", text: "Shared", dubId: "legacy" }] });
     writeFileSync(dataPath, JSON.stringify(data));
     const migrated = initializeData(dataPath, join(directory, "audio"));
-    assert.equal(migrated.schemaVersion, 9);
+    assert.equal(migrated.schemaVersion, 10);
     assert.equal(migrated.dubs[0].version, 1);
     assert.deepEqual(migrated.dubShares, []);
     assert.equal(migrated.conversations[0].messages[0].dubId, "legacy");
@@ -1211,11 +1212,11 @@ test("received share history includes accessible dubs of every distribution and 
   }
 });
 
-test("A-List public visibility and sharing with approved non-friends", async () => {
+test("artists without A-List membership publish exclusively and share with approved non-friends", async () => {
   const directory = mkdtempSync(join(tmpdir(), "cre8-alist-public-"));
   const dataPath = join(directory, "community.json");
   const data = initializeData(dataPath, join(directory, "audio"));
-  for (const username of ["holik", "meladee"]) data.users.find((user) => user.username === username).aListApproved = true;
+  data.users.find((user) => user.username === "meladee").aListApproved = true;
   writeFileSync(dataPath, JSON.stringify(data));
   let server = await startTestServer(directory);
   const login = async (username, password = username) => {
@@ -1252,10 +1253,7 @@ test("A-List public visibility and sharing with approved non-friends", async () 
     });
     const publicUploadId = (await publicMedia.json()).uploadId;
     const createdPublic = await request(owner, "/api/dubs", "POST", { ...fields, title: "Public A-List", uploadId: publicUploadId, distribution: "alist", aListPublic: true });
-    assert.equal(createdPublic.status, 201);
-    const publicDub = await createdPublic.json();
-    assert.equal(publicDub.aListPublic, true);
-    assert.ok((await snapshot(outsider)).dubs.some((item) => item.id === publicDub.id));
+    assert.equal(createdPublic.status, 400);
     const created = await request(owner, "/api/dubs", "POST", { ...fields, uploadId, distribution: "alist" });
     assert.equal(created.status, 201);
     const dub = await created.json();
@@ -1273,32 +1271,33 @@ test("A-List public visibility and sharing with approved non-friends", async () 
     assert.deepEqual(delivered.dubs.find((item) => item.id === dub.id).sharedBuddyIds, [buddyId]);
     assert.equal((await request(outsider, `/api/dubs/${dub.id}/audio`)).status, 404);
     assert.equal((await request(owner, `/api/dubs/${dub.id}`, "PATCH", { ...fields, aListPublic: "true" })).status, 400);
-    let changed = await (await request(owner, `/api/dubs/${dub.id}`, "PATCH", { ...fields, aListPublic: true })).json();
-    assert.equal(changed.aListPublic, true);
+    assert.equal((await request(owner, `/api/dubs/${dub.id}`, "PATCH", { ...fields, aListPublic: true })).status, 400);
+    const changed = await (await request(owner, `/api/dubs/${dub.id}`, "PATCH", { ...fields, title: "Exclusive edited", aListPublic: false })).json();
+    assert.equal(changed.aListPublic, false);
     assert.equal(changed.version, dub.version + 1);
     assert.deepEqual(changed.sharedBuddyIds, []);
-    assert.ok((await snapshot(outsider)).dubs.some((item) => item.id === dub.id));
-    assert.ok((await (await request(outsider, "/api/dubs/search?distribution=feed&distributionType=alist")).json()).dubs.some((item) => item.id === dub.id));
+    assert.equal((await snapshot(outsider)).dubs.some((item) => item.id === dub.id), false);
+    assert.equal((await (await request(outsider, "/api/dubs/search?distribution=feed&distributionType=alist")).json()).dubs.some((item) => item.id === dub.id), false);
     assert.equal((await request(outsider, "/api/dubs/search?distribution=alist")).status, 403);
-    assert.equal((await request(outsider, `/api/dubs/${dub.id}/audio`, "GET", undefined, { range: "bytes=0-2" })).status, 206);
+    assert.equal((await request(outsider, `/api/dubs/${dub.id}/audio`, "GET", undefined, { range: "bytes=0-2" })).status, 404);
+    assert.equal((await request(owner, `/api/dubs/${dub.id}/audio`, "GET", undefined, { range: "bytes=0-2" })).status, 206);
+    assert.equal((await request(approved, `/api/public/dubs/${dub.id}`)).status, 200);
+    assert.equal((await request(outsider, `/api/public/dubs/${dub.id}`)).status, 404);
     assert.equal((await request(owner, sharePath, "POST", { userId: outsiderId, text: "Listen" })).status, 404);
     const added = await (await request(owner, "/api/buddies", "POST", { username: "outsider" })).json();
     const outsiderBuddy = added.buddies.find((buddy) => buddy.userId === outsiderId).id;
-    assert.equal((await request(owner, `/api/conversations/${outsiderBuddy}/messages`, "POST", { text: "Listen", dubId: dub.id })).status, 201);
-    assert.equal((await request(outsider, "/api/playback", "PUT", { dubId: dub.id, positionSeconds: 2 })).status, 200);
+    assert.equal((await request(owner, `/api/conversations/${outsiderBuddy}/messages`, "POST", { text: "Listen", dubId: dub.id })).status, 404);
+    assert.equal((await request(outsider, "/api/playback", "PUT", { dubId: dub.id, positionSeconds: 2 })).status, 404);
     await server.close();
     server = await startTestServer(directory);
     owner = await login("holik");
     approved = await login("meladee");
     outsider = await login("outsider", "long-enough-password");
-    assert.equal((await snapshot(owner)).dubs.find((item) => item.id === dub.id).aListPublic, true);
-    changed = await (await request(owner, `/api/dubs/${dub.id}`, "PATCH", { ...fields, aListPublic: false })).json();
-    assert.equal(changed.version, dub.version + 2);
+    assert.equal((await snapshot(owner)).dubs.find((item) => item.id === dub.id).aListPublic, false);
     const after = await snapshot(outsider);
     assert.equal(after.dubs.some((item) => item.id === dub.id), false);
     assert.equal(after.sharedDubIds.includes(dub.id), false);
     assert.equal(after.lastPlayback, null);
-    assert.ok(after.conversations.some((conversation) => conversation.messages.some((message) => message.text === "This dub is no longer available." && !message.dubId)));
     assert.equal((await request(outsider, `/api/dubs/${dub.id}/audio`)).status, 404);
     assert.equal((await request(owner, `/api/conversations/${outsiderBuddy}/messages`, "POST", { text: "Listen", dubId: dub.id })).status, 404);
     assert.ok((await snapshot(approved)).dubs.some((item) => item.id === dub.id));
@@ -1361,7 +1360,7 @@ test("distribution permissions protect discovery, media, messaging and revocatio
     const privateDub = await makeDub(owner, ownerProfile.artists[0].id, "private", "Secret");
     const publicDub = await makeDub(owner, ownerProfile.artists[0].id, "worldwide", "Public");
     const exclusiveDub = await makeDub(approved, approvedProfile.artists[0].id, "alist", "Exclusive");
-    assert.equal((await request(owner, "/api/dubs", "POST", { distribution: "alist" })).status, 403);
+    assert.equal((await request(owner, "/api/dubs", "POST", { distribution: "alist" })).status, 400);
     assert.equal((await request(owner, "/api/dubs", "POST", { distribution: "invalid" })).status, 400);
     assert.equal((await request(owner, `/api/dubs/${privateDub.id}`, "PATCH", { distribution: "worldwide" })).status, 400);
     assert.equal((await request(owner, "/api/profile", "PATCH", { aListApproved: true })).status, 200);
@@ -1377,10 +1376,10 @@ test("distribution permissions protect discovery, media, messaging and revocatio
     assert.equal((await request(approved, "/api/dubs/search?distribution=alist")).status, 200);
     assert.deepEqual((await (await request(approved, "/api/dubs/search")).json()).dubs.map((dub) => dub.id), [publicDub.id]);
     const feedIds = async (cookie, query = "") => (await (await request(cookie, `/api/dubs/search?distribution=feed${query}`)).json()).dubs.map((dub) => dub.id);
-    assert.deepEqual(new Set(await feedIds(approved)), new Set([publicDub.id, exclusiveDub.id]));
+    assert.deepEqual(await feedIds(approved), [publicDub.id]);
     assert.deepEqual(await feedIds(owner), [publicDub.id]);
     assert.deepEqual(await feedIds(outsider), [publicDub.id]);
-    assert.deepEqual(await feedIds(approved, "&q=Exclusive"), [exclusiveDub.id]);
+    assert.deepEqual(await feedIds(approved, "&q=Exclusive"), []);
     assert.deepEqual(await feedIds(owner, "&q=Exclusive"), []);
     assert.deepEqual(await feedIds(approved, "&q=Secret"), []);
     assert.deepEqual(await feedIds(owner, "&distributionType=private"), [privateDub.id]);
@@ -1458,8 +1457,9 @@ test("distribution permissions protect discovery, media, messaging and revocatio
     writeFileSync(dataPath, JSON.stringify(persisted));
     server = await startTestServer(directory);
     approved = await login("holik");
-    assert.equal((await snapshot(approved)).dubs.some((dub) => dub.id === exclusiveDub.id), false);
-    assert.equal((await request(approved, `/api/dubs/${exclusiveDub.id}/audio`)).status, 404);
+    assert.equal((await snapshot(approved)).dubs.some((dub) => dub.id === exclusiveDub.id), true);
+    assert.equal((await request(approved, `/api/dubs/${exclusiveDub.id}/audio`)).status, 200);
+    assert.equal((await request(approved, "/api/dubs/search?distribution=alist")).status, 403);
     const outsiderLogin = await fetch(`${server.baseUrl}/api/login`, {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ username: "outsider", password: "long-enough-password" }),
@@ -1516,7 +1516,7 @@ test("schema v2 migration removes only built-in dubs and their activity", async 
 
   try {
     const migrated = JSON.parse(readFileSync(dataPath, "utf8"));
-    assert.equal(migrated.schemaVersion, 9);
+    assert.equal(migrated.schemaVersion, 10);
     assert.equal(migrated.dubs[0].distribution, "worldwide");
     assert.deepEqual(migrated.dubs.map((dub) => dub.id), ["uploaded-dub"]);
     assert.deepEqual(migrated.likes.map((like) => like.dubId), ["uploaded-dub"]);
@@ -1527,7 +1527,7 @@ test("schema v2 migration removes only built-in dubs and their activity", async 
     await server.close();
     server = await startTestServer(directory);
     const persisted = JSON.parse(readFileSync(dataPath, "utf8"));
-    assert.equal(persisted.schemaVersion, 9);
+    assert.equal(persisted.schemaVersion, 10);
     assert.deepEqual(persisted.dubs.map((dub) => dub.id), ["uploaded-dub"]);
   } finally {
     await server.close();

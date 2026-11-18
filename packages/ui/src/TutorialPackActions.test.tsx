@@ -21,7 +21,7 @@ it("reports a pack save after persistence and refresh, never after failed reques
   const refresh = vi.fn().mockRejectedValueOnce(new Error("Refresh unavailable.")).mockResolvedValue(undefined);
   const saved = vi.fn();
   render(<TutorialActivityContext.Provider value={{ report, subscribe: () => () => {} }}>
-    <PackEditor pack={pack} dubs={[]} artists={[]} approved={false} onSaved={saved} onClose={vi.fn()} onCommunityChange={refresh} />
+    <PackEditor pack={pack} dubs={[]} artists={[]} onSaved={saved} onClose={vi.fn()} onCommunityChange={refresh} />
   </TutorialActivityContext.Provider>);
   fireEvent.change(screen.getByRole("textbox", { name: "Pack title" }), { target: { value: "Edited pack" } });
   expect(report).not.toHaveBeenCalled();

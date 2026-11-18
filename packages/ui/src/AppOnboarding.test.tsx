@@ -81,7 +81,7 @@ it("offers stable vault-only quick styles from accessible tracks and published p
   fireEvent.click(quick().getByRole("button", { name: "Jungle" }));
   expect(quick().getByRole("button", { name: "Jungle" })).toHaveAttribute("aria-pressed", "true");
   expect(quick().getByRole("button", { name: "Liquid" })).toBeVisible();
-  expect(screen.getByText("No dubs found")).toBeVisible();
+  expect(screen.getByRole("article", { name: "Dub Pack: Styles" })).toBeVisible();
   for (const [destination, label] of [["samples", "Deep"], ["vocals", "Atmospheric"]]) {
     fireEvent.click(document.querySelector(`.navigation__item[href="#${destination}"]`)!);
     expect(quick().getAllByRole("button")).toHaveLength(1);
@@ -150,14 +150,10 @@ it.each([false, true])("completes the music lesson through its actual required c
     expect(window.location.hash).toBe(`#${vault}`);
     expect(within(guide).getByRole("button", { name: "Next step" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: `Explore ${label}` }));
-    fireEvent.click(screen.getByRole("tab", { name: label, exact: true }));
-    fireEvent.click(screen.getByRole("tab", { name: "Packs", exact: true }));
     await waitFor(() => expect(within(guide).getByRole("heading", { name: `${label}: your uploads` })).toBeVisible(), { timeout: 2500 });
     expect(window.location.hash).toBe(`#${owned}`);
     fireEvent.click(screen.getByRole("button", { name: `Open My Uploaded ${label}` }));
-    const uploads = screen.getByRole("group", { name: `My Uploaded ${label} view` });
-    fireEvent.click(within(uploads).getByRole("button", { name: label }));
-    fireEvent.click(within(uploads).getByRole("button", { name: "Packs" }));
+    expect(screen.queryByRole("tablist", { name: `My Uploaded ${label} view` })).not.toBeInTheDocument();
     await waitFor(() => expect(within(guide).getByRole("heading", { name: `${label}: shared with you` })).toBeVisible(), { timeout: 2500 });
     expect(window.location.hash).toBe(`#${shared}`);
     fireEvent.click(screen.getByRole("button", { name: `Open shared ${label}` }));
@@ -184,7 +180,7 @@ it.each([false, true])("follows vault changes throughout search and filters inst
   fireEvent.click(await screen.findByRole("button", { name: "Cancel", exact: true }));
   await waitFor(() => expect(within(guide).getByRole("heading", { name: "Play without losing your place" })).toBeVisible(), { timeout: 2500 });
   expect(window.location.hash).toBe("#vocals");
-  expect(screen.getByRole("tab", { name: "Vocals", exact: true })).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByRole("tablist", { name: /Vault view/ })).not.toBeInTheDocument();
 });
 it("offers an explicit recovery when leaving the supported collection", async () => {
   window.history.replaceState(null, "", "/#samples");

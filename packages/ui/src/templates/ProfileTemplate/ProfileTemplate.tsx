@@ -172,7 +172,7 @@ export function ProfileTemplate({
 
         <section className="profile-uploads">
           {onPlayPack && onOpenPack && <DubPackCollection
-            packs={packs.filter((pack) => isOwnProfile || pack.distribution === "worldwide" || (pack.distribution === "alist" && pack.aListPublic))}
+            packs={packs.filter((pack) => isOwnProfile || pack.distribution === "worldwide" || pack.distribution === "alist")}
             ownerUsername={profile.username} likedDubIds={likedDubIds}
             nowPlayingId={playingDubId} isPlaying={isPlaying} currentTimeSeconds={currentTimeSeconds}
             durationSeconds={durationSeconds} volume={volume} shuffle={shuffle} repeat={repeat} playbackError={playbackError}

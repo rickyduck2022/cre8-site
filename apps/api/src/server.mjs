@@ -35,7 +35,7 @@ function onboardingProgress(user) {
   return { version: 1, desktop: platform("desktop"), mobile: platform("mobile") };
 }
 const sessionLifetimeSeconds = 60 * 60 * 24 * 7;
-const dataSchemaVersion = 9;
+const dataSchemaVersion = 10;
 const conversationPageSize = 30;
 const dubTags = new Set(["Jump Up", "Rollers", "Dancefloor", "Jungle", "Liquid", "Neurofunk", "Vocal", "Deep", "Minimal", "Techstep", "Atmospheric", "Old School"]);
 function normalizeDubTags(tags) {
@@ -204,8 +204,21 @@ export function normalizeCommunityData(data, mediaDirectory = defaultMediaDirect
     data.accountMail = [];
     data.schemaVersion = 9;
   }
+  if (data.schemaVersion === 9) {
+    for (const release of [...data.dubs, ...(data.packs ?? [])]) {
+      if (release.distribution === "alist") release.aListPublic = false;
+      if (release.draftAudience?.distribution === "alist") release.draftAudience.aListPublic = false;
+    }
+    data.schemaVersion = 10;
+  }
   if (data.schemaVersion !== dataSchemaVersion) {
     throw new Error(`Unsupported community data schema version: ${data.schemaVersion}.`);
+  }
+  for (const release of [...data.dubs, ...(data.packs ?? [])]) {
+    if ((release.distribution === "alist" && release.aListPublic !== undefined && release.aListPublic !== false)
+      || (release.draftAudience?.distribution === "alist" && release.draftAudience.aListPublic !== undefined && release.draftAudience.aListPublic !== false)) {
+      throw new Error("A-List releases and draft audiences must be exclusive.");
+    }
   }
   const meladee = data.users.find((user) => user.username === "meladee");
   if (!meladee) throw new Error("The required meladee account is missing from community data.");
@@ -584,7 +597,7 @@ function validateApplication(input) {
 function canAccessDub(data, dub, user) {
   if (!dub || !user) return false;
   if (dub.distribution === "worldwide") return true;
-  if (dub.distribution === "alist") return dub.aListPublic === true || user.aListApproved === true;
+  if (dub.distribution === "alist") return dub.uploaderId === user.id || user.aListApproved === true;
   if (dub.distribution === "private") {
     return dub.uploaderId === user.id
       || data.dubGrants.some((grant) => grant.dubId === dub.id && grant.userId === user.id)
@@ -600,7 +613,7 @@ function canAccessPack(pack, user) {
   if (!pack || pack.status !== "published" || !user) return false;
   if (pack.ownerId === user.id) return true;
   if (pack.distribution === "worldwide") return true;
-  if (pack.distribution === "alist") return pack.aListPublic === true || user.aListApproved === true;
+  if (pack.distribution === "alist") return user.aListApproved === true;
   return pack.distribution === "private"
     && (pack.grants ?? []).some((grant) => (grant.userId ?? grant.id) === user.id);
 }
@@ -628,10 +641,10 @@ function packResponse(data, pack, user, { includeOwnerGrants = false } = {}) {
     kind: pack.kind,
     status: pack.status,
     distribution: pack.distribution,
-    aListPublic: pack.aListPublic === true,
+    aListPublic: false,
     licence: pack.licence ?? "",
     artworkUrl: pack.artworkUploadId || pack.fallbackArtworkName || data.dubs.find((item) => item.id === pack.dubIds[0])?.storedArtworkName
-      ? `/api/${pack.status === "published" && (pack.distribution === "worldwide" || (pack.distribution === "alist" && pack.aListPublic === true)) ? "public/" : ""}packs/${encodeURIComponent(pack.id)}/artwork`
+      ? `/api/${pack.status === "published" && pack.distribution === "worldwide" ? "public/" : ""}packs/${encodeURIComponent(pack.id)}/artwork`
       : undefined,
     ownerUsername: owner?.username ?? "unknown",
     ownerDisplayName: owner?.displayName ?? "Unknown",
@@ -665,14 +678,14 @@ function packDubResponse(data, pack, dub, user) {
   response.mediaKind = pack.kind;
   if (pack.status === "draft" && dub.draftPackId === pack.id) {
     response.distribution = pack.distribution;
-    response.aListPublic = pack.distribution === "alist" && pack.aListPublic === true;
+    response.aListPublic = false;
   }
   return response;
 }
 
 function packAudience(dub) {
   if (dub?.draftPackId && dub.draftAudience) return dub.draftAudience;
-  return { distribution: dub.distribution, aListPublic: dub.distribution === "alist" && dub.aListPublic === true };
+  return { distribution: dub.distribution, aListPublic: false };
 }
 
 function validatePackText(value, label, max, fallback = "") {
@@ -691,7 +704,13 @@ function packInput(value) {
 }
 
 function canShareDubExternally(dub) {
-  return dub?.distribution === "worldwide" || (dub?.distribution === "alist" && dub.aListPublic === true);
+  return dub?.distribution === "worldwide";
+}
+
+function validateExclusiveAudience(input) {
+  if (input.aListPublic !== undefined && input.aListPublic !== false) {
+    throw Object.assign(new Error("A-List releases are exclusive. Public A-List access is not available."), { status: 400 });
+  }
 }
 
 function externallySharedDub(data, dub, authenticated) {
@@ -1085,7 +1104,7 @@ function shareMessageMedia(data, user, recipients, input) {
       || (pack.distribution === "private" && pack.ownerId !== user.id)) {
       return { error: "The shared pack is unavailable.", status: 404 };
     }
-    if (pack.distribution === "alist" && !pack.aListPublic && recipients.some((recipient) => !recipient.aListApproved)) {
+    if (pack.distribution === "alist" && recipients.some((recipient) => !recipient.aListApproved)) {
       return { error: "A-List packs can only be shared with approved A-List members.", status: 403 };
     }
     if (pack.distribution === "private" && recipients.some((recipient) => !(pack.grants ?? []).some((grant) => (grant.userId ?? grant.id) === recipient.id))) {
@@ -1098,7 +1117,7 @@ function shareMessageMedia(data, user, recipients, input) {
     if (!canAccessDub(data, dub, user) || (dub.distribution === "private" && dub.uploaderId !== user.id)) {
       return { error: "The shared dub is unavailable to this recipient.", status: 404 };
     }
-    if (dub.distribution === "alist" && dub.aListPublic !== true && recipients.some((recipient) => recipient.aListApproved !== true)) {
+    if (dub.distribution === "alist" && recipients.some((recipient) => recipient.aListApproved !== true)) {
       return { error: "A-List dubs can only be shared with approved A-List members.", status: 404 };
     }
   }
@@ -1642,7 +1661,7 @@ export function createApiServer({
       if (request.method === "GET" && publicDubMatch) {
         response.setHeader("cache-control", "private, no-store");
         const dub = data.dubs.find((item) => item.id === decodeURIComponent(publicDubMatch[1]));
-        if (!canShareDubExternally(dub)) {
+        if (!canShareDubExternally(dub) && !(dub?.distribution === "alist" && canAccessDub(data, dub, user))) {
           json(response, 404, { error: "This shared dub is unavailable or is not public." });
           return;
         }
@@ -1683,7 +1702,7 @@ export function createApiServer({
         response.setHeader("cache-control", "private, no-store");
         const pack = data.packs.find((item) => item.id === decodeURIComponent(publicPackMatch[1]));
         const publiclyAvailable = pack?.status === "published"
-          && (pack.distribution === "worldwide" || (pack.distribution === "alist" && pack.aListPublic === true));
+          && pack.distribution === "worldwide";
         if (!pack || pack.status !== "published" || (!canAccessPack(pack, user) && !publiclyAvailable)) {
           json(response, 404, { error: "This pack is unavailable or is not accessible." });
           return;
@@ -1747,7 +1766,7 @@ export function createApiServer({
         response.setHeader("cache-control", "private, no-store");
         const pack = data.packs.find((item) => item.id === decodeURIComponent(publicPackArtworkMatch[1]));
         const publiclyAvailable = pack?.status === "published"
-          && (pack.distribution === "worldwide" || (pack.distribution === "alist" && pack.aListPublic === true));
+          && pack.distribution === "worldwide";
         if (!pack || pack.status !== "published" || (!canAccessPack(pack, user) && !(publiclyAvailable && !user))) {
           json(response, 404, { error: "Pack artwork not found." });
           return;
@@ -1871,18 +1890,15 @@ export function createApiServer({
       }
       if (request.method === "POST" && route === "/api/packs") {
         const input = packInput(await readJson(request));
+        validateExclusiveAudience(input);
         const title = validatePackText(input?.title, "pack title", 100, "Untitled pack") || "Untitled pack";
         const description = validatePackText(input?.description, "pack description", 2000);
         const kind = input?.kind ?? "dub";
         const distribution = input?.distribution ?? "private";
-        const aListPublic = input?.aListPublic ?? false;
+        const aListPublic = false;
         if (!["dub", "sample", "vocal"].includes(kind) || !["worldwide", "private", "alist"].includes(distribution)
           || typeof aListPublic !== "boolean" || (distribution !== "alist" && aListPublic)) {
           json(response, 400, { error: "Provide a valid pack kind and audience." });
-          return;
-        }
-        if (distribution === "alist" && user.aListApproved !== true) {
-          json(response, 403, { error: "A-List approval is required for this pack audience." });
           return;
         }
         const now = new Date().toISOString();
@@ -2037,36 +2053,15 @@ export function createApiServer({
           const description = input.description === undefined ? pack.description : validatePackText(input.description, "pack description", 2000);
           const kind = input.kind === undefined ? pack.kind : input.kind;
           const distribution = input.distribution === undefined ? pack.distribution : input.distribution;
-          let aListPublic = input.aListPublic === undefined ? pack.aListPublic === true : input.aListPublic;
+          validateExclusiveAudience(input);
+          const aListPublic = false;
           const licence = input.licence === undefined ? pack.licence : validatePackText(input.licence, "licence text", 5000);
-          if (input.aListPublic !== undefined && typeof input.aListPublic !== "boolean") {
-            json(response, 400, { error: "A-List public access must be true or false." });
-            return;
-          }
           if (!title || !["dub", "sample", "vocal"].includes(kind) || !["worldwide", "private", "alist"].includes(distribution)) {
             json(response, 400, { error: "Provide a title, pack kind, and valid distribution." });
             return;
           }
-          if (distribution !== "alist") {
-            if (input.aListPublic === true) {
-              json(response, 400, { error: "A-List public access is only available for A-List packs." });
-              return;
-            }
-            aListPublic = false;
-          } else if (typeof aListPublic !== "boolean") {
-            json(response, 400, { error: "A-List public access must be true or false." });
-            return;
-          }
-          if (distribution === "alist" && user.aListApproved !== true) {
-            json(response, 403, { error: "A-List approval is required for this pack audience." });
-            return;
-          }
           if (pack.status === "published" && distribution !== pack.distribution) {
             json(response, 409, { error: "A pack's distribution cannot be changed after publishing." });
-            return;
-          }
-          if (pack.status === "published" && pack.distribution === "alist" && aListPublic !== (pack.aListPublic === true)) {
-            json(response, 409, { error: "A published A-List pack's audience cannot be changed." });
             return;
           }
           if (pack.status === "published" && input.dubIds !== undefined && Array.isArray(input.dubIds) && input.dubIds.length === 0) {
@@ -2160,10 +2155,6 @@ export function createApiServer({
         }
         if (request.method === "POST" && action === "tracks") {
           const input = packInput(await readJson(request));
-          if (pack.distribution === "alist" && user.aListApproved !== true) {
-            json(response, 403, { error: "A-List approval is required to add tracks to this pack." });
-            return;
-          }
           const requestId = input.requestId === undefined ? undefined : validatePackText(input.requestId, "request ID", 100);
           const requestedDubId = requestId && pack.trackRequests?.[requestId];
           const replayDubId = (requestedDubId && pack.dubIds.includes(requestedDubId) ? requestedDubId : undefined)
@@ -2222,7 +2213,7 @@ export function createApiServer({
             storedAudioName: upload.storedName,
             audioSource: "upload",
             draftPackId: pack.id,
-            draftAudience: { distribution: pack.distribution, aListPublic: pack.aListPublic === true },
+            draftAudience: { distribution: pack.distribution, aListPublic: false },
             packUploadId: upload.id,
           };
           dub.audioUrl = `/api/dubs/${dub.id}/audio`;
@@ -2246,7 +2237,7 @@ export function createApiServer({
           pack.updatedAt = new Date().toISOString();
           if (pack.status === "published") {
             dub.distribution = pack.distribution;
-            dub.aListPublic = pack.distribution === "alist" && pack.aListPublic === true;
+            dub.aListPublic = false;
             delete dub.draftPackId;
             delete dub.draftAudience;
           }
@@ -2296,10 +2287,6 @@ export function createApiServer({
           return;
         }
         if (request.method === "POST" && action === "publish") {
-          if (pack.distribution === "alist" && user.aListApproved !== true) {
-            json(response, 403, { error: "A-List approval is required to publish this pack." });
-            return;
-          }
           if (!["dub", "sample", "vocal"].includes(pack.kind) || pack.dubIds.length === 0 || pack.dubIds.length > maxPackItems) {
             json(response, 400, { error: "A pack must contain between 1 and 50 tracks before publishing." });
             return;
@@ -2336,7 +2323,7 @@ export function createApiServer({
             if (dub) delete dub.draftPackId;
             if (dub) {
               dub.distribution = pack.distribution;
-              dub.aListPublic = pack.distribution === "alist" && pack.aListPublic === true;
+              dub.aListPublic = false;
               delete dub.draftAudience;
             }
           }
@@ -2794,7 +2781,7 @@ export function createApiServer({
         const filtered = data.dubs.filter((dub) => {
           if (dub.draftPackId) return false;
           if (mediaKind && dubMediaKind(data, dub) !== mediaKind) return false;
-          if ((distribution === "feed" ? !(distributionTypes.length ? distributionTypes : ["worldwide", "alist"]).includes(dub.distribution) : dub.distribution !== distribution) || !canAccessDub(data, dub, user)) return false;
+          if ((distribution === "feed" ? !(distributionTypes.length ? distributionTypes : ["worldwide"]).includes(dub.distribution) : dub.distribution !== distribution) || !canAccessDub(data, dub, user)) return false;
           const dubTags = dub.tags ?? [];
           const format = dub.audioFormat ?? audioFormat(dub.audioFileName);
           const searchable = [dub.title, dub.artist, dub.uploader, dub.uploaderDisplayName, dub.genre, dub.message, format, ...dubTags].filter(Boolean).join(" ").toLocaleLowerCase();
@@ -2909,20 +2896,13 @@ export function createApiServer({
       }
       if (request.method === "POST" && route === "/api/dubs") {
         const input = await readJson(request);
+        validateExclusiveAudience(input);
         if (input.mediaKind !== undefined && !["dub", "vocal"].includes(input.mediaKind)) {
           json(response, 400, { error: "Choose Dub or Vocal for an individual upload." }); return;
         }
         const distribution = input.distribution ?? "worldwide";
         if (!["private", "worldwide", "alist"].includes(distribution)) {
           json(response, 400, { error: "Choose a valid distribution option." });
-          return;
-        }
-        if (distribution === "alist" && user.aListApproved !== true) {
-          json(response, 403, { error: "A-List approval is required to upload an exclusive dub." });
-          return;
-        }
-        if (input.aListPublic !== undefined && (distribution !== "alist" || typeof input.aListPublic !== "boolean")) {
-          json(response, 400, { error: "Public access is only available for A-List dubs and must be true or false." });
           return;
         }
         const title = String(input.title ?? "").trim();
@@ -2941,7 +2921,7 @@ export function createApiServer({
           id: randomUUID(),
           ...(input.mediaKind === "vocal" ? { mediaKind: "vocal" } : {}),
           distribution,
-          ...(distribution === "alist" ? { aListPublic: input.aListPublic === true } : {}),
+          ...(distribution === "alist" ? { aListPublic: false } : {}),
           title,
           artist: artist.name,
           artistId: artist.id,
@@ -2996,10 +2976,6 @@ export function createApiServer({
           json(response, 400, { error: "A dub's distribution cannot be changed after upload." });
           return;
         }
-        if (input.aListPublic !== undefined && (dub.distribution !== "alist" || typeof input.aListPublic !== "boolean")) {
-          json(response, 400, { error: "Public access is only available for A-List dubs and must be true or false." });
-          return;
-        }
         if (!canAccessDub(data, dub, user)) {
           json(response, 404, { error: "Dub not found." });
           return;
@@ -3022,7 +2998,8 @@ export function createApiServer({
         const nextGenre = nextTags.join(", ").slice(0, 160) || "Uncategorized";
         const nextBpm = Number.isInteger(input.bpm) && input.bpm >= 1 && input.bpm <= 300 ? input.bpm : 0;
         const nextMessage = String(input.message ?? "").trim().slice(0, 400);
-        const nextAListPublic = input.aListPublic ?? (dub.aListPublic === true);
+        validateExclusiveAudience(input);
+        const nextAListPublic = false;
         const changed = dub.title !== title || dub.artistId !== artist.id
           || (input.mediaKind !== undefined && (dub.mediaKind ?? "dub") !== input.mediaKind)
           || (dub.distribution === "alist" && (dub.aListPublic === true) !== nextAListPublic)
@@ -3202,7 +3179,7 @@ export function createApiServer({
           json(response, 400, { error: "Message must contain between 1 and 2000 characters." });
           return;
         }
-        if (!canAccessDub(data, dub, user) || dub.distribution !== "alist" || dub.aListPublic === true
+        if (!canAccessDub(data, dub, user) || dub.distribution !== "alist"
           || !recipient || recipient.id === user.id || recipient.aListApproved !== true) {
           json(response, 404, { error: "The shared dub is unavailable to this recipient." });
           return;

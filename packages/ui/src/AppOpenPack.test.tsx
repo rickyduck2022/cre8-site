@@ -33,6 +33,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  mocks.request.mockResolvedValue({ packs: [] });
   const bounds = HTMLElement.prototype.getBoundingClientRect;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
     return this.classList.contains("workspace-stage") || this.classList.contains("workspace-root")
@@ -129,11 +130,10 @@ it.each(["dub", "sample", "vocal"] as const)("opens a standalone %s card in a re
   const track = { ...dub, mediaKind: kind };
   const save = vi.fn().mockResolvedValue(undefined);
   mocks.community.mockReturnValue({ ...data, saveWindowWorkspace: save, state: {
-    ...data.state, dubs: [track], packs: kind === "sample" ? [{ ...pack, kind, items: [{ dub: track }] }] : [],
+    ...data.state, dubs: [track], packs: [],
   } });
   window.history.replaceState(null, "", kind === "vocal" ? "/#vocals" : kind === "sample" ? "/#samples" : "/#dubs");
   render(<App />);
-  if (kind === "sample") fireEvent.click(screen.getByRole("tab", { name: "Samples", exact: true }));
   const open = screen.getByRole("button", { name: `Open ${kind}: ${dub.title}`, exact: true });
   fireEvent.click(open);
   const title = `${kind === "vocal" ? "Vocal" : kind === "sample" ? "Sample" : "Track"}: ${dub.title}`;
@@ -299,7 +299,7 @@ it.each(["dub", "sample", "vocal"] as const)("offers only Add media and Add Pack
   window.history.replaceState(null, "", kind === "sample" ? "/#my-samples" : kind === "vocal" ? "/#my-vocals" : "/#my-dubs");
   render(<App />);
   const noun = kind === "vocal" ? "Vocal" : kind === "sample" ? "Sample" : "Dub";
-  const actions = screen.getByRole("group", { name: `Your ${noun}s actions` });
+  const actions = screen.getByRole("group", { name: `My Uploaded ${noun}s actions` });
   expect(within(actions).getAllByRole("button").map((button) => button.textContent)).toEqual([`Add ${noun}`, "Add Pack"]);
   fireEvent.click(within(actions).getByRole("button", { name: `Add ${noun}`, exact: true }));
   if (kind !== "sample") {
@@ -351,7 +351,8 @@ it.each(["dub", "sample", "vocal"] as const)("groups a received %s pack with its
   fireEvent.click(within(app.container).getByRole("button", { name: "Open pack", exact: true }));
   expect(document.querySelectorAll(".pack-window")).toHaveLength(1);
   expect(document.querySelectorAll(".conversation-window")).toHaveLength(1);
-  expect(within(packWindow).getAllByRole("tab")).toHaveLength(2);
+  const reopened = screen.getByRole("dialog", { name: `${kind === "vocal" ? "Vocal" : kind === "sample" ? "Sample" : "Dub"} Pack: Night Sessions` });
+  expect(within(reopened).getAllByRole("tab")).toHaveLength(2);
 });
 
 it("adds shared tracks to the existing conversation tab group", () => {
@@ -482,7 +483,6 @@ it("mirrors pack-window playback globally even after focus leaves the window sys
         playPack: engine.playQueue, playNextDub: engine.playNextDub, playPreviousDub: engine.playPreviousDub } };
   });
   render(<App />);
-  fireEvent.click(screen.getByRole("tab", { name: "Packs", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Open pack", exact: true }));
   const window = screen.getByRole("dialog", { name: "Dub Pack: Night Sessions" });
   fireEvent.click(within(window).getAllByRole("button", { name: "Play", exact: true })[0]);
@@ -571,7 +571,6 @@ it.each(["dub", "sample", "vocal"] as const)("deletes an owned %s pack only afte
   mocks.request.mockResolvedValue(undefined);
   window.history.replaceState(null, "", kind === "vocal" ? "/#vocals" : kind === "sample" ? "/#samples" : "/#dubs");
   render(<App />);
-  fireEvent.click(screen.getByRole("tab", { name: "Packs", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Open pack", exact: true }));
   expect(document.querySelectorAll(".pack-window")).toHaveLength(1);
   const card = within(screen.getByRole("region", { name: "Community uploads" }));
@@ -593,7 +592,6 @@ it.each(["dub", "sample", "vocal"] as const)("opens the existing %s pack editor 
   mocks.request.mockImplementation(async (path: string) => path === "/api/packs/pack" ? { pack: owned } : { packs: [owned] });
   window.history.replaceState(null, "", kind === "vocal" ? "/#vocals" : kind === "sample" ? "/#samples" : "/#dubs");
   render(<App />);
-  fireEvent.click(screen.getByRole("tab", { name: "Packs", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Edit pack" }));
   expect(await screen.findByLabelText("Pack title")).toHaveValue(pack.title);
   expect(screen.getByLabelText("Pack type")).toHaveValue(kind);
@@ -604,7 +602,7 @@ it.each(["dub", "sample", "vocal"] as const)("opens the existing %s pack editor 
   expect(mocks.request.mock.calls.some(([, method]) => method === "POST")).toBe(false);
 });
 
-it.each(["dub", "sample", "vocal"] as const)("keeps %s packs out of the individual-file tab and shows their download statistics in Packs", async (kind) => {
+it.each(["dub", "sample", "vocal"] as const)("shows %s pack statistics in the mixed list without duplicate single cards or type tabs", async (kind) => {
   const owned = { ...pack, kind, zipDownloads: 3, items: pack.items.map(({ dub: item }) => ({ dub: { ...item, mediaKind: kind, downloads: 5 } })) };
   const data = community(null);
   data.state.dubs = owned.items.map(({ dub: item }) => item);
@@ -613,18 +611,15 @@ it.each(["dub", "sample", "vocal"] as const)("keeps %s packs out of the individu
   mocks.request.mockResolvedValue({ packs: [owned] });
   window.history.replaceState(null, "", kind === "vocal" ? "/#my-vocals" : kind === "sample" ? "/#my-samples" : "/#my-dubs");
   render(<App />);
-  expect(screen.queryByRole("button", { name: "Open pack" })).not.toBeInTheDocument();
-  expect(screen.queryByText("Night Sessions")).not.toBeInTheDocument();
-  expect(screen.getByText("Statistics for Night Drive")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Packs", exact: true }));
   const statistics = await screen.findByRole("region", { name: "Download statistics for Night Sessions" });
+  expect(screen.getByRole("button", { name: "Open pack" })).toBeVisible();
+  expect(screen.queryByText("Statistics for Night Drive")).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: /^(All|Dubs|Samples|Vocals|Singles|Packs)$/ })).not.toBeInTheDocument();
   expect(within(statistics).getByText("Whole-pack ZIP downloads")).toBeVisible();
   expect(within(statistics).getByText("3")).toBeVisible();
   expect(within(statistics).getByText("10")).toBeVisible();
   expect(within(statistics).getByRole("table", { name: kind === "vocal" ? "Individual vocal downloads" : kind === "sample" ? "Individual sample downloads" : "Individual track downloads" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Edit pack" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: kind === "vocal" ? "Vocals" : kind === "sample" ? "Samples" : "Dubs", exact: true }));
-  expect(screen.queryByRole("button", { name: "Open pack" })).not.toBeInTheDocument();
 });
 
 it.each([390, 1440])("opens a pack playlist without starting playback at width %i", (width) => {
@@ -633,7 +628,6 @@ it.each([390, 1440])("opens a pack playlist without starting playback at width %
   const data = community("one", "another-pack");
   mocks.community.mockReturnValue(data);
   render(<App />);
-  fireEvent.click(screen.getByRole("tab", { name: "Packs", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Open pack" }));
   expect(data.playPack).not.toHaveBeenCalled();
   const dialog = screen.getByRole("dialog", { name: "Dub Pack: Night Sessions" });
@@ -653,7 +647,6 @@ it("keeps the current track when the pack is already the active queue", () => {
   const data = community("one", "pack");
   mocks.community.mockReturnValue(data);
   render(<App />);
-  fireEvent.click(screen.getByRole("tab", { name: "Packs", exact: true }));
   const [openPack] = screen.getAllByRole("button", { name: "Open pack" });
   fireEvent.click(openPack);
   expect(data.playPack).not.toHaveBeenCalled();
@@ -670,7 +663,6 @@ it.each(["dub", "sample", "vocal"] as const)("automatically groups %s pack windo
   const label = kind === "vocal" ? "Vocal Pack" : kind === "sample" ? "Sample Pack" : "Dub Pack";
   mocks.community.mockReturnValue(data);
   render(<App />);
-  fireEvent.click(screen.getByRole("tab", { name: "Packs", exact: true }));
   const [first, next] = screen.getAllByRole("button", { name: "Open pack" });
   fireEvent.click(first);
   fireEvent.click(next);

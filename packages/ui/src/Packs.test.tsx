@@ -27,7 +27,7 @@ const pack: Pack = {
   items: [{ dub }], totalBytes: 1234, createdAt: "2026-11-10", updatedAt: "2026-11-10",
 };
 const artists = [{ id: "artist", name: "Amber" }];
-const editorProps = { pack, dubs: [dub], artists, approved: true, onSaved: vi.fn(), onClose: vi.fn(), onCommunityChange: vi.fn().mockResolvedValue(undefined) };
+const editorProps = { pack, dubs: [dub], artists, onSaved: vi.fn(), onClose: vi.fn(), onCommunityChange: vi.fn().mockResolvedValue(undefined) };
 const playback = { nowPlayingId: null, isPlaying: false, currentTime: 0, duration: 0, volume: 0.7, playbackError: null };
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
@@ -37,7 +37,7 @@ it.each(["sample", "dub", "vocal"] as const)("scopes the owned %s workspace and 
     ? { pack: { ...owned, id: "new", title: "Untitled pack" } }
     : { packs: [owned, { ...owned, id: "other-kind", kind: mediaKind === "sample" ? "dub" : "sample", title: "Other kind" },
       { ...owned, id: "other-owner", ownerUsername: "someone", title: "Other owner" }] });
-  render(<PackWorkspace mediaKind={mediaKind} username="amber" approved dubs={[dub]} artists={artists} buddies={[]} playback={playback}
+  render(<PackWorkspace mediaKind={mediaKind} username="amber" dubs={[dub]} artists={artists} buddies={[]} playback={playback}
     onPlay={vi.fn()} onPlayAll={vi.fn()} onSeek={vi.fn()} onVolume={vi.fn()}
     onDownloadDub={vi.fn()} onCommunityChange={vi.fn()} />);
   expect(await screen.findByText("Owned release", { exact: true })).toBeVisible();
@@ -55,6 +55,19 @@ it.each(["sample", "dub", "vocal"] as const)("scopes the owned %s workspace and 
 });
 
 describe("Pack editor", () => {
+  it.each(["dub", "sample", "vocal"] as const)("uses the shared exclusive A-List audience for an unapproved artist's %s draft", async (kind) => {
+    const empty = { ...pack, kind, licence: "Original works only", items: [] };
+    mocks.request.mockResolvedValue({ pack: { ...empty, distribution: "alist" } });
+    render(<PackEditor {...editorProps} pack={empty} dubs={[]} />);
+    expect(screen.getByRole("option", { name: "A-List" })).toBeEnabled();
+    fireEvent.change(screen.getByRole("combobox", { name: "Distribution" }), { target: { value: "alist" } });
+    expect(screen.getByText(/Appears in A-List only/)).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: /Public/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(mocks.request).toHaveBeenCalledWith("/api/packs/pack", "PATCH",
+      expect.objectContaining({ kind, distribution: "alist", aListPublic: false })));
+  });
+
   it.each(["dub", "sample", "vocal"] as const)("delivers a private %s release only on first publication, never on draft save", async (kind) => {
     const privateDub = { ...dub, distribution: "private" as const, mediaKind: kind };
     const draft = { ...pack, kind, distribution: "private" as const, licence: "Original works", items: [{ dub: privateDub }] };
@@ -136,7 +149,7 @@ describe("Pack editor", () => {
     mocks.request.mockImplementation(async (path: string) => ({ pack: path.endsWith("/tracks") ? uploaded : published }));
     const close = vi.fn(); const externalEdit = vi.fn(); const refresh = vi.fn().mockResolvedValue(undefined);
     render(<Workspace mode="explorer"><PackWindows withinLayer windows={[{ pack: published, openRequest: 0 }]} stack={[pack.id]} username="amber"
-      editor={{ dubs: [typedDub], artists, approved: true }} authenticated playback={playback} onPlay={vi.fn()} onPlayAll={vi.fn()}
+      editor={{ dubs: [typedDub], artists }} authenticated playback={playback} onPlay={vi.fn()} onPlayAll={vi.fn()}
       onSeek={vi.fn()} onVolume={vi.fn()} onDownloadDub={vi.fn()} onCommunityChange={refresh}
       onActivate={vi.fn()} onClose={close} onEdit={externalEdit} /></Workspace>);
     fireEvent.click(screen.getByRole("button", { name: "Open Workspace", exact: true }));
@@ -175,7 +188,7 @@ describe("Pack editor", () => {
     const published = { ...pack, status: "published" as const };
     mocks.request.mockRejectedValueOnce(new Error("Connection interrupted.")).mockResolvedValueOnce({ pack: { ...published, ownerUsername: "someone" } });
     render(<Workspace mode="explorer"><PackWindows withinLayer windows={[{ pack: published, openRequest: 0 }]} stack={[pack.id]} username="amber"
-      editor={{ dubs: [dub], artists, approved: true }} authenticated playback={playback} onPlay={vi.fn()} onPlayAll={vi.fn()}
+      editor={{ dubs: [dub], artists }} authenticated playback={playback} onPlay={vi.fn()} onPlayAll={vi.fn()}
       onSeek={vi.fn()} onVolume={vi.fn()} onDownloadDub={vi.fn()} onCommunityChange={vi.fn()}
       onActivate={vi.fn()} onClose={vi.fn()} onEdit={vi.fn()} /></Workspace>);
     fireEvent.click(screen.getByRole("button", { name: "Open Workspace", exact: true }));
@@ -224,7 +237,7 @@ describe("Pack editor", () => {
       }
       return { packs: [pack] };
     });
-    render(<PackWorkspace username="amber" approved dubs={[dub]} artists={artists} buddies={[]} playback={playback}
+    render(<PackWorkspace username="amber" dubs={[dub]} artists={artists} buddies={[]} playback={playback}
       onPlay={vi.fn()} onPlayAll={vi.fn()} onSeek={vi.fn()} onVolume={vi.fn()}
       onDownloadDub={vi.fn()} onCommunityChange={changed} />);
     fireEvent.click(await screen.findByRole("button", { name: "Delete pack", exact: true }));
@@ -253,7 +266,7 @@ describe("Pack editor", () => {
     const onOpenPack = vi.fn();
     const onPlayAll = vi.fn();
     mocks.request.mockResolvedValue({ packs: [pack] });
-    render(<PackWorkspace username="amber" approved dubs={[dub]} artists={artists} buddies={[]} playback={playback}
+    render(<PackWorkspace username="amber" dubs={[dub]} artists={artists} buddies={[]} playback={playback}
       onOpenPack={onOpenPack} onPlay={vi.fn()} onPlayAll={onPlayAll} onSeek={vi.fn()} onVolume={vi.fn()}
       onDownloadDub={vi.fn()} onCommunityChange={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "Open pack" }));
@@ -269,7 +282,7 @@ describe("Pack editor", () => {
     mocks.request.mockImplementation(async (path: string, method: string) => method === "PATCH"
       ? { pack: updated } : path === "/api/packs/pack" ? { pack: published }
         : { packs: [published, { ...published, id: "shared", title: "Someone else's pack", ownerUsername: "someone" }] });
-    render(<PackWorkspace username="amber" approved dubs={[typedDub]} artists={artists} buddies={[]} playback={playback}
+    render(<PackWorkspace username="amber" dubs={[typedDub]} artists={artists} buddies={[]} playback={playback}
       onPlay={vi.fn()} onPlayAll={vi.fn()} onSeek={vi.fn()} onVolume={vi.fn()}
       onDownloadDub={vi.fn()} onCommunityChange={onCommunityChange} />);
     const card = await screen.findByRole("heading", { name: pack.title });
@@ -298,7 +311,7 @@ describe("Pack editor", () => {
     const other = { ...pack, ownerUsername: "someone" };
     const onOpened = vi.fn();
     mocks.request.mockResolvedValue({ packs: [other] });
-    render(<PackWorkspace username="amber" approved dubs={[dub]} artists={artists} buddies={[]} playback={playback}
+    render(<PackWorkspace username="amber" dubs={[dub]} artists={artists} buddies={[]} playback={playback}
       editPack={other} onOpened={onOpened} onPlay={vi.fn()} onPlayAll={vi.fn()} onSeek={vi.fn()} onVolume={vi.fn()}
       onDownloadDub={vi.fn()} onCommunityChange={vi.fn()} />);
     await screen.findByRole("heading", { name: other.title });
@@ -481,7 +494,7 @@ describe("Pack editor", () => {
   it("loads the current saved pack before editing and lets failed loads be retried", async () => {
     const latest = { ...pack, title: "Latest saved title", description: "Latest saved description" };
     mocks.request.mockImplementation(async (path: string) => path === "/api/packs" ? { packs: [pack] } : Promise.reject(new Error("Connection interrupted")));
-    render(<PackWorkspace username="amber" approved dubs={[dub]} artists={artists} buddies={[]} playback={playback}
+    render(<PackWorkspace username="amber" dubs={[dub]} artists={artists} buddies={[]} playback={playback}
       onPlay={vi.fn()} onPlayAll={vi.fn()} onSeek={vi.fn()} onVolume={vi.fn()}
       onDownloadDub={vi.fn()} onCommunityChange={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "Edit pack" }));
@@ -669,7 +682,7 @@ describe("Pack viewing and discovery", () => {
   it("loads saved drafts and filters Dub versus Sample Packs", async () => {
     const sample = { ...pack, id: "sample", kind: "sample", title: "Drums" };
     mocks.request.mockImplementation(async (path: string) => path === "/api/packs/sample" ? { pack: sample } : { packs: [pack, sample] });
-    render(<PackWorkspace username="amber" approved dubs={[dub]} artists={artists} buddies={[]} playback={playback}
+    render(<PackWorkspace username="amber" dubs={[dub]} artists={artists} buddies={[]} playback={playback}
       onPlay={vi.fn()} onPlayAll={vi.fn()} onSeek={vi.fn()} onVolume={vi.fn()} onDownloadDub={vi.fn()} onCommunityChange={vi.fn()} />);
     await screen.findByRole("heading", { name: "Drums" });
     fireEvent.change(screen.getByLabelText("Pack type filter"), { target: { value: "sample" } });
@@ -682,7 +695,7 @@ describe("Pack viewing and discovery", () => {
 
   it("explains empty filtered pack results and clears the filters", async () => {
     mocks.request.mockResolvedValue({ packs: [pack] });
-    render(<PackWorkspace username="amber" approved dubs={[dub]} artists={artists} buddies={[]} playback={playback}
+    render(<PackWorkspace username="amber" dubs={[dub]} artists={artists} buddies={[]} playback={playback}
       onPlay={vi.fn()} onPlayAll={vi.fn()} onSeek={vi.fn()} onVolume={vi.fn()} onDownloadDub={vi.fn()} onCommunityChange={vi.fn()} />);
     await screen.findByRole("heading", { name: pack.title });
     fireEvent.change(screen.getByRole("searchbox", { name: "Search packs" }), { target: { value: "nothing" } });
@@ -693,7 +706,7 @@ describe("Pack viewing and discovery", () => {
 
   it("prevents adding duplicate or incompatible dubs from the pack picker", async () => {
     mocks.request.mockResolvedValue({ packs: [pack, { ...pack, id: "private", title: "Private pack", distribution: "private", items: [] }] });
-    render(<PackWorkspace username="amber" approved dubs={[dub]} artists={artists} buddies={[]} playback={playback} pendingDub={dub}
+    render(<PackWorkspace username="amber" dubs={[dub]} artists={artists} buddies={[]} playback={playback} pendingDub={dub}
       onPlay={vi.fn()} onPlayAll={vi.fn()} onSeek={vi.fn()} onVolume={vi.fn()} onDownloadDub={vi.fn()} onCommunityChange={vi.fn()} />);
     expect(await screen.findByRole("button", { name: "Already in pack" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Add selected dub" })).toBeDisabled();

@@ -84,11 +84,10 @@ it("starts without workspace UI and presents an ordinary upload dialog", () => {
 it.each(["dub", "sample", "vocal"] as const)("opens a %s in a normal detail dialog without autoplay or membership changes", async (kind) => {
   const data = community();
   data.state.dubs = [{ ...dub, mediaKind: kind }];
-  data.state.packs = kind === "sample" ? [{ ...pack, kind, items: [{ dub: data.state.dubs[0] }] }] : [];
+  data.state.packs = [];
   mocks.community.mockReturnValue(data);
   window.history.replaceState(null, "", `/#${kind === "vocal" ? "vocals" : kind === "sample" ? "samples" : "dubs"}`);
   render(<App />);
-  if (kind === "sample") fireEvent.click(screen.getByRole("tab", { name: "Samples", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: `Open ${kind}: ${dub.title}`, exact: true }));
   const detail = screen.getByRole("dialog", { name: `${kind === "dub" ? "Track" : kind === "sample" ? "Sample" : "Vocal"}: ${dub.title}` });
   expect(detail).toHaveClass("modal");
@@ -100,7 +99,6 @@ it("opens a pack with playback and owned editing without leaving the community a
   const data = community();
   mocks.community.mockReturnValue(data);
   render(<App />);
-  fireEvent.click(screen.getByRole("tab", { name: "Packs", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: /Open pack/ }));
   const detail = screen.getByRole("dialog", { name: pack.title, exact: true });
   expect(detail).toHaveClass("modal");
@@ -117,7 +115,6 @@ it("opens owned drafts in the native editor even though drafts are absent from t
   mocks.request.mockResolvedValue({ pack: draft, packs: [draft] });
   window.history.replaceState(null, "", "/#all-uploads");
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Packs", exact: true }));
   fireEvent.click(await screen.findByRole("button", { name: "Open pack", exact: true }));
   const editor = await screen.findByRole("textbox", { name: "Pack title" });
   expect(editor).toHaveValue(pack.title);
@@ -129,7 +126,6 @@ it("removes pack details and reports when a refreshed snapshot removes access", 
   const data = community();
   mocks.community.mockReturnValue(data);
   const app = render(<App />);
-  fireEvent.click(screen.getByRole("tab", { name: "Packs", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: /Open pack/ }));
   expect(screen.getByRole("dialog", { name: pack.title, exact: true })).toBeVisible();
   mocks.community.mockReturnValue({ ...data, state: { ...data.state, packs: [] } });

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createCommunityPostgres, readCommunityDatabaseConfig, validateCommunityState } from "../src/communityPostgres.mjs";
-import { createSeedState } from "../src/server.mjs";
+import { createSeedState, normalizeCommunityData } from "../src/server.mjs";
 import { createHash } from "node:crypto";
 import { inspectImport } from "../scripts/community-postgres.mjs";
 
@@ -59,11 +59,12 @@ test("community import preserves hashes, source bytes and ordered domain records
   assert.throws(() => validateCommunityState(state), /exact supported/);
 });
 
-test("community migration upgrades recognized v7/v8 checksums and rolls back unknown schemas", async () => {
+test("community migration upgrades recognized v7/v8/v9 checksums and rolls back unknown schemas", async () => {
   const original = (await readFile(new URL("../src/community-postgres.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
   const groups = (await readFile(new URL("../src/community-postgres-v8.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
-  for (const [version, known] of [[7, true], [8, true], [7, false], [8, false]]) {
-    const previousChecksum = createHash("sha256").update(original + (version === 8 ? groups : "")).digest("hex");
+  const accounts = (await readFile(new URL("../src/community-postgres-v9.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
+  for (const [version, known] of [[7, true], [8, true], [9, true], [7, false], [8, false], [9, false]]) {
+    const previousChecksum = createHash("sha256").update(original + (version >= 8 ? groups : "") + (version >= 9 ? accounts : "")).digest("hex");
     const storage = createCommunityPostgres({ name: "cre8_community_test_migration", connectionString: "postgres://localhost/cre8_community_test_migration" });
     const queries = [];
     let storedVersion = version;
@@ -82,11 +83,43 @@ test("community migration upgrades recognized v7/v8 checksums and rolls back unk
       },
       release() {},
     });
+
+    test("v9 public A-List migration preserves identities and approvals and cannot be reimported as public", () => {
+      const data = createSeedState();
+      data.schemaVersion = 9;
+      const artist = data.artists[0];
+      data.users[0].aListApproved = true;
+      const users = structuredClone(data.users);
+      data.dubs.push({
+        id: "exclusive", title: "Kept release", artistId: artist.id, uploaderId: artist.userId,
+        distribution: "alist", aListPublic: true, storedAudioName: "kept.wav", audioSource: "upload",
+        draftAudience: { distribution: "alist", aListPublic: true },
+      });
+      data.packs.push({
+        id: "kept-pack", ownerId: artist.userId, distribution: "alist", aListPublic: true,
+        dubIds: ["exclusive"], grants: [], licence: "Keep these terms", zipDownloads: 3,
+      });
+      const migrated = normalizeCommunityData(data);
+      assert.equal(migrated.schemaVersion, 10);
+      assert.deepEqual(migrated.users, users);
+      assert.equal(migrated.dubs[0].storedAudioName, "kept.wav");
+      assert.equal(migrated.dubs[0].aListPublic, false);
+      assert.equal(migrated.dubs[0].draftAudience.aListPublic, false);
+      assert.deepEqual(migrated.packs[0], {
+        id: "kept-pack", ownerId: artist.userId, distribution: "alist", aListPublic: false,
+        dubIds: ["exclusive"], grants: [], licence: "Keep these terms", zipDownloads: 3,
+      });
+      assert.doesNotThrow(() => validateCommunityState(migrated));
+      migrated.dubs[0].aListPublic = true;
+      assert.throws(() => validateCommunityState(migrated), /must be exclusive/);
+      assert.throws(() => normalizeCommunityData(migrated), /must be exclusive/);
+    });
     try {
       if (known) {
         await storage.migrate();
-        assert.ok(queries.some(({ sql }) => sql.includes("ADD CONSTRAINT records_collection_check") && sql.includes("groupConversations")));
-        assert.ok(queries.some(({ sql }) => sql.startsWith("UPDATE cre8_community.metadata SET data_schema = 9")));
+        assert.equal(queries.some(({ sql }) => sql.includes("ADD CONSTRAINT records_collection_check") && sql.includes("groupConversations")), version < 9);
+        assert.ok(queries.some(({ sql }) => sql.startsWith("UPDATE cre8_community.metadata SET data_schema = 10")));
+        assert.ok(queries.some(({ sql }) => sql.includes("jsonb_set(payload, '{aListPublic}', 'false'::jsonb)")));
         assert.equal(queries.at(-1).sql, "COMMIT");
         assert.equal(queries.some(({ sql }) => /DELETE|TRUNCATE/.test(sql)), false);
       } else {

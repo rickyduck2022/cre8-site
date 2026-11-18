@@ -3,9 +3,15 @@
   "title": "Recognise and play A-List releases",
   "description": "Identify orange A-List distribution and use the matching dark player with orange media controls.",
   "fixture": "community",
+  "entryPath": "/#dubs",
   "assets": { "audio": { "env": "GUIDE_AUDIO_PATH" } },
+  "setup": [
+    { "type": "click", "target": { "role": "button", "name": "Not now", "within": { "role": "region", "name": "Welcome to cre8" } } },
+    { "type": "waitFor", "target": { "role": "region", "name": "Welcome to cre8" }, "state": "hidden" }
+  ],
   "steps": [
-    { "caption": "1. A-List release cards use orange borders and audience badges, distinct from normal Dub releases.", "actions": [
+    { "caption": "1. Open A List in navigation to discover exclusive releases, marked by orange borders and badges.", "actions": [
+      { "type": "navigate", "destination": "alist" },
       { "type": "waitFor", "target": { "role": "article", "name": "Dub Pack: A-List Exclusives" }, "reveal": true }
     ] },
     { "caption": "2. Expand the release to browse its ordered tracks.", "actions": [
@@ -13,12 +19,13 @@
     ] },
     { "caption": "3. Open pack uses the dark A-List player with orange playback and waveform controls.", "actions": [
       { "type": "click", "target": { "role": "button", "name": "Open pack", "within": { "role": "article", "name": "Dub Pack: A-List Exclusives" } } },
-      { "type": "waitFor", "target": { "role": "dialog", "name": "Now playing" } }
+      { "type": "waitFor", "target": { "role": "dialog", "name": "A-List Exclusives" } }
     ] },
-    { "caption": "4. Public A-List releases can be shared externally. Restricted releases require approved access.", "actions": [
-      { "type": "click", "target": { "role": "button", "name": "Close", "within": { "role": "dialog", "name": "Now playing" } } }
+    { "caption": "4. A-List releases are exclusive to approved members. Artists retain access to their own releases.", "actions": [
+      { "type": "click", "target": { "role": "button", "name": "Close", "within": { "role": "dialog", "name": "A-List Exclusives" } } }
     ] },
     { "caption": "5. Artist approval and release audience are separate: an approved artist can publish worldwide too.", "actions": [
+      { "type": "navigate", "destination": "dubs" },
       { "type": "waitFor", "target": { "role": "article", "name": "Dub Pack: Night Sessions" }, "reveal": true }
     ] }
   ]

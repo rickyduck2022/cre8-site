@@ -30,7 +30,7 @@ export async function runGuideActions(page, actions, guide, variables, assets, {
         scope = page.getByRole("navigation", { name: "Main navigation", exact: true });
       }
       if (scope) {
-        const link = scope.locator(`a[href="#${destination}"]`);
+        const link = scope.locator(`a.navigation__item[href="#${destination}"]`);
         if (!await link.isVisible()) {
           await activate(link.locator("..").locator("..").getByRole("button", { name: / menu$/ }), guide);
         }

@@ -4,7 +4,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { App } from "../../../apps/web/src/app/App";
 import type { Dub, DubPack, LibraryDownload } from "@craft/ui";
 
-const upload = vi.hoisted(() => ({ addDub: vi.fn() }));
+const upload = vi.hoisted(() => ({ addDub: vi.fn(), distribution: "worldwide" as "worldwide" | "alist" }));
 const scope = vi.hoisted(() => ({
   approved: false, dubs: [] as Dub[], packs: [] as DubPack[], library: [] as LibraryDownload[],
   likes: new Set<string>(), feed: vi.fn(), search: vi.fn(),
@@ -43,7 +43,7 @@ vi.mock("@craft/ui", async (importOriginal) => {
     ProfileTemplate: ({ profile, onMessage }: { profile: { username: string }; onMessage: () => void }) => <div>Profile: {profile.username}<button onClick={onMessage}>Message Amber</button></div>,
     MessengerTemplate: ({ initialBuddyId }: { initialBuddyId: string }) => <div>Conversation: {initialBuddyId}</div>,
     DubUploadForm: ({ onSubmit }: ComponentProps<typeof actual.DubUploadForm>) => <button onClick={() => void onSubmit({
-      title: "New Dub", artistId: "me", tags: ["Jungle"], message: "", distribution: "worldwide",
+      title: "New Dub", artistId: "me", tags: ["Jungle"], message: "", distribution: upload.distribution,
     })}>Publish test dub</button>,
   };
 });
@@ -67,6 +67,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
   scope.approved = false; scope.dubs = []; scope.packs = []; scope.library = []; scope.likes = new Set();
+  upload.distribution = "worldwide";
   scope.feed.mockClear(); scope.search.mockClear();
 });
 
@@ -127,7 +128,7 @@ it.each(["alist", "alist-dubs", "alist-samples", "alist-vocals"])("shows approva
   expect(window.location.hash).toBe("#alist-application");
 });
 
-it.each(["alist", "alist-dubs", "alist-samples", "alist-vocals"])("scopes approved #%s files, packs and search without changing playback", (route) => {
+it.each(["alist", "alist-dubs", "alist-samples", "alist-vocals"])("opens approved #%s discovery from navigation and scopes files, packs and search", (route) => {
   scope.approved = true;
   scope.dubs = (["dub", "sample", "vocal"] as const).flatMap((mediaKind) => [
     { ...savedDub, id: mediaKind, mediaKind, distribution: "alist" as const },
@@ -138,8 +139,15 @@ it.each(["alist", "alist-dubs", "alist-samples", "alist-vocals"])("scopes approv
     description: "", licence: "", aListPublic: false, ownerUsername: "amber", ownerDisplayName: "Amber",
     items: [{ dub }], totalBytes: 0, createdAt: dub.uploadedAt, updatedAt: dub.uploadedAt,
   }));
-  window.history.replaceState(null, "", `/#${route}`);
+  window.history.replaceState(null, "", "/#dubs");
   render(<App />);
+  const label = route === "alist" ? "All A List Releases" : route === "alist-dubs" ? "A List Dubs" : route === "alist-samples" ? "A List Samples" : "A List Vocals";
+  const link = screen.getByRole("link", { name: new RegExp(`^${label}`) });
+  expect(link).toHaveClass("navigation__item--alist");
+  expect(link).toHaveAttribute("href", `#${route}`);
+  fireEvent.click(link);
+  expect(window.location.hash).toBe(`#${route}`);
+  expect(link).toHaveAttribute("aria-current", "page");
   const kind = route === "alist" ? undefined : route === "alist-dubs" ? "dub" : route === "alist-samples" ? "sample" : "vocal";
   const expected = scope.dubs.filter((dub) => dub.distribution === "alist" && (!kind || dub.mediaKind === kind));
   expect(scope.feed).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -147,6 +155,45 @@ it.each(["alist", "alist-dubs", "alist-samples", "alist-vocals"])("scopes approv
     aListOnly: true, showDistributionFilter: false,
   }));
   expect(scope.search).toHaveBeenLastCalledWith("", expect.anything(), true, "alist", kind);
+});
+
+it("removes A-List discovery links and shows the access guidance when approval is revoked", () => {
+  scope.approved = true;
+  window.history.replaceState(null, "", "/#alist");
+  const app = render(<App />);
+  expect(screen.getAllByRole("link", { name: /^(All A List Releases|A List Dubs|A List Samples|A List Vocals)/ })).toHaveLength(4);
+  scope.approved = false;
+  app.rerender(<App />);
+  expect(screen.queryByRole("link", { name: /^(All A List Releases|A List Dubs|A List Samples|A List Vocals)/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "A List access" })).toBeVisible();
+});
+
+it.each(["dub", "sample", "vocal"] as const)("keeps Worldwide %s discovery separate from A-List regardless of artist badge", (kind) => {
+  scope.approved = true;
+  const worldwide = { ...savedDub, id: "worldwide", mediaKind: kind, distribution: "worldwide" as const, artistAListApproved: true };
+  scope.dubs = [worldwide, { ...worldwide, id: "exclusive", distribution: "alist", artistAListApproved: false }];
+  scope.packs = scope.dubs.map((dub) => ({
+    id: `pack-${dub.id}`, title: dub.id, kind, status: "published", distribution: dub.distribution ?? "worldwide",
+    description: "", licence: "", aListPublic: false, ownerUsername: "amber", ownerDisplayName: "Amber",
+    items: [{ dub }], totalBytes: 0, createdAt: dub.uploadedAt, updatedAt: dub.uploadedAt,
+  }));
+  window.history.replaceState(null, "", `/#${kind}s`);
+  render(<App />);
+  expect(scope.feed).toHaveBeenLastCalledWith(expect.objectContaining({
+    dubs: [worldwide], packs: [scope.packs[0]], showDistributionFilter: false,
+  }));
+  expect(scope.search).toHaveBeenLastCalledWith("", expect.anything(), true, "worldwide", kind);
+});
+
+it("returns a non-A-List artist to their uploads after publishing to A-List", async () => {
+  upload.distribution = "alist";
+  upload.addDub.mockResolvedValue({ id: "exclusive", title: "New Dub", distribution: "alist" });
+  window.history.replaceState(null, "", "/#dubs");
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "Upload" }));
+  fireEvent.click(screen.getByRole("button", { name: "Publish test dub" }));
+  await waitFor(() => expect(window.location.hash).toBe("#my-dubs"));
+  expect(screen.queryByRole("region", { name: "A List access" })).not.toBeInTheDocument();
 });
 
 it("unions downloaded and liked vault membership, retaining real dates and pruning unlike/access changes", () => {
@@ -157,7 +204,7 @@ it("unions downloaded and liked vault membership, retaining real dates and pruni
   window.history.replaceState(null, "", "/#my-dub-vault");
   const app = render(<App />);
   expect(screen.getAllByRole("region", { name: "Audio player: Downloaded Dub" })).toHaveLength(1);
-  expect(screen.getByRole("list", { name: "Downloaded and liked tracks" }).querySelector(".dub-card-list__downloaded")).toHaveAttribute("datetime", "2026-11-03T12:00:00Z");
+  expect(screen.getByRole("list", { name: "Library releases" }).querySelector(".dub-card-list__downloaded")).toHaveAttribute("datetime", "2026-11-03T12:00:00Z");
   expect(screen.getByRole("region", { name: "Audio player: Liked Only" }).closest("li")?.querySelector(".dub-card-list__downloaded")).toBeNull();
   expect(screen.queryByRole("region", { name: "Audio player: Not Saved" })).not.toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Audio player: Saved Sample" })).not.toBeInTheDocument();

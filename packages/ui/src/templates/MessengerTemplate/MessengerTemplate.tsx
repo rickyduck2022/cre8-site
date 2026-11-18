@@ -228,12 +228,12 @@ export function MessengerTemplate({
   const visibleBuddies = buddies.slice(0, visibleBuddyCount);
   const visibleConversations = conversationBuddies.slice(0, visibleConversationCount);
   const filteredDubs = shareableDubs.filter((dub) =>
-    (dub.distribution !== "alist" || dub.aListPublic === true || selectedBuddy?.aListApproved === true)
+    (dub.distribution !== "alist" || selectedBuddy?.aListApproved === true)
     && [dub.title, dub.artist].some((value) => value.toLocaleLowerCase().includes(shareQuery.trim().toLocaleLowerCase())),
   );
   const visibleDubs = filteredDubs.slice(0, visibleDubCount);
   const filteredPacks = shareablePacks.filter((pack) => pack.status === "published"
-    && (pack.distribution !== "alist" || pack.aListPublic || selectedBuddy?.aListApproved)
+    && (pack.distribution !== "alist" || selectedBuddy?.aListApproved)
     && [pack.title, pack.description].some((value) => value.toLocaleLowerCase().includes(shareQuery.trim().toLocaleLowerCase())));
 
   useEffect(() => {

@@ -229,7 +229,7 @@ test("missing mail configuration is explicit and legacy logins/uploads survive m
   for (const user of data.users) { delete user.isArtist; delete user.legacyUploadAccess; delete user.credentialVersion; }
   const previous = data.users[0].passwordHash;
   normalizeCommunityData(data);
-  assert.equal(data.schemaVersion, 9);
+  assert.equal(data.schemaVersion, 10);
   assert.equal(data.users[0].passwordHash, previous);
   assert.equal(data.users[0].legacyUploadAccess, true);
   assert.equal(data.users[0].email, undefined);

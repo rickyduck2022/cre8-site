@@ -242,9 +242,9 @@ test("responsive navigation opens More only for secondary mobile sections", asyn
   assert.deepEqual(calls, [
     ["navigation", "Main sections"], 'a[href="#samples"]', "tap",
     ["navigation", "Main sections"], ["button", "More"], "tap",
-    ["dialog", "Navigation"], 'a[href="#my-dub-vault"]', "tap",
+    ["dialog", "Navigation"], 'a.navigation__item[href="#my-dub-vault"]', "tap",
     ["navigation", "Main sections"], ["button", "More"], "tap",
-    ["dialog", "Navigation"], 'a[href="#my-dubs"]', "tap",
+    ["dialog", "Navigation"], 'a.navigation__item[href="#my-dubs"]', "tap",
   ]);
 });
 
@@ -267,7 +267,7 @@ for (const hasTouch of [false, true]) {
       { type: "navigate", destination: "my-sample-vault" },
     ], { hasTouch }, {}, {}, { paced: false });
     assert.deepEqual(calls, [
-      ...(hasTouch ? ["more"] : []), 'a[href="#my-sample-vault"]', "expand", "select",
+      ...(hasTouch ? ["more"] : []), 'a.navigation__item[href="#my-sample-vault"]', "expand", "select",
     ]);
   });
 }

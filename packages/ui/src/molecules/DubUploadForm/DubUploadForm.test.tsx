@@ -70,7 +70,7 @@ describe("DubUploadForm", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("submits public A-List visibility on upload and offers the right recipients on edit", async () => {
+  it("lets an artist publish exclusive A-List files and restricts edit recipients to members", async () => {
     const file = new File(["audio"], "track.wav", { type: "audio/wav" });
     vi.stubGlobal("FormData", class {
       get(name: string) {
@@ -81,14 +81,12 @@ describe("DubUploadForm", () => {
     const onSubmit = vi.fn().mockResolvedValue(false);
     const members = [{ ...buddies[1], id: "member:user-2", aListApproved: true }];
     const props = { artists: [{ id: "artist-1", name: "Artist" }], buddies, aListMembers: members, onCancel: vi.fn(), onSubmit };
-    const { container, unmount } = render(<DubUploadForm {...props} aListApproved />);
+    const { container, unmount } = render(<DubUploadForm {...props} />);
     fireEvent.change(screen.getByRole("combobox", { name: "Distribution" }), { target: { value: "alist" } });
-    const publicCheckbox = screen.getByRole("checkbox", { name: /Public/ });
-    expect(publicCheckbox).not.toBeChecked();
-    fireEvent.click(publicCheckbox);
+    expect(screen.queryByRole("checkbox", { name: /Public/ })).not.toBeInTheDocument();
     fireEvent.submit(container.querySelector("form")!);
     await act(async () => {});
-    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ distribution: "alist", aListPublic: true }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ distribution: "alist", aListPublic: false }));
     unmount();
     const dub: Dub = { id: "dub", title: "Track", artist: "Artist", artistId: "artist-1", uploader: "artist", uploaderDisplayName: "Artist", uploadedAt: "", bpm: 0, genre: "Jungle", duration: "1:00", likes: 0, downloads: 0, artwork: "", message: "", distribution: "alist" };
     const edit = render(<DubUploadForm {...props} initialDub={dub} />);
@@ -98,17 +96,12 @@ describe("DubUploadForm", () => {
     fireEvent.submit(edit.container.querySelector("form")!);
     await act(async () => {});
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ aListPublic: false, buddyIds: ["member:user-2"] }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /Public/ }));
-    expect(screen.getByRole("checkbox", { name: /Meladee/ })).toBeVisible();
-    expect(screen.getByRole("checkbox", { name: /Holik/ })).not.toBeChecked();
   });
-  it("allows private and worldwide uploads but reserves A-List for approved members", () => {
+  it("offers every audience without requiring publishing artists to be A-List members", () => {
     const props = { artists: [{ id: "artist-1", name: "Artist" }], onCancel: vi.fn(), onSubmit: vi.fn() };
-    const { rerender } = render(<DubUploadForm {...props} />);
+    render(<DubUploadForm {...props} />);
     expect(screen.getByRole("combobox", { name: "Distribution" })).toHaveValue("worldwide");
     expect(screen.getByRole("option", { name: /Private/ })).toBeEnabled();
-    expect(screen.getByRole("option", { name: /A-List/ })).toBeDisabled();
-    rerender(<DubUploadForm {...props} aListApproved />);
     expect(screen.getByRole("option", { name: /A-List/ })).toBeEnabled();
   });
 

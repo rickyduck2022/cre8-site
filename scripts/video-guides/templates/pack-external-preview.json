@@ -5,12 +5,11 @@
   "fixture": "community",
   "assets": { "audio": { "env": "GUIDE_AUDIO_PATH" } },
   "steps": [
-    { "caption": "1. Open Your Samples and select Packs to manage a public Sample Pack.", "actions": [
-      { "type": "navigate", "destination": "my-samples" },
-      { "type": "click", "target": { "role": "button", "name": "Packs" } }
+    { "caption": "1. Open My Uploaded Samples to manage singles and Sample Packs together.", "actions": [
+      { "type": "navigate", "destination": "my-samples" }
     ] },
     { "caption": "2. Open Jungle Toolkit. Its page includes the playlist and usage licence.", "actions": [
-      { "type": "fill", "target": { "label": "Search packs" }, "value": "Jungle Toolkit" },
+      { "type": "fill", "target": { "role": "searchbox", "name": "Search your samples" }, "value": "Jungle Toolkit" },
       { "type": "click", "target": { "role": "button", "name": "Open pack" } }
     ] },
     { "caption": "3. Choose Share pack, then External link.", "actions": [

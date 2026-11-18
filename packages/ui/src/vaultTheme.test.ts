@@ -21,5 +21,5 @@ it("keeps the descriptor header's mobile search usable without changing default 
   expect(css).toContain(".app-header--described .app-header__search");
   expect(css).toMatch(/grid-column: 1 \/ -1;\s+grid-row: 2;/);
   const dashboard = readFileSync(resolve("src", "templates", "DashboardTemplate", "DashboardTemplate.css"), "utf8");
-  expect(dashboard).toContain(".dashboard-template__header { min-width: 0; }");
+  expect(dashboard).toMatch(/\.dashboard-template__header\s*\{[^}]*min-width:\s*0;/);
 });

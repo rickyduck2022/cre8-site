@@ -156,25 +156,16 @@ it("does not automatically highlight destination navigation, disabled controls o
   expect(view.baseElement.querySelectorAll(".tutorial-focus-outline")).toHaveLength(0);
   expect(mask(view.baseElement)).not.toContain('fill="black"');
 });
-it.each([false, true])("targets only the next collection tab with or without the mobile header portal (mobile=%s)", (mobile) => {
+it.each([false, true])("targets real collection navigation without requiring removed type tabs (mobile=%s)", (mobile) => {
   const view = render(<div className={mobile ? "collection-header" : "latest-dubs-template"}>
-    <div className="vault-view-switch">
-      <button role="tab" id="sample-packs" data-x="100" data-y="100" data-width="100" data-height="40">Packs</button>
-      <button role="tab" id="sample-files" data-x="200" data-y="100" data-width="100" data-height="40">Samples</button>
-    </div>
-    <TutorialFocus step={{ ...step, focusTargets: onboardingLessons[0].steps[0].requirements![1].focusTargets }} />
+    <nav className="navigation">
+      <a className="navigation__item" href="#dubs" data-x="200" data-y="100" data-width="100" data-height="40">Dub Vault</a>
+      <a className="navigation__item" href="#samples" data-x="100" data-y="100" data-width="100" data-height="40">Sample Vault</a>
+    </nav>
+    <TutorialFocus step={{ ...step, focusTargets: onboardingLessons[0].steps[0].requirements![0].focusTargets }} />
   </div>);
   expect(view.baseElement.querySelectorAll(".tutorial-focus-outline")).toHaveLength(1);
   expect(view.baseElement.querySelector(".tutorial-focus-outline")).toHaveStyle({ left: "196px" });
-  view.rerender(<div className={mobile ? "collection-header" : "latest-dubs-template"}>
-    <div className="vault-view-switch">
-      <button role="tab" id="sample-packs" data-x="100" data-y="100" data-width="100" data-height="40">Packs</button>
-      <button role="tab" id="sample-files" data-x="200" data-y="100" data-width="100" data-height="40">Samples</button>
-    </div>
-    <TutorialFocus step={{ ...step, focusTargets: onboardingLessons[0].steps[0].requirements![2].focusTargets }} />
-  </div>);
-  expect(view.baseElement.querySelectorAll(".tutorial-focus-outline")).toHaveLength(1);
-  expect(view.baseElement.querySelector(".tutorial-focus-outline")).toHaveStyle({ left: "96px" });
 });
 it("keeps a control's container sharp but outlines only the selected prominent trigger", () => {
   const view = render(<>
@@ -353,7 +344,7 @@ it("declares result regions for every guided action, including owned files and t
     <div className="dashboard-template__content"><section className="my-dubs-template__list" /></div>
     <section className="audio-player app-player" />
   </>);
-  expect(view.container.querySelectorAll(onboardingLessons[0].steps[1].requirements![1].resultTargets!.join(","))).toHaveLength(1);
+  expect(view.container.querySelectorAll(onboardingLessons[0].steps[1].requirements![0].resultTargets!.join(","))).toHaveLength(1);
   expect(view.container.querySelectorAll(onboardingLessons[1].steps[2].requirements![0].resultTargets!.join(","))).toHaveLength(1);
 });
 it("temporarily makes unrelated floating workspace controls inert without changing their state", () => {

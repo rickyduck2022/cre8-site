@@ -537,8 +537,8 @@ export function WindowLayer({ children, className = "", initialWorkspace, onWork
     saved.entries.sort((a, b) => a.order - b.order).forEach((item) => {
       const entry = windows.find((entry) => entry.id === item.id);
       if (!entry) return;
-      entry.restoreLayout(item.frame, item.restoreFrame, item.minimized);
       entry.activate();
+      entry.restoreLayout(item.frame, item.restoreFrame, item.minimized);
     });
     setUndo(null);
     setWindows((current) => current.map((entry) => ({ ...entry,
@@ -1167,7 +1167,7 @@ export function FloatingWindowView({ windowId, groupWith, title: originalTitle, 
     .map((entry) => layout.groups[entry.id] ?? entry.id))] : [];
   const dockIndex = Math.max(0, dockGroups.indexOf(groupId ?? titleId));
   const dockHeight = (viewport.height - 16 - Math.max(0, dockGroups.length - 1) * 8) / Math.max(1, dockGroups.length);
-  const cascadeOffset = offset;
+  const cascadeOffset = groupId && layout ? layout.initialOffset(groupId) : offset;
   const style: CSSProperties = {
     zIndex: minimized && !mobile ? (layout?.windows.length ?? order + 1) * 2 + stackIndex + 1 : order * 2 + 1,
     ...(placement === "floating" && !mobile ? {

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, CardActions, DubPackIdentity, DubPackStatistics, PackEditorActions, PackPlaybackButton, SearchField, VaultLabel, getDubSearchFilterCount, matchesOwnedPack, type DubSearchFilters, type PackQueueControls, type ArtistOption, type Buddy, type Dub, type MediaKind, type OnPrivatePublished } from "@craft/ui";
-import { Folder } from "@craft/icons";
+import { Button, SearchField, VaultLabel, getDubSearchFilterCount, matchesOwnedPack, type DubSearchFilters, type PackQueueControls, type ArtistOption, type Buddy, type Dub, type MediaKind, type OnPrivatePublished } from "@craft/ui";
 import { PackEditor } from "./PackEditor";
 import { PackView, type PackPlayback } from "./PackView";
-import { canAddDubToPack, packRequest, packTypeLabel, type Pack } from "../services/packs";
+import { OwnedPackCard } from "./OwnedPackCard";
+import { packRequest, type Pack } from "../services/packs";
 import "./Packs.css";
 
 interface Props extends PackQueueControls {
@@ -14,7 +14,6 @@ interface Props extends PackQueueControls {
   onCollectionLoadingChange?: (loading: boolean) => void;
   onClearCollectionSearch?: () => void;
   username: string;
-  approved: boolean;
   dubs: Dub[];
   communityPacks?: Pack[];
   artists: ArtistOption[];
@@ -142,7 +141,7 @@ export function PackWorkspace(props: Props) {
       : editing && editorError ? <section aria-label="Pack editor unavailable"><p role="alert">{editorError}</p>
         <Button onClick={() => void edit(selected)}>Retry loading pack</Button>
         <Button variant="tertiary" onClick={() => setEditing(false)}>Back to pack</Button></section>
-      : editing ? <PackEditor key={selected.id} pack={selected} creating={creatingPack} dubs={props.dubs.filter((dub) => dub.uploader === props.username)} artists={props.artists} approved={props.approved}
+      : editing ? <PackEditor key={selected.id} pack={selected} creating={creatingPack} dubs={props.dubs.filter((dub) => dub.uploader === props.username)} artists={props.artists}
       onBusyChange={setEditorBusy} onDirtyChange={props.onDirtyChange}
       buddies={props.buddies} onPrivatePublished={props.onPrivatePublished}
       onCommunityChange={props.onCommunityChange} onClose={() => {
@@ -175,55 +174,38 @@ export function PackWorkspace(props: Props) {
       {hasFilters && <Button variant="secondary" onClick={clearFilters}>Show all packs</Button>}
     </div>}
     {!loading && !error && filtered.length > 0 && <p className="pack-muted" role="status">{filtered.length} {filtered.length === 1 ? "pack" : "packs"}</p>}
-    <ul className="pack-grid">{filtered.map((pack) => {
-      const alreadyAdded = Boolean(props.pendingDub && pack.items.some(({ dub }) => dub.id === props.pendingDub?.id));
-      const compatible = !props.pendingDub || canAddDubToPack(pack, props.pendingDub);
-      return <li key={pack.id}><article className={`pack-card vault-panel media-kind--${pack.kind}`} aria-label={`${packTypeLabel(pack.kind)}: ${pack.title}`}>
-        <DubPackIdentity pack={pack} compact />
-        <PackPlaybackButton kind={pack.kind} fullWidth disabled={(pack.status !== "published" && pack.ownerUsername !== props.username) || !pack.items.length}
-          playing={props.activePackId === pack.id && props.playback.isPlaying}
-          onClick={() => {
-            const tracks = pack.items.map(({ dub }) => dub);
-            if (props.onActivateQueue?.(tracks, pack.id) === false) return;
-            const current = props.activePackId === pack.id ? tracks.find((dub) => dub.id === props.playback.nowPlayingId) : undefined;
-            if (current) props.onPlay(current);
-            else props.onPlayAll(tracks, pack.id);
-          }} />
-        <CardActions title={pack.title} className="pack-toolbar">
-          {props.pendingDub && pack.ownerUsername === props.username && <Button variant="secondary" disabled={pending || alreadyAdded || !compatible} onClick={async () => {
-            if (creating.current) return;
-            creating.current = true; setPending(true); setError("");
-            try {
-              const dub = props.pendingDub;
-              if (!dub) throw new Error("Choose a dub to add first.");
-              const requiresConfirmation = pack.status === "published" && pack.distribution === "private" && Boolean(pack.grants?.length);
-              if (requiresConfirmation && !window.confirm("Grant existing pack recipients access to this newly added dub?")) return;
-              const { pack: updated } = await packRequest<{ pack: Pack }>(`/api/packs/${pack.id}`, "PATCH", {
-                dubIds: [...new Set([...pack.items.map(({ dub }) => dub.id), dub.id])], confirmNewAccess: requiresConfirmation,
-              });
-              await props.onCommunityChange();
-              setPacks((current) => current.map((item) => item.id === updated.id ? updated : item));
-              setSelected(updated); props.onOpened?.();
-            } catch (failure) { setError(failure instanceof Error ? failure.message : "The dub could not be added."); }
-            finally { creating.current = false; setPending(false); }
-          }}>{alreadyAdded ? "Already in pack" : "Add selected dub"}</Button>}
-          <Button variant="primary" leadingIcon={<Folder aria-hidden="true" />} onClick={() => {
-            if (props.onOpenPack) props.onOpenPack(pack);
-            else { setSelected(pack); setEditing(false); }
-          }}>Open pack</Button>
-        </CardActions>
-        {pack.ownerUsername === props.username && <PackEditorActions title={pack.title} disabled={pending}
-          onEdit={() => props.onEditPack ? props.onEditPack(pack) : void edit(pack)} onDelete={async () => {
-            if (props.onDeletePack) await props.onDeletePack(pack);
-            else {
-              await packRequest(`/api/packs/${encodeURIComponent(pack.id)}`, "DELETE");
-              await props.onCommunityChange();
-            }
-            await refresh();
-          }} />}
-        {props.pendingDub && pack.ownerUsername === props.username && !compatible && <p className="pack-muted">This pack has an incompatible media type or audience.</p>}
-        {pack.ownerUsername === props.username && <DubPackStatistics pack={pack} />}
-      </article></li>;
-    })}</ul>
+    <ul className="pack-grid">{filtered.map((pack) => <li key={pack.id}>
+      <OwnedPackCard pack={pack} username={props.username} playback={props.playback}
+        activePackId={props.activePackId} onActivateQueue={props.onActivateQueue}
+        onPlay={props.onPlay} onPlayAll={props.onPlayAll} pending={pending} pendingDub={props.pendingDub}
+        onAddPendingDub={async (target, dub) => {
+          if (creating.current) return;
+          creating.current = true; setPending(true); setError("");
+          try {
+            const requiresConfirmation = target.status === "published" && target.distribution === "private" && Boolean(target.grants?.length);
+            if (requiresConfirmation && !window.confirm("Grant existing pack recipients access to this newly added dub?")) return;
+            const { pack: updated } = await packRequest<{ pack: Pack }>(`/api/packs/${target.id}`, "PATCH", {
+              dubIds: [...new Set([...target.items.map(({ dub: item }) => item.id), dub.id])], confirmNewAccess: requiresConfirmation,
+            });
+            await props.onCommunityChange();
+            setPacks((current) => current.map((item) => item.id === updated.id ? updated : item));
+            setSelected(updated); props.onOpened?.();
+          } catch (failure) { setError(failure instanceof Error ? failure.message : "The dub could not be added."); }
+          finally { creating.current = false; setPending(false); }
+        }}
+        onOpenPack={(target) => {
+          if (props.onOpenPack) props.onOpenPack(target);
+          else { setSelected(target); setEditing(false); }
+        }}
+        onEditPack={(target) => props.onEditPack ? props.onEditPack(target) : void edit(target)}
+        onDeletePack={async (target) => {
+          if (props.onDeletePack) await props.onDeletePack(target);
+          else {
+            await packRequest(`/api/packs/${encodeURIComponent(target.id)}`, "DELETE");
+            await props.onCommunityChange();
+          }
+          await refresh();
+        }} />
+    </li>)}</ul>
   </section>;
 }

@@ -42,8 +42,9 @@ moving keyboard focus or repeatedly overriding deliberate scrolling.
 
 The introductory lesson now has three distinct domain journeys: Dubs, Samples,
 then Vocals. Each visits its discovery vault, own uploads and received shares.
-Vault and upload steps compare files and packs; received shares are one combined
-collection, so no nonexistent Files/Packs action is required there. The guide
+Vault, upload and received-share steps require visiting their actual collections.
+Every collection combines standalone singles and packs without release-type
+tabs; no lesson requires clicking a removed Files/Packs control. The guide
 explains that the layout repeats but the collections are separate. A domain-skip
 button moves past the remaining steps for that domain without awarding completion;
 Back/replay remain available. No uploads or shares are needed for this lesson.

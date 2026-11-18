@@ -101,7 +101,7 @@ describe("DubSearch", () => {
     for (const [label, variant, description, selected] of [
       ["Worldwide", "worldwide", "Open to the community", true],
       ["Private", "private", "Your own & shared with you", false],
-      ["A-List", "alist", "Exclusive & public A-List releases", true],
+      ["A-List", "alist", "Exclusive A-List releases", true],
     ] as const) {
       const checkbox = within(audience).getByRole("checkbox", { name: label });
       expect(checkbox).toHaveAccessibleDescription(description);

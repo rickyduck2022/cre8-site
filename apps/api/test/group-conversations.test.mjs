@@ -75,7 +75,7 @@ test("groups reserve exactly 20 places, reject stale invitations and migrate wit
   old.conversations.push({ id: "direct", ownerId: user.id, buddyId: "friend-user-holik", messages: [] });
   const direct = structuredClone(old.conversations);
   normalizeCommunityData(old);
-  assert.equal(old.schemaVersion, 9);
+  assert.equal(old.schemaVersion, 10);
   assert.deepEqual(old.groupConversations, []);
   assert.deepEqual(old.conversations, direct);
 });

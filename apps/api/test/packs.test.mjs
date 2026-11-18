@@ -6,14 +6,15 @@ import { test } from "node:test";
 import { createApiServer, initializeData } from "../src/server.mjs";
 import { createTestAccountEmail, attachTestMailbox, detachTestMailbox, verifyTestAccount } from "./helpers/accountMail.mjs";
 
-async function startServer({ approveOwner = false } = {}) {
+async function startServer({ approveOwner = false, approveViewer = false } = {}) {
   const mailbox = createTestAccountEmail();
   const directory = resolve("apps/api/data", `.pack-test-${randomUUID()}`);
   mkdirSync(directory, { recursive: true });
-  if (approveOwner) {
+  if (approveOwner || approveViewer) {
     const dataPath = join(directory, "community.json");
     const data = initializeData(dataPath, join(directory, "audio"));
-    data.users.find((user) => user.username === "meladee").aListApproved = true;
+    if (approveOwner) data.users.find((user) => user.username === "meladee").aListApproved = true;
+    if (approveViewer) data.users.find((user) => user.username === "holik").aListApproved = true;
     writeFileSync(dataPath, JSON.stringify(data));
   }
   const server = createApiServer({
@@ -96,6 +97,71 @@ async function uploadArtwork(baseUrl, cookie) {
   assert.equal(response.status, 201);
   return (await response.json()).uploadId;
 }
+
+test("unapproved artists publish all A-List pack kinds without granting outsiders access", async () => {
+  const context = await startServer({ approveViewer: true });
+  try {
+    const owner = await login(context.baseUrl, "meladee", "meladee");
+    const viewer = await login(context.baseUrl, "holik", "holik");
+    const outsider = await register(context.baseUrl, `alist-pack-${randomUUID().slice(0, 8)}`);
+    const snapshot = async (cookie) => (await (await api(context.baseUrl, cookie, "/api/community")).json());
+    const owned = await snapshot(owner);
+    assert.equal(owned.member.aListApproved, false);
+    const artistId = owned.artists[0].id;
+    for (const kind of ["dub", "sample", "vocal"]) {
+      assert.equal((await api(context.baseUrl, owner, "/api/packs", "POST", {
+        kind, distribution: "alist", aListPublic: true,
+      })).status, 400);
+      const created = await api(context.baseUrl, owner, "/api/packs", "POST", {
+        title: `Exclusive ${kind}`, kind, distribution: "alist", licence: "Original works only",
+        artworkUploadId: undefined,
+      });
+      assert.equal(created.status, 201);
+      const { pack } = await created.json();
+      const path = `/api/packs/${pack.id}`;
+      const changed = await api(context.baseUrl, owner, path, "PATCH", {
+        artworkUploadId: await uploadArtwork(context.baseUrl, owner),
+      });
+      assert.equal(changed.status, 200);
+      const added = await api(context.baseUrl, owner, `${path}/tracks`, "POST", {
+        title: `${kind} file`, artistId, uploadId: await uploadAudio(context.baseUrl, owner),
+        durationSeconds: 12, requestId: randomUUID(),
+      });
+      assert.equal(added.status, 201);
+      assert.equal((await api(context.baseUrl, viewer, path)).status, 404);
+      assert.equal((await api(context.baseUrl, owner, `${path}/publish`, "POST", {})).status, 200);
+      const published = (await (await api(context.baseUrl, owner, path)).json()).pack;
+      const dub = published.items[0].dub;
+      assert.equal(dub.mediaKind, kind);
+      assert.equal(dub.distribution, "alist");
+      for (const cookie of [owner, viewer]) {
+        assert.ok((await snapshot(cookie)).packs.some((item) => item.id === pack.id));
+        assert.equal((await api(context.baseUrl, cookie, published.artworkUrl)).status, 200);
+        assert.equal((await api(context.baseUrl, cookie, dub.audioUrl)).status, 200);
+        const download = await api(context.baseUrl, cookie, `${path}/download`, "POST", {});
+        assert.equal(download.status, 200);
+        const archive = await api(context.baseUrl, cookie, (await download.json()).downloadUrl);
+        assert.equal(archive.status, 200);
+        await archive.arrayBuffer();
+        assert.equal((await api(context.baseUrl, cookie, `/api/public/packs/${pack.id}`)).status, 200);
+      }
+      for (const cookie of [null, outsider]) {
+        for (const resource of [path, `/api/public/packs/${pack.id}`, published.artworkUrl, dub.audioUrl]) {
+          assert.ok([401, 404].includes((await api(context.baseUrl, cookie, resource)).status));
+        }
+        assert.ok([401, 404].includes((await api(context.baseUrl, cookie, `${path}/download`, "POST", {})).status));
+      }
+      assert.equal((await snapshot(outsider)).packs.some((item) => item.id === pack.id), false);
+      const worldwide = await api(context.baseUrl, viewer, `/api/dubs/search?distribution=feed&mediaKind=${kind}`);
+      assert.equal((await worldwide.json()).dubs.some((item) => item.id === dub.id), false);
+      const exclusive = await api(context.baseUrl, viewer, `/api/dubs/search?distribution=alist&mediaKind=${kind}`);
+      assert.ok((await exclusive.json()).dubs.some((item) => item.id === dub.id));
+    }
+  } finally {
+    await context.close();
+    rmSync(context.directory, { recursive: true, force: true });
+  }
+});
 
 test("owned draft files are available for playback without leaking into discovery or other accounts", async () => {
   const context = await startServer();

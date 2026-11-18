@@ -21,6 +21,13 @@ beforeAll(() => {
 afterEach(cleanup);
 
 describe("ShareDubDialog", () => {
+  it("only offers approved recipients for A-List even when a legacy public flag is supplied", () => {
+    render(<ShareDubDialog dub={{ ...dub, distribution: "alist", aListPublic: true }}
+      buddies={[buddies[0], { ...buddies[1], aListApproved: true }]}
+      onClose={vi.fn()} onFindFriends={vi.fn()} onOpenChat={vi.fn()} onPlay={vi.fn()} onSendMessage={vi.fn()} />);
+    expect(screen.getByRole("checkbox", { name: /Holik/ })).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: /Meladee/ })).not.toBeInTheDocument();
+  });
   it("lets the uploader save a preview length for all links and guards duplicate saves and dismissal", async () => {
     let finish!: () => void;
     const update = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
@@ -91,7 +98,7 @@ describe("ShareDubDialog", () => {
   });
 
   it.each([
-    ["worldwide", false, true], ["alist", true, true], ["alist", false, false], ["private", true, false],
+    ["worldwide", false, true], ["alist", true, false], ["alist", false, false], ["private", true, false],
   ] as const)("keeps external eligibility separate from friend sharing for %s/%s", (distribution, aListPublic, eligible) => {
     expect(canShareDubExternally({ ...dub, distribution, aListPublic })).toBe(eligible);
     render(<ShareDubDialog dub={{ ...dub, distribution, aListPublic }} buddies={buddies}

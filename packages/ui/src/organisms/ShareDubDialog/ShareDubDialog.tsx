@@ -17,7 +17,7 @@ export function canShareDub(dub: Dub, username: string): boolean {
 }
 
 export function canShareDubExternally(dub: Dub): boolean {
-  return dub.distribution === "worldwide" || (dub.distribution === "alist" && dub.aListPublic === true);
+  return dub.distribution === "worldwide";
 }
 
 export interface ShareDubDialogProps {
@@ -46,8 +46,8 @@ export interface ShareDubDialogProps {
 export function ShareDubDialog({ dub, buddies, friends = buddies, onClose, onFindFriends, onOpenChat, onOpenProfile, onPlay, onSeekProgress, isCurrentTrack = false, isPlaying = false, currentTimeSeconds = 0, durationSeconds, playbackError, onSendMessage, initialBuddyIds = [], initiallySentIds = [], initialFailure = false, externalShareUrl, onUpdatePreview }: ShareDubDialogProps) {
   const formId = useId();
   const noun = dub.mediaKind === "vocal" ? "vocal" : dub.mediaKind === "sample" ? "sample" : "dub";
-  const [recipients] = useState(buddies);
-  const restrictedAList = dub.distribution === "alist" && dub.aListPublic !== true;
+  const [recipients] = useState(() => buddies.filter((buddy) => dub.distribution !== "alist" || buddy.aListApproved === true));
+  const restrictedAList = dub.distribution === "alist";
   const [buddyIds, setBuddyIds] = useState<string[]>(initialBuddyIds);
   const [message, setMessage] = useState("");
   const submission = useAsyncSubmission("The dub could not be sent. Please try again.");
@@ -213,7 +213,7 @@ export function ShareDubDialog({ dub, buddies, friends = buddies, onClose, onFin
           {copied && <p role="status">Link copied.</p>}
           {copySubmission.error && <p className="share-dub-dialog__error" role="alert">{copySubmission.error}</p>}
         </>
-      ) : <p className="share-dub-dialog__hint">External links are only available for worldwide and public A-List files. This {noun} stays protected.</p>}
+      ) : <p className="share-dub-dialog__hint">Public external links are only available for Worldwide files. This {noun} stays protected.</p>}
     </section>
   );
 

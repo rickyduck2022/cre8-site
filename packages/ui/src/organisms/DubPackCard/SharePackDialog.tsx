@@ -25,7 +25,7 @@ export function SharePackDialog({ pack, buddies, onClose, onSend, initialBuddyId
   const [sent, setSent] = useState<string[]>([]);
   const [confirmAccess, setConfirmAccess] = useState(false);
   const submission = useAsyncSubmission("The pack could not be sent. Please try again.");
-  const eligible = buddies.filter((buddy) => pack.distribution !== "alist" || pack.aListPublic || buddy.aListApproved);
+  const eligible = buddies.filter((buddy) => pack.distribution !== "alist" || buddy.aListApproved);
   const privatePack = pack.distribution === "private";
   async function send() {
     await submission.run(async () => {

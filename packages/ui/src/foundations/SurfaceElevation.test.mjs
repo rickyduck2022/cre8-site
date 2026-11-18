@@ -43,16 +43,28 @@ describe("surface elevation", () => {
     [["atoms", "Badge", "Badge.css"], ".badge--audio", "var(--shadow-control-audio)"],
     [["atoms", "Badge", "Badge.css"], ".badge--accent", "var(--shadow-control-accent)"],
     [["atoms", "FilterTab", "FilterTab.css"], ".filter-tab--active", "var(--shadow-control-accent)"],
-    [["organisms", "DubSearch", "DubSearch.css"], ".dub-search__distribution:has(input:checked)", "var(--shadow-control-accent)"],
     [["molecules", "FriendPicker", "FriendPicker.css"], ".friend-picker__friend:has(input:checked)", "var(--shadow-control-accent)"],
     [["molecules", "Molecules.css"], ".search-field", "var(--shadow-input)"],
     [["molecules", "Molecules.css"], ".crate-form__field input", "var(--shadow-input)"],
-    [["molecules", "Molecules.css"], ".artist-registration-form__field input", "var(--shadow-input)"],
+    [["molecules", "Molecules.css"], ".account-form__field input", "var(--shadow-input)"],
     [["molecules", "Molecules.css"], ".pagination__page-size select", "var(--shadow-input)"],
     [["templates", "CommunityPageTemplates.css"], ".chat-compose input", "var(--shadow-input)"],
     [["organisms", "ShareDubDialog", "ShareDubDialog.css"], ".share-dub-dialog__message textarea", "var(--shadow-input)"],
   ])("applies the appropriate shadow to %s %s", (path, selector, shadow) => {
     expect(shadowFor(path, selector)).toBe(shadow);
+  });
+
+  it("uses the audience's semantic selected surface rather than a brand shadow", () => {
+    const css = readFileSync(resolve("src", "organisms", "DubSearch", "DubSearch.css"), "utf8");
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.append(style);
+    try {
+      const rule = Array.from(style.sheet.cssRules).find((candidate) =>
+        candidate instanceof CSSStyleRule && candidate.selectorText === ".dub-search__distribution:has(input:checked)");
+      expect(rule?.style.getPropertyValue("background")).toBe("var(--audience-selected-surface)");
+      expect(rule?.style.getPropertyValue("border-color")).toBe("var(--audience-accent)");
+    } finally { style.remove(); }
   });
 
   it("defines the shared elevation tokens", () => {

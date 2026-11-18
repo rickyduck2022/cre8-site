@@ -48,7 +48,7 @@ it("shares body sizing with form and message inputs and keeps placeholders muted
     for (const selector of [
       ".dub-upload-form__field input, .dub-upload-form__field textarea, .dub-upload-form__field select",
       ".crate-form__field input",
-      ".artist-registration-form__field input",
+      ".account-form__field input",
       ".edit-profile-form__field input, .edit-profile-form__field textarea",
       ".share-entry__input textarea",
     ]) {

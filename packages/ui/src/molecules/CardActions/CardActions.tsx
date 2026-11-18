@@ -9,7 +9,7 @@ export function CardActions({ title, children, className = "", layout = "row", s
   title: string;
   children: ReactNode;
   className?: string;
-  layout?: "row" | "grid";
+  layout?: "row" | "grid" | "responsive-grid";
   separated?: boolean;
   label?: string;
 }) {
@@ -68,7 +68,7 @@ export function CardActions({ title, children, className = "", layout = "row", s
     return () => observer.disconnect();
   }, [mobile, actions.length]);
 
-  return <div className={`card-actions${layout === "grid" ? " card-actions--grid" : ""}${separated ? " card-actions--separated" : ""} ${className}`}
+  const content = <div className={`card-actions${layout !== "row" ? ` card-actions--${layout}` : ""}${separated ? " card-actions--separated" : ""} ${className}`}
     role={label ? "group" : undefined} aria-label={label} ref={row}>
     {actions.map((action, index) => <span key={index}
       className={`card-actions__item${index === actions.length - 1 ? " card-actions__item--last" : ""}${index >= count ? " card-actions__item--overflow" : ""}`}
@@ -94,4 +94,5 @@ export function CardActions({ title, children, className = "", layout = "row", s
       })}</div>
     </Modal>}
   </div>;
+  return layout === "responsive-grid" ? <div className="card-actions-container">{content}</div> : content;
 }

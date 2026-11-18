@@ -77,7 +77,7 @@ export interface DubSearchProps {
   onSearch?: () => void;
   fileTypes?: string[];
   resultCount: number;
-  resultLabel?: "packs";
+  resultLabel?: "packs" | "singles" | "releases";
   isSearching?: boolean;
   error?: string | null;
   showDistributionFilter?: boolean;
@@ -163,7 +163,7 @@ export function DubSearch({
 }: DubSearchProps) {
   const reportActivity = useReportTutorialActivity();
   const noun = mediaKind === "all" ? "files" : mediaKind === "vocal" ? "vocals" : mediaKind === "sample" ? "samples" : "dubs";
-  const resultNoun = resultLabel ? resultCount === 1 ? "pack" : resultLabel : resultCount === 1 ? mediaKind === "all" ? "file" : mediaKind : noun;
+  const resultNoun = resultLabel ? resultCount === 1 ? resultLabel.slice(0, -1) : resultLabel : resultCount === 1 ? mediaKind === "all" ? "file" : mediaKind : noun;
   const searchLabel = mediaKind === "all" ? "Search your uploads" : mediaKind === "vocal" ? "Search vocals, artists, tags, or genres" : mediaKind === "sample" ? "Search samples, artists, tags, or genres" : "Search tracks, artists, tags, or genres";
   const panelId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -330,7 +330,7 @@ export function DubSearch({
               {([
                 ["worldwide", "Worldwide", "Open to the community", Users],
                 ["private", "Private", "Your own & shared with you", LockKeyhole],
-                ["alist", "A-List", "Exclusive & public A-List releases", Radio],
+                ["alist", "A-List", "Exclusive A-List releases", Radio],
               ] as const).map(([value, label, description, Icon]) => (
                 <label className={`dub-search__distribution dub-search__distribution--${value} audience--${value}`} key={value}>
                   <span className="dub-search__audience-icon"><Icon aria-hidden="true" /></span>
@@ -351,7 +351,7 @@ export function DubSearch({
                 </label>
               ))}
             </div>
-            <span className="dub-search__distribution-hint">{distributionHint ?? `A-List ${noun} require approval unless public. Select Private to include your own and shared private ${noun}.`}</span>
+            <span className="dub-search__distribution-hint">{distributionHint ?? `A-List ${noun} require approval, except your own releases. Select Private to include your own and shared private ${noun}.`}</span>
             {!draft.distributions.length && <p className="dub-search__notice" role="status">No audiences selected. This will return no results.</p>}
           </fieldset>
         )}

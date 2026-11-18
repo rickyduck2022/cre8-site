@@ -19,11 +19,10 @@
     ] },
     { "caption": "4. Your Samples contains your own sample releases and their pack management tools.", "actions": [
       { "type": "navigate", "destination": "my-samples" },
-      { "type": "waitFor", "target": { "role": "heading", "name": "Your Samples" } }
+      { "type": "waitFor", "target": { "role": "heading", "name": "My Uploaded Samples" } }
     ] },
-    { "caption": "5. Use Packs to manage drafts and published Sample Packs; Dubs has its own matching workspace.", "actions": [
-      { "type": "click", "target": { "role": "button", "name": "Packs" } },
-      { "type": "waitFor", "target": { "role": "heading", "name": "Your Sample Packs" } }
+    { "caption": "5. Drafts and published Sample Packs appear in the same list as standalone samples.", "actions": [
+      { "type": "waitFor", "target": { "role": "article", "name": "Sample Pack: Jungle Toolkit" } }
     ] }
   ]
 }

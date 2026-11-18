@@ -45,7 +45,7 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
   });
   const linkRef = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
-  const publicPack = pack.distribution === "worldwide" || (pack.distribution === "alist" && pack.aListPublic);
+  const publicPack = pack.distribution === "worldwide";
   const title = packTypeLabel(pack.kind);
   const current = queueControls.activePackId === undefined || queueControls.activePackId === pack.id
     ? pack.items.find(({ dub }) => dub.id === playback.nowPlayingId)?.dub : undefined;
@@ -82,7 +82,7 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
     linkRef.current?.focus(); linkRef.current?.select();
     setMessage("Link selected. Copy it using your browser or keyboard.");
   }
-  const eligible = buddies.filter((buddy) => pack.distribution !== "alist" || pack.aListPublic || buddy.aListApproved);
+  const eligible = buddies.filter((buddy) => pack.distribution !== "alist" || buddy.aListApproved);
   const matchingFriends = eligible.filter((buddy) => `${buddy.displayName} ${buddy.username}`.toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <article className={`pack-view media-kind--${pack.kind}${pack.distribution === "alist" ? " pack-view--alist" : ""}`} aria-label={`${title}: ${pack.title}`}>

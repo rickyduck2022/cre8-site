@@ -183,9 +183,9 @@ pnpm.cmd --filter @craft/api db:migrate
 ```
 
 The migration refuses a database containing other tables on first creation.
-Subsequent runs verify the migration checksum. Recognized v7/v8 schemas upgrade
-transactionally to v9 (group conversations, private accounts and versioned
-sessions); unknown checksums are rejected.
+Subsequent runs verify the migration checksum. Recognized v7/v8/v9 schemas upgrade
+transactionally to v10 (group conversations, private accounts, versioned
+sessions and exclusive A-List visibility); unknown checksums are rejected.
 Stop application writers and take a verified backup before this explicit upgrade.
 It does not import or seed
 records, and startup refuses an uninitialized database. Normal `DATABASE_URL`
@@ -644,12 +644,17 @@ and the library; delivery happens in individual Messenger conversations, with
 an optional message. Private uploads can also be sent to selected friends as
 part of the upload, or kept private for later sharing. If a delivery fails after
 upload, the upload remains saved and failed recipients can be retried without
-uploading again. A-List uploads have an optional Public setting, off by default
-for new and existing dubs. Restricted A-List dubs are accessible only to
-approved members and can be sent to any other approved member; sharing with a
+uploading again. Any artist with upload capability can select A-List, independently
+of membership. A-List releases are accessible only to approved members and their
+uploader and can be sent to any other approved member; sharing with a
 non-friend adds them to the sender's Friend List and sends a Messenger message.
-Public A-List dubs are accessible to all members and can be shared with friends.
-Worldwide and public A-List dubs also offer **Share externally / Copy link** in
+There is no Public A-List option; attempts to set `aListPublic: true` return 400.
+The deprecated response field remains false. Schema v10 makes existing public
+A-List files, packs and draft audiences exclusive without changing release IDs,
+media, account approvals or approval history. JSON upgrades at initialization;
+PostgreSQL requires the explicit migration above. Previously downloaded files
+cannot be recalled.
+Worldwide dubs offer **Share externally / Copy link** in
 the sharing dialog, including when there are no friends to send to. Links use
 `/#share?dub=<id>` and open a standalone player without the community navigation
 or Messenger. Logged-out listeners hear only a preview from the beginning.
@@ -690,9 +695,11 @@ range requests operate on that clip and cannot seek into the rest of the track.
 Authenticated playback remains full length.
 `PATCH /api/dubs/:id/preview` accepts `{ "previewSeconds": 30 | 60 | 90 }`
 only from the uploader of an externally shareable dub and persists the setting.
-All three endpoints recheck worldwide/public A-List eligibility on each request;
-private, restricted, deleted and unknown dubs return the same unavailable
-response, even to their owner. Public endpoints reject `?download` requests;
+All three endpoints recheck Worldwide eligibility or authenticated A-List access
+on each request. Existing A-List share URLs resolve for approved members and the
+uploader only; anonymous and unapproved non-owners cannot see metadata, artwork
+or audio. Private, deleted and unknown dubs return the same unavailable response.
+Preview-setting updates remain Worldwide-only. Public endpoints reject `?download` requests;
 attachment downloads remain authenticated under `/api/dubs/:id`. Public metadata
 and streams are not cached by the API or service worker. Removing public access
 blocks subsequent requests but cannot revoke buffered or already received bytes.
@@ -709,27 +716,29 @@ Cache keys include source path, size, modification time and preview length;
 visibility and preview settings are rechecked after encoding. No preview files
 are written to the media directory. Restarting clears the cache.
 
-Changing Public on an existing dub creates a new version. Restricting it removes
-API access for unapproved members and redacts existing messages, but cannot
-recall downloaded files. The dedicated A-List feed still requires approval.
+The dedicated A-List feed requires approval; an unapproved artist retains access
+to their own A-List files in their uploads, not to the full catalogue.
 Private dubs are visible to
 their uploader and friends explicitly shared with in Messenger. Only the uploader can share a private dub or revoke a grant from
 My Dubs. Revocation prevents subsequent API access, but cannot recall files
 already downloaded or bytes already transferred. Unsending a message does not
-revoke private access; the uploader must revoke it separately. Restricted A-List access and A-List uploads
-require server-side A-List approval. Members can submit applications under
+revoke private access; the uploader must revoke it separately. Reading another
+artist's A-List releases requires server-side approval; publishing requires the
+existing artist/upload capability, not membership. Members can submit applications under
 A-List Submission; administrators configured through `ADMIN_USERNAMES` can
 review and approve, reject, request information or revoke access in the admin
 app. Decisions, previous submission versions and notifications are persisted.
 Social profile URLs, events or brands, supporting artists and record labels are
 optional. Supplied social URLs must use HTTP or HTTPS.
 Follower counts are self-reported and unverified; no social API integration
-is used. The Dub Vault shows accessible A-List dubs first, followed by
-Worldwide dubs; private dubs are excluded unless explicitly selected in the
-distribution filter, which includes only private dubs the member can access.
+is used. Normal Dub/Sample/Vocal discovery shows Worldwide releases only.
+A-List discovery shows exclusive releases only. The selected release audience,
+not the artist's approval badge, determines its destination. Private releases
+remain in owner, received and authorized library views.
 The feed search accepts repeated `distributionType` parameters (`worldwide`,
 `private`, or `alist`) to match any selected type. Without them the feed retains
-its default scope, and the API's default Worldwide-only search remains available.
+its Worldwide-only default scope. Explicit authorized library/search filters
+remain available independently of discovery routing.
 Shared With Me lists and counts distinct accessible dubs received in Messenger,
 regardless of distribution. It uses persisted share history, legacy incoming
 messages and private grants, rather than the paginated conversation preview.

@@ -19,11 +19,27 @@ const props = {
   onPlay: vi.fn(), onDownload: vi.fn(), onPlayAll: vi.fn(), onOpenPack: vi.fn(),
 };
 
-it.each(["dub", "sample", "vocal"] as const)("uses orange primary actions for the %s pack and an icon for Open pack", (kind) => {
+it("marks saved and unsaved vault members without changing the pack queue", () => {
+  const onPlayAll = vi.fn();
+  render(<DubPackCard {...props} savedDubIds={new Set(["0"])} onPlayAll={onPlayAll} />);
+  expect(screen.getByText("1 of 2 files saved in your vault. Other files are not saved automatically.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Show playlist", exact: true }));
+  const playlist = screen.getByRole("list", { name: "Night Sessions playlist" });
+  const rows = within(playlist).getAllByRole("listitem");
+  expect(within(rows[0]).getByText("Saved in your vault")).toBeVisible();
+  expect(within(rows[1]).getByText("Not saved in your vault")).toBeVisible();
+  fireEvent.click(within(screen.getByRole("group", { name: "Night Sessions playback controls" })).getByRole("button", { name: "Play", exact: true }));
+  expect(onPlayAll).toHaveBeenCalledWith(pack.items.map(({ dub }) => dub), pack.id);
+});
+
+it.each(["dub", "sample", "vocal"] as const)("uses darker browse/share actions and a trailing primary download for the %s pack", (kind) => {
   render(<DubPackCard {...props} pack={{ ...pack, kind }} onSharePack={vi.fn()} onDownloadPack={vi.fn()} />);
-  for (const name of ["Open pack", "Share pack", "Download Pack"]) {
-    expect(screen.getByRole("button", { name, exact: true })).toHaveClass("button--primary");
+  for (const name of ["Show playlist", "Open pack", "Share pack"]) {
+    expect(screen.getByRole("button", { name })).toHaveClass("button--secondary");
   }
+  const download = screen.getByRole("button", { name: "Download Pack" });
+  expect(download).toHaveClass("button--primary");
+  expect(download.parentElement).toHaveClass("card-actions__item--last");
   expect(screen.getByRole("button", { name: "Download Pack" }).querySelector("svg")).not.toBeNull();
   expect(screen.getByRole("button", { name: "Open pack" }).querySelector("svg")).not.toBeNull();
 });
@@ -35,16 +51,17 @@ it("uses the embedded player and a visible grid of full-width actions in the gri
   expect(article).toHaveClass("dub-pack-card--grid");
   const edit = screen.getByRole("button", { name: "Edit pack" });
   const open = screen.getByRole("button", { name: "Open pack" });
-  const browsing = screen.getByRole("group", { name: "Pack browsing" });
+  const browsing = screen.getByRole("group", { name: "Pack actions" });
   expect(open).toBe(within(browsing).getByRole("button", { name: "Open pack" }));
-  expect(open.previousElementSibling).toBe(screen.getByRole("button", { name: "Show playlist", exact: true }));
-  expect(browsing.nextElementSibling).toHaveAttribute("hidden");
-  expect(screen.getByRole("button", { name: "Download Pack" }).parentElement?.nextElementSibling)
-    .toContainElement(screen.getByRole("button", { name: "Share pack" }));
+  expect(within(browsing).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent))
+    .toEqual(["Show playlist", "Open pack", "Share pack", "Download Pack"]);
+  expect(browsing.parentElement?.nextElementSibling).toHaveAttribute("hidden");
+  expect(screen.getByRole("button", { name: "Share pack" }).parentElement?.nextElementSibling)
+    .toContainElement(screen.getByRole("button", { name: "Download Pack" }));
   const controls = screen.getByRole("group", { name: "Pack controls" });
   expect(controls).toHaveClass("card-actions--separated");
   expect(within(controls).getAllByRole("button")).toHaveLength(2);
-  expect(open.closest(".card-actions")).toBeNull();
+  expect(open.closest(".card-actions")).toHaveClass("card-actions--responsive-grid");
   expect(within(controls).getByRole("button", { name: "Delete pack" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Play all" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Play pack", exact: true })).not.toBeInTheDocument();
@@ -118,7 +135,8 @@ it.each(["dub", "sample", "vocal"] as const)("marks A-List %s packs independentl
   const { rerender } = render(<DubPackCard {...props} pack={{ ...pack, kind, distribution: "alist", aListPublic: true }} />);
   expect(screen.getByRole("article", { name: `${kind === "vocal" ? "Vocal" : kind === "sample" ? "Sample" : "Dub"} Pack: Night Sessions` }))
     .toHaveClass("dub-card--alist", `media-kind--${kind}`);
-  expect(screen.getByText("Public A-List")).toHaveClass("badge--accent");
+  expect(screen.queryByText("Public A-List")).not.toBeInTheDocument();
+  expect(screen.getByText("A-List", { exact: true })).toHaveClass("badge--accent");
   expect(screen.getByText("A-List release")).toBeVisible();
   rerender(<DubPackCard {...props} pack={{ ...pack, kind, distribution: "alist", status: "draft", items: [] }} />);
   expect(screen.getByRole("article")).toHaveClass("dub-card--alist");
@@ -156,7 +174,7 @@ it("keeps packs compact until expanded and uses ordered shared playlist cards", 
   expect(screen.queryByRole("list", { name: "Night Sessions playlist" })).not.toBeInTheDocument();
   const toggle = screen.getByRole("button", { name: "Show playlist" });
   expect(toggle).toHaveAccessibleDescription("2 samples");
-  expect(toggle.closest(".card-actions")).toBeNull();
+  expect(toggle.closest(".card-actions")).toHaveClass("card-actions--responsive-grid");
   expect(document.getElementById(toggle.getAttribute("aria-controls")!)).not.toBeVisible();
   expect(toggle).toHaveClass("button--secondary");
   fireEvent.click(toggle);
@@ -168,7 +186,7 @@ it("keeps packs compact until expanded and uses ordered shared playlist cards", 
   fireEvent.click(within(screen.getByRole("group", { name: "Night Sessions playback controls" })).getByRole("button", { name: "Play", exact: true }));
   expect(props.onPlayAll).toHaveBeenCalledWith(pack.items.map(({ dub }) => dub), pack.id);
   const openPack = screen.getByRole("button", { name: "Open pack" });
-  expect(openPack).toHaveClass("button--primary");
+  expect(openPack).toHaveClass("button--secondary");
   fireEvent.click(openPack);
   expect(props.onOpenPack).toHaveBeenCalledWith(pack);
   fireEvent.click(screen.getByRole("button", { name: "Hide playlist" }));
@@ -206,7 +224,7 @@ it.each([false, true])("scrolls an opened playlist into view once and respects r
     expect(scroll).toHaveBeenCalledOnce();
     expect(scroll).toHaveBeenCalledWith({ block: "start", inline: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
     expect(toggle).toHaveFocus();
-    expect(document.getElementById(toggle.getAttribute("aria-controls")!)).toBe(toggle.parentElement!.nextElementSibling);
+    expect(document.getElementById(toggle.getAttribute("aria-controls")!)).toBe(toggle.closest(".card-actions-container")!.nextElementSibling);
     rerender(<DubPackCard {...props} nowPlayingId="0" isPlaying currentTimeSeconds={15} />);
     fireEvent.click(toggle);
     expect(scroll).toHaveBeenCalledOnce();

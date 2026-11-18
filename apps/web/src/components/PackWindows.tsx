@@ -31,7 +31,7 @@ interface Props extends Omit<ComponentProps<typeof PackView>, "pack" | "owner" |
   onActiveGroupChange?: (group: ActiveWindowGroup | null) => void;
   tracklistControl?: WindowTracklistControl;
   withinLayer?: boolean;
-  editor?: { dubs: Dub[]; artists: ArtistOption[]; approved: boolean };
+  editor?: { dubs: Dub[]; artists: ArtistOption[] };
   onPrivatePublished?: OnPrivatePublished;
   renderDeliveryResult?: (id: string) => ReactNode;
 }
@@ -104,7 +104,7 @@ function PackWindow({ pack: originalPack, openRequest, groupWith, stack, usernam
         : error ? <section aria-label="Pack editor unavailable"><p role="alert">{error}</p>
           <Button onClick={() => void edit()}>Retry loading pack</Button>
           <Button variant="tertiary" onClick={() => setEditing(false)}>Back to pack</Button></section>
-        : <PackEditor pack={pack} dubs={editor.dubs.filter((dub) => dub.uploader === username)} artists={editor.artists} approved={editor.approved}
+        : <PackEditor pack={pack} dubs={editor.dubs.filter((dub) => dub.uploader === username)} artists={editor.artists}
           buddies={playback.buddies} onPrivatePublished={onPrivatePublished}
           onBusyChange={setBusy} onDirtyChange={setDirty} onCommunityChange={onCommunityChange}
           onClose={() => setEditing(false)} onSaved={(updated) => { setPack(updated); setEditing(false); }} />

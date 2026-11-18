@@ -1,10 +1,38 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { Dub, DubPack } from "../../types/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LibraryTemplate } from "./LibraryTemplate";
 
 afterEach(cleanup);
 
 describe("LibraryTemplate", () => {
+  it("groups a liked-only member under its accessible pack without saving other tracks or losing an out-of-scope single", () => {
+    const member: Dub = { id: "saved", title: "Saved track", artist: "Amber", uploader: "amber", uploaderDisplayName: "Amber",
+      uploadedAt: "2026-11-01", bpm: 174, genre: "Jungle", duration: "03:00", likes: 1, downloads: 0, artwork: "", message: "" };
+    const other = { ...member, id: "other", title: "Unsaved track" };
+    const single = { ...member, id: "single", title: "Saved single" };
+    const pack: DubPack = { id: "pack", title: "Sessions", description: "", kind: "dub", status: "published",
+      distribution: "worldwide", aListPublic: false, licence: "", ownerUsername: "amber", ownerDisplayName: "Amber",
+      items: [{ dub: member }, { dub: other }], totalBytes: 0, createdAt: member.uploadedAt, updatedAt: member.uploadedAt };
+    const savedIds = new Set([member.id, single.id]);
+    const props = { downloads: [], tracks: [member, single], vaultKind: "dub" as const, likedDubIds: savedIds,
+      onPlay: vi.fn(), onDownload: vi.fn(), onPlayPack: vi.fn(), onOpenPack: vi.fn() };
+    const view = render(<LibraryTemplate {...props} packs={[pack]} />);
+    expect(screen.getByText("2 releases")).toBeVisible();
+    expect(screen.getByRole("region", { name: "Audio player: Saved single" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Show playlist", exact: true }));
+    const playlist = screen.getByRole("list", { name: "Sessions playlist" });
+    expect(within(playlist).getByText("Saved in your vault")).toBeVisible();
+    expect(within(playlist).getByText("Not saved in your vault")).toBeVisible();
+    expect(savedIds.size).toBe(2);
+    expect(screen.queryByRole("tablist", { name: "Library view" })).not.toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Dub Pack: Sessions" })).toContainElement(
+      screen.getAllByRole("region", { name: "Audio player: Saved track" })[0]);
+    view.rerender(<LibraryTemplate {...props} packs={[{ ...pack, kind: "sample" }]} />);
+    expect(screen.getByRole("region", { name: "Audio player: Saved track" })).toBeVisible();
+    view.rerender(<LibraryTemplate {...props} packs={[]} />);
+    expect(screen.getByRole("region", { name: "Audio player: Saved track" })).toBeVisible();
+  });
   it("searches and filters downloads across distributions, tags, ranges and formats", () => {
     const dub = {
       id: "one", title: "Night Drive", artist: "Amber", uploader: "amber",
@@ -40,15 +68,16 @@ describe("LibraryTemplate", () => {
     expect(screen.getByRole("region", { name: "Audio player: Sunrise" })).toBeVisible();
   });
 
-  it("retains all library entries without introducing pagination", () => {
+  it("paginates the combined library without dropping entries", () => {
     const dub = {
       id: "one", title: "Track", artist: "Amber", uploader: "amber", uploaderDisplayName: "Amber",
       uploadedAt: "2026-11-01T12:00:00Z", bpm: 0, genre: "Jungle", duration: "00:00", likes: 0, downloads: 0, artwork: "", message: "",
     };
     const downloads = Array.from({ length: 7 }, (_, index) => ({ dub: { ...dub, id: String(index), title: `Track ${index}` }, downloadedAt: "2026-11-02T12:00:00Z" }));
     render(<LibraryTemplate downloads={downloads} onDownload={vi.fn()} onPlay={vi.fn()} />);
+    expect(screen.queryByRole("region", { name: "Audio player: Track 6" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next Library releases page" }));
     expect(screen.getByRole("region", { name: "Audio player: Track 6" })).toBeVisible();
-    expect(screen.queryByRole("group", { name: /pagination/ })).not.toBeInTheDocument();
   });
 
   it("shows each dub once with its latest download date without mutating download history", () => {
@@ -65,7 +94,7 @@ describe("LibraryTemplate", () => {
     const onDownload = vi.fn();
     render(<LibraryTemplate downloads={history} onDownload={onDownload} onPlay={vi.fn()} />);
     expect(screen.getAllByRole("region", { name: "Audio player: Night Drive" })).toHaveLength(1);
-    expect(screen.getByText("1 file")).toBeInTheDocument();
+    expect(screen.getByText("1 release")).toBeInTheDocument();
     expect(screen.getByText(/^Downloaded /)).toHaveAttribute("datetime", "2026-11-04T12:00:00Z");
     fireEvent.click(screen.getByRole("button", { name: "Download again" }));
     expect(onDownload).toHaveBeenCalledWith(dub);

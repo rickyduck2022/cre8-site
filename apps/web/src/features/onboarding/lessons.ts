@@ -9,9 +9,7 @@ const navigationTo = (destination: string) => [
 ];
 const more = ".mobile-navigation > button:last-child";
 const vaults = ["dubs", "samples", "vocals"];
-const collection = [controls(".vault-view-switch"), controls('[aria-label="My Uploads view"]')];
-const filesTab = ['.vault-view-switch [role="tab"][id$="-files"]', '.owned-media .pack-tabs > button:first-child', '[aria-label="My Uploads view"] > button:first-child'];
-const packsTab = ['.vault-view-switch [role="tab"][id$="-packs"]', '.owned-media .pack-tabs > button:last-child', '[aria-label="My Uploads view"] > button:last-child'];
+const collection = [...navigationTo("all-uploads"), more];
 const search = [controls(".dub-search__query"), '.dub-search-toolbar [aria-label^="Search and filters"]'];
 const filters = [...search.map((selector) => `${selector}:not(body:has(.dub-search__dialog[open]) *)`),
   ".dub-search__toggle", controls(".dub-search__panel"), controls(".dub-search__dialog[open] .modal__footer")];
@@ -61,29 +59,25 @@ const mediaJourneys: TutorialStep[] = ([
     label: `Visit ${label}`, events: [{ type: "navigate" as const, value: destination }],
     focusTargets: [...navigationTo(destination), more], focusStrategy: "single" as const,
   });
-  const tabs = [
-    { label: `Select ${domain.label}`, events: [{ type: "collection-view" as const, value: "files" }], focusTargets: filesTab },
-    { label: "Select Packs", events: [{ type: "collection-view" as const, value: "packs" }], focusTargets: packsTab },
-  ];
   return [
     {
       title: `${domain.label}: explore the vault`, group, focusStrategy: "single",
       journey: { destination: domain.vault, surface: "browse" },
       focusTargets: [...navigationTo(domain.vault), more],
-      requirements: [visit(domain.vault, `${domain.label} Vault`), ...tabs],
-      visual: [{ icon: domain.icon, label: `${domain.label} Vault` }, { icon: "music", label: domain.label }, { icon: "folder", label: "Packs" }],
-      description: `${domain.detail} The vault is for discovery. Compare individual files with packs and their own tracklists. Opening is different from playing.`,
-      task: `Visit the ${domain.label} Vault, then select ${domain.label} and Packs. Empty collections are fine; nothing is uploaded or played.`,
+      requirements: [visit(domain.vault, `${domain.label} Vault`)],
+      visual: [{ icon: domain.icon, label: `${domain.label} Vault` }, { icon: "music", label: "Singles" }, { icon: "folder", label: "Packs" }],
+      description: `${domain.detail} The vault combines standalone singles and packs in one list, with pack tracks inside their releases. Search and filters apply to the combined collection. Opening is different from playing.`,
+      task: `Visit the ${domain.label} Vault and inspect its singles and packs together. Empty collections are fine; nothing is uploaded or played.`,
       action: { label: `Explore ${domain.label}`, id: domain.vault },
     },
     {
       title: `${domain.label}: your uploads`, group, focusStrategy: "single",
       journey: { destination: domain.owned, surface: "browse" },
       focusTargets: [...navigationTo(domain.owned), more],
-      requirements: [visit(domain.owned, `My Uploaded ${domain.label}`), ...tabs],
+      requirements: [visit(domain.owned, `My Uploaded ${domain.label}`)],
       visual: [{ icon: domain.icon, label: `My Uploaded ${domain.label}` }, { icon: "upload", label: "You own" }, { icon: "folder", label: "Drafts & packs" }],
       description: `My Uploaded ${domain.label} manages the ${domain.label.toLowerCase()} you own, including private uploads and drafts. All Uploads brings the three domains together. Your personal vault instead combines downloads and likes; received shares have their own entry.`,
-      task: `Open My Uploaded ${domain.label}, then select ${domain.label} and Packs. Inspect only; no upload, publish or delete action is required.`,
+      task: `Open My Uploaded ${domain.label} and inspect the combined list. No upload, publish or delete action is required.`,
       action: { label: `Open My Uploaded ${domain.label}`, id: domain.owned },
     },
     {
@@ -240,15 +234,14 @@ const lessons: TutorialLesson[] = [
       },
       {
         title: "Manage what you own",
-        visual: [{ icon: "upload", label: "My Uploads" }, { icon: "music", label: "Files" }, { icon: "folder", label: "Packs" }],
+        visual: [{ icon: "upload", label: "My Uploads" }, { icon: "music", label: "Singles" }, { icon: "folder", label: "Packs" }],
         requirements: [
-          { label: "Select Files", events: [{ type: "collection-view", value: "files" }], focusTargets: filesTab },
-          { label: "Select Packs", events: [{ type: "collection-view", value: "packs" }], focusTargets: packsTab },
+          { label: "Visit All Uploads", events: [{ type: "navigate", value: "all-uploads" }], focusTargets: collection },
         ],
         journey: { destination: "all-uploads", surface: "browse" },
         focusTargets: collection,
-        description: "My Uploads includes your files, packs and drafts. Files and Packs share search and filters. Pack file-detail filters must match the same member file.",
-        task: "Select Files, then Packs. Check titles, audience and draft state before you publish or share.",
+        description: "My Uploads combines standalone singles, packs and drafts in one searchable list. Pack file-detail filters must match the same member file.",
+        task: "Open All Uploads and check titles, audience and draft state before you publish or share.",
         action: { label: "Review My Uploads", id: "all-uploads" },
       },
     ],

@@ -96,7 +96,7 @@ export function SharedDubPage({ dubId }: { dubId: string }) {
           <>
             <TrackArtwork dub={track} large />
             <div className="shared-dub-page__identity">
-              <span className="eyebrow">{track.distribution === "alist" ? "PUBLIC A-LIST" : "WORLDWIDE"}</span>
+              <span className="eyebrow">{track.distribution === "alist" ? "A-LIST" : "WORLDWIDE"}</span>
               <h1>{track.title}</h1>
               <p>{track.artist}</p>
             </div>

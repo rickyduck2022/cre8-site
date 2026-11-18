@@ -17,6 +17,15 @@ infrastructure work are documented separately, not advertised as a new deploymen
 
 ## Major features
 
+### Combined media collections
+
+- Discovery, shared media, personal vaults, Full Library and uploads default to
+  one newest-first list of standalone singles and packs.
+- Single/pack view tabs are removed; the combined list shares search, release counts and pagination;
+  pack-member files stay inside their releases, including drafts in uploads.
+- Personal vault packs identify saved versus unsaved files. Grouping does not
+  save additional music, change classification, grant access or alter pack queues.
+
 ### 1. Account-owned workspaces and recovery
 
 - Draft and named workspaces are top-level peers, with Simple mode for a single

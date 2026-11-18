@@ -60,7 +60,7 @@ export async function prepareGuideFixture(context, origin, guide, variables, ass
     ["dub", "alist", "A-List Exclusives"],
   ]) {
     const { pack } = await call("demoartist", "/api/packs", {
-      title, kind, distribution, aListPublic: distribution === "alist", licence: "Original productions only. No standalone resale.",
+      title, kind, distribution, aListPublic: false, licence: "Original productions only. No standalone resale.",
       description: "A curated release from Demo Artist.",
     });
     for (const [index, trackTitle] of ["Opening", "After Hours"].entries()) {

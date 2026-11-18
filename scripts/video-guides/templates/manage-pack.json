@@ -5,12 +5,11 @@
   "fixture": "community",
   "assets": { "audio": { "env": "GUIDE_AUDIO_PATH" } },
   "steps": [
-    { "caption": "1. Open Your Dubs, then Packs to manage published releases and private drafts.", "actions": [
-      { "type": "navigate", "destination": "my-dubs" },
-      { "type": "click", "target": { "role": "button", "name": "Packs" } }
+    { "caption": "1. Open My Uploaded Dubs to manage singles, releases and private drafts together.", "actions": [
+      { "type": "navigate", "destination": "my-dubs" }
     ] },
     { "caption": "2. Open Private Sessions from its management card.", "actions": [
-      { "type": "fill", "target": { "label": "Search packs" }, "value": "Private Sessions" },
+      { "type": "fill", "target": { "role": "searchbox", "name": "Search your dubs" }, "value": "Private Sessions" },
       { "type": "click", "target": { "role": "button", "name": "Open pack" } }
     ] },
     { "caption": "3. Manage access shows the friends currently granted access to this pack.", "actions": [

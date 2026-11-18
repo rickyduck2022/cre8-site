@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { LibraryTemplate } from "./LibraryTemplate";
+import type { DubPack } from "../../types/domain";
 
 const meta = {
   title: "Templates/LibraryTemplate",
@@ -23,3 +24,12 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 export const Populated: Story = {};
 export const Empty: Story = { args: { downloads: [] } };
+
+const saved = meta.args.downloads[0].dub;
+const release: DubPack = { id: "saved-pack", title: "Partly Saved Sessions", description: "", kind: "dub",
+  status: "published", distribution: "worldwide", aListPublic: false, licence: "Original works",
+  ownerUsername: "amber", ownerDisplayName: "Amber", createdAt: saved.uploadedAt, updatedAt: saved.uploadedAt, totalBytes: 0,
+  items: [{ dub: saved }, { dub: { ...saved, id: "not-saved", title: "Not Yet Saved" } }] };
+export const SavedPackMembers: Story = {
+  args: { vaultKind: "dub", tracks: [saved], packs: [release], onPlayPack: () => {}, onOpenPack: () => {} },
+};

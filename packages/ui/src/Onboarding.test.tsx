@@ -9,7 +9,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 function server() {
   let saved = empty();
   const fetcher = vi.fn(async (_url: string, options?: RequestInit) => {
@@ -65,10 +65,13 @@ it("stores a completed lesson with account ownership and allows replay", async (
   await waitFor(() => expect(start).not.toBeDisabled());
   fireEvent.click(start);
   view.rerender(content(false));
+  vi.useFakeTimers();
   for (const step of onboardingLessons[0].steps) {
-    await waitFor(() => expect(screen.getByRole("heading", { name: step.title })).toBeVisible(), { timeout: 2500 });
+    expect(screen.getByRole("heading", { name: step.title })).toBeVisible();
     act(() => { for (const requirement of step.requirements ?? []) activity.report(requirement.events[0]); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
   }
+  vi.useRealTimers();
   await waitFor(() => expect(api.get().desktop.completed).toEqual(["media"]), { timeout: 2500 });
   const patch = api.fetcher.mock.calls.find(([, options]) => options?.body && JSON.parse(String(options.body)).action === "complete");
   expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ ownerId: "me", platform: "desktop", action: "complete", lessonId: "media" });
