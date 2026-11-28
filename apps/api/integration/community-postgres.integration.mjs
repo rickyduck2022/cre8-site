@@ -223,7 +223,7 @@ test("complete community API against real isolated PostgreSQL", async (t) => {
       assert.ok((await json(`/api/conversations/${buddyId}/messages`)).messages.some((item) => item.text === "Postgres chat"));
       socket.terminate();
     });
-    await t.test("sample pack publish and confirmed sharing keep classification separate from access", async () => {
+    await t.test("legacy sample input publishes canonical Stems/Presets and confirmed sharing keeps classification separate from access", async () => {
       pack = (await json("/api/packs", { method: "POST", body: { title: "Database samples", kind: "sample", distribution: "private", licence: "Synthetic original audio." } })).pack;
       const added = await json(`/api/packs/${pack.id}/tracks`, { method: "POST", body: {
         uploadId: await upload(), title: "Private sample", artistId, durationSeconds: 35, requestId: randomUUID(),
@@ -235,7 +235,9 @@ test("complete community API against real isolated PostgreSQL", async (t) => {
       await json(`/api/conversations/${buddyId}/messages`, { method: "POST", body: { text: "Private pack", packId: pack.id, confirmPackAccess: true } });
       const received = await snapshot(friend);
       assert.ok(received.sharedPackIds.includes(pack.id));
-      assert.ok(received.packs.find((item) => item.id === pack.id).items.every((item) => item.dub.mediaKind === "sample"));
+      const receivedPack = received.packs.find((item) => item.id === pack.id);
+      assert.equal(receivedPack.kind, "stems-presets");
+      assert.ok(receivedPack.items.every((item) => item.dub.mediaKind === "stems-presets"));
       assert.equal((await call(`/api/packs/${pack.id}`, { cookie: outsider })).status, 404);
     });
     await t.test("existing pack download action and archive bytes work without new frontend routes", async () => {
@@ -252,7 +254,12 @@ test("complete community API against real isolated PostgreSQL", async (t) => {
     await t.test("admin, A-List and notification routes retain authorization and shape", async () => {
       assert.ok((await json("/api/admin/overview")).metrics);
       assert.equal((await call("/api/admin/overview", { cookie: friend })).status, 403);
-      assert.equal((await call("/api/packs", { method: "POST", cookie: friend, body: { title: "Forbidden", distribution: "alist" } })).status, 403);
+      const created = await call("/api/packs", { method: "POST", cookie: friend, body: { title: "Artist A-List draft", distribution: "alist" } });
+      assert.equal(created.status, 201);
+      const { pack: aListDraft } = await created.json();
+      assert.equal(aListDraft.distribution, "alist");
+      assert.equal(aListDraft.aListPublic, false);
+      assert.equal((await call(`/api/packs/${aListDraft.id}`, { cookie: outsider })).status, 404);
       assert.equal((await json("/api/push/config")).publicKey, null);
       assert.equal((await call("/api/push/subscription", { method: "POST", body: {} })).status, 503);
       await json("/api/notifications/read", { method: "POST" });
