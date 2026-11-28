@@ -72,7 +72,7 @@ export function LibraryTemplate({ downloads, tracks, packs = [], activePackId, o
   const collectionHeader = (
     <>
       <section className="page-intro">
-        <div><span className="eyebrow">YOUR COLLECTION</span><h1>{vaultKind ? `My ${vaultKind === "dub" ? "Dub" : vaultKind === "sample" ? "Sample" : "Vocal"} Vault` : fullLibrary ? "Full Library" : "My Library"}</h1>
+        <div><span className="eyebrow">YOUR COLLECTION</span><h1>{vaultKind ? `My ${vaultKind === "dub" ? "Dub" : vaultKind === "stems-presets" ? "Stems/Presets" : "Vocal"} Vault` : fullLibrary ? "Full Library" : "My Library"}</h1>
           <p>{vaultKind ? "Your downloaded and liked music, grouped into packs and standalone singles." : fullLibrary ? "Accessible singles and packs, including your uploads and music shared with you." : "Your downloaded music, grouped into packs and standalone singles."}</p></div>
         <Badge>{entries.length} {entries.length === 1 ? "release" : "releases"}</Badge>
       </section>
@@ -109,7 +109,7 @@ export function LibraryTemplate({ downloads, tracks, packs = [], activePackId, o
         </>
       ) : (
         <div className="empty-state"><Disc3 aria-hidden="true" /><strong>{vaultKind ? tracks?.length ? "No saved tracks match your filters" : "Your vault is empty" : fullLibrary ? tracks.length ? "No tracks match your filters" : "No tracks available yet" : downloads.length ? "No downloaded files match your filters" : "Your library is empty"}</strong>
-          <span>{vaultKind ? "Download or like music to save it to this vault. Clear search and filters to see all your saved tracks." : fullLibrary ? "Explore the vaults, upload music or receive a shared track. Clear search and filters to see every accessible track." : downloads.length ? "Try another search or adjust the filters." : "Download and like a dub, sample or vocal from the feed or a conversation to save it here. Repeat downloads keep one copy in your library."}</span></div>
+          <span>{vaultKind ? "Download or like music to save it to this vault. Clear search and filters to see all your saved tracks." : fullLibrary ? "Explore the vaults, upload music or receive a shared track. Clear search and filters to see every accessible track." : downloads.length ? "Try another search or adjust the filters." : "Download and like a dub, stem or vocal from the feed or a conversation to save it here. Repeat downloads keep one copy in your library."}</span></div>
       )}
     </div>
   );

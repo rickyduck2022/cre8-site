@@ -4,7 +4,7 @@ export interface UploadResponse {
 
 export function uploadFile(
   file: File,
-  type: "audio" | "artwork" | "avatar" | "banner",
+  type: "audio" | "artwork" | "avatar" | "banner" | "stem" | "preset",
   onProgress: (loaded: number, total: number) => void,
 ): Promise<UploadResponse> {
   return new Promise((resolve, reject) => {

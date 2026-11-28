@@ -59,10 +59,10 @@ export const IconsOnly: Story = {
 
 export const MediaCollections: Story = {
   args: {
-    activeItem: "My Sample Vault",
+    activeItem: "My Stems/Presets Vault",
     sections: [
-      ...(["dub", "sample", "vocal"] as const).map((kind) => {
-        const noun = kind === "dub" ? "Dub" : kind === "sample" ? "Sample" : "Vocal";
+      ...(["dub", "stems-presets", "vocal"] as const).map((kind) => {
+        const noun = kind === "dub" ? "Dub" : kind === "stems-presets" ? "Stems/Presets" : "Vocal";
         return {
           label: `${noun}s`, mediaKind: kind, icon: <Disc3 />,
           items: [

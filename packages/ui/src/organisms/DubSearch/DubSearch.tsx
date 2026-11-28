@@ -1,4 +1,4 @@
-import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { FilterHostContext } from "../../foundations/FilterHostContext";
 import { BrowseChromeContext } from "../../foundations/BrowseChromeContext";
@@ -73,6 +73,7 @@ export interface DubSearchProps {
   onQueryChange: (query: string) => void;
   filters: DubSearchFilters;
   quickTags?: string[];
+  sortControls?: ReactNode;
   onFiltersChange: (filters: DubSearchFilters) => void;
   onSearch?: () => void;
   fileTypes?: string[];
@@ -148,6 +149,7 @@ export function DubSearch({
   onQueryChange,
   filters,
   quickTags = [],
+  sortControls,
   onFiltersChange,
   onSearch,
   fileTypes = [],
@@ -162,9 +164,9 @@ export function DubSearch({
   showMediaKindFilter = false,
 }: DubSearchProps) {
   const reportActivity = useReportTutorialActivity();
-  const noun = mediaKind === "all" ? "files" : mediaKind === "vocal" ? "vocals" : mediaKind === "sample" ? "samples" : "dubs";
+  const noun = mediaKind === "all" ? "files" : mediaKind === "vocal" ? "vocals" : mediaKind === "stems-presets" ? "stems-presets-vault" : "dubs";
   const resultNoun = resultLabel ? resultCount === 1 ? resultLabel.slice(0, -1) : resultLabel : resultCount === 1 ? mediaKind === "all" ? "file" : mediaKind : noun;
-  const searchLabel = mediaKind === "all" ? "Search your uploads" : mediaKind === "vocal" ? "Search vocals, artists, tags, or genres" : mediaKind === "sample" ? "Search samples, artists, tags, or genres" : "Search tracks, artists, tags, or genres";
+  const searchLabel = mediaKind === "all" ? "Search your uploads" : mediaKind === "vocal" ? "Search vocals, artists, tags, or genres" : mediaKind === "stems-presets" ? "Search Stems/Presets, artists, tags, or genres" : "Search tracks, artists, tags, or genres";
   const panelId = useId();
   const [expanded, setExpanded] = useState(false);
   const [tutorialFilters, setTutorialFilters] = useState(false);
@@ -244,7 +246,9 @@ export function DubSearch({
     applyFilters(emptyFilters());
     setExpanded(false);
   }
-  const chips: Array<{ label: string; remove: () => void }> = filters.tags.map((tag) => ({
+  const showQuickStyles = !expanded && quickTags.length > 0;
+  const quickStyles = showQuickStyles ? [...new Set([...quickTags, ...filters.tags])] : [];
+  const chips: Array<{ label: string; remove: () => void }> = showQuickStyles ? [] : filters.tags.map((tag) => ({
     label: tag,
     remove: () => applyFilters({ ...filters, tags: filters.tags.filter((item) => item !== tag) }),
   }));
@@ -317,9 +321,9 @@ export function DubSearch({
           <span>Media type</span>
           <select aria-label="Media type" value={draft.mediaKind ?? "all"} onChange={(event) => {
             const value = event.currentTarget.value;
-            if (value === "all" || value === "dub" || value === "sample" || value === "vocal") updateFilter("mediaKind", value);
+            if (value === "all" || value === "dub" || value === "stems-presets" || value === "vocal") updateFilter("mediaKind", value);
           }}>
-            <option value="all">All media types</option><option value="dub">Dubs</option><option value="sample">Samples</option><option value="vocal">Vocals</option>
+            <option value="all">All media types</option><option value="dub">Dubs</option><option value="stems-presets">Stems/Presets</option><option value="vocal">Vocals</option>
           </select>
         </label>}
         {showDistributionFilter && (
@@ -415,16 +419,6 @@ export function DubSearch({
   const content = (
     <section aria-label={`Search ${noun}`} className={`dub-search${mediaKind === "all" ? "" : ` media-kind--${mediaKind}`}${takeover ? " dub-search--takeover" : ""}`}
       onKeyDown={(event) => { if (expanded && event.key === "Escape") { event.preventDefault(); closeFilters(); } }}>
-      {!expanded && quickTags.length > 0 && <TagSelector
-        className="dub-search__quick-tags"
-        label="Quick styles · match any"
-        options={quickTags}
-        value={filters.tags}
-        onChange={(tags) => {
-          applyFilters({ ...filters, tags });
-          reportActivity({ type: "filters-applied" });
-        }}
-      />}
       <div className="dub-search__row">
         <div className="dub-search__query" ref={queryRef}>
           <SearchField
@@ -469,17 +463,34 @@ export function DubSearch({
           <ChevronDown aria-hidden="true" className="dub-search__chevron" />
         </Button>
       </div>
+      {(sortControls || showQuickStyles) && <div className="dub-search__quick-controls">
+        {sortControls}
+        {showQuickStyles && <div className="dub-search__quick-tags" role="group" aria-label="Quick styles · match any">
+          {quickStyles.map((tag) => {
+            const selected = filters.tags.includes(tag);
+            return <Button key={tag} className="dub-search__chip" size="small" variant="tertiary"
+              aria-pressed={selected} leadingIcon={selected ? <X aria-hidden="true" /> : undefined}
+              onClick={() => {
+                const tags = selected ? filters.tags.filter((item) => item !== tag) : [...filters.tags, tag];
+                applyFilters({ ...filters, tags });
+                reportActivity({ type: "filters-applied" });
+              }}>
+              {tag}
+            </Button>;
+          })}
+        </div>}
+      </div>}
       {!expanded && <div className="dub-search__results" role="status">
         {isSearching ? "Searching…" : `${resultCount} ${resultNoun} found`}
         {(query || filterCount > 0) && <span>Filtered collection</span>}
       </div>}
       {filterCount > 0 && !takeover && (
         <div className="dub-search__active" role="group" aria-label="Active filters">
-          {chips.map((chip) => <Button key={chip.label} size="small" variant="tertiary"
+          {chips.map((chip) => <Button key={chip.label} className="dub-search__chip" size="small" variant="tertiary"
             aria-label={`Remove ${chip.label} filter`} leadingIcon={<X aria-hidden="true" />} onClick={chip.remove}>
             {chip.label}
           </Button>)}
-          <Button size="small" variant="secondary" onClick={resetFilters}>Clear filters</Button>
+          <Button className="dub-search__clear-filters" size="small" variant="secondary" onClick={resetFilters}>Clear filters</Button>
         </div>
       )}
       {expanded && (mobile ? (

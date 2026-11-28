@@ -5,7 +5,7 @@ import type { Dub, DubPack } from "../types/domain";
 
 const filters = () => ({ ...createEmptyDubSearchFilters(), distributions: ["worldwide", "private", "alist"] as NonNullable<Dub["distribution"]>[] });
 const dub: Dub = { id: "one", title: "Jungle vocal", artist: "Artist", uploader: "artist", uploadedAt: "", bpm: 174, genre: "Jungle", tags: ["Jungle"], duration: "00:20", likes: 0, downloads: 0, artwork: "", message: "", mediaKind: "vocal", distribution: "private", bitrateKbps: 320, audioFileName: "voice.wav" };
-const pack: DubPack = { id: "pack", title: "Private draft", kind: "sample", description: "", status: "draft", distribution: "private", ownerUsername: "artist", ownerDisplayName: "Artist", totalBytes: 0, items: [] };
+const pack: DubPack = { id: "pack", title: "Private draft", kind: "stems-presets", description: "", status: "draft", distribution: "private", ownerUsername: "artist", ownerDisplayName: "Artist", totalBytes: 0, items: [] };
 
 describe("owned collection filtering", () => {
   it("includes private files and empty drafts with all audiences and no file criteria", () => {
@@ -17,7 +17,7 @@ describe("owned collection filtering", () => {
   it("matches types, audiences, any selected tag and bounded metadata together", () => {
     const selection = { ...filters(), mediaKind: "vocal" as const, tags: ["Liquid", "Jungle"], minBpm: "170", maxBpm: "180", fileType: "WAV", minBitrate: "300" };
     expect(matchesOwnedFile(dub, "jungle", selection)).toBe(true);
-    expect(matchesOwnedFile(dub, "", { ...selection, mediaKind: "sample" })).toBe(false);
+    expect(matchesOwnedFile(dub, "", { ...selection, mediaKind: "stems-presets" })).toBe(false);
     expect(matchesOwnedFile(dub, "", { ...selection, distributions: ["worldwide"] })).toBe(false);
     expect(matchesOwnedFile({ ...dub, bitrateKbps: undefined }, "", selection)).toBe(false);
     expect(matchesOwnedFile(dub, "", { ...selection, maxBpm: "160" })).toBe(false);

@@ -17,6 +17,14 @@ export function MobileNavigation({ sections, activeItem, primaryHrefs }: MobileN
   const moreActive = !primary.some((item) => item.label === activeItem);
   const menuSections = sections.map((section) => ({
     ...section,
+    directLink: section.directLink && {
+      ...section.directLink,
+      onClick: (event: MouseEvent<HTMLAnchorElement>) => { section.directLink?.onClick?.(event); setOpen(false); },
+    },
+    action: section.action && {
+      ...section.action,
+      onClick: () => { setOpen(false); section.action?.onClick(); },
+    },
     items: section.items.map((item) => ({
       ...item,
       onClick: (event: MouseEvent<HTMLAnchorElement>) => { item.onClick?.(event); setOpen(false); },

@@ -46,5 +46,7 @@ export type { AccountDetails } from "./types/domain";
 export * from "./organisms/AccountSettingsDialog/AccountSettingsDialog";
 export type { PrivateDeliverySelection, PublishedMedia, OnPrivatePublished } from "./types/domain";
 export * from "./molecules/PrivateDeliveryField/PrivateDeliveryField";
+export * from "./atoms/Checkbox/Checkbox";
+export * from "./molecules/RadioCard/RadioCard";
 export * from "./molecules/ReleaseAudienceField/ReleaseAudienceField";
 export * from "@craft/icons";

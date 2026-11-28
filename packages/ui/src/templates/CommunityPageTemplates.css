@@ -265,6 +265,20 @@ button {
   margin: 0.5rem 0 0;
 }
 
+.stems-intro {
+  align-items: flex-start;
+  background: var(--surface-media-section);
+  border: 1px solid var(--media-selection-border);
+  border-radius: var(--radius-md);
+  flex-wrap: wrap;
+  padding: clamp(0.75rem, 2vw, 1.5rem);
+}
+
+.stems-intro > div { flex: 1 1 23rem; min-width: 0; }
+.stems-intro .eyebrow { align-items: center; color: var(--media-accent); display: inline-flex; gap: var(--spacing-1); }
+.stems-intro .eyebrow svg { width: 1em; height: 1em; }
+.stems-shared-intro h2 { font-size: var(--type-size-section); margin: 0; }
+
 .eyebrow {
   color: var(--action-primary-hover);
   font-size: var(--type-size-micro);
@@ -827,10 +841,15 @@ button {
 }
 
 .share-a-dub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
   border-top: 1px solid var(--border-default);
   padding: 0.5rem 0.75rem;
   position: relative;
 }
+.share-a-dub > .chat-panel__submission { flex-basis: 100%; }
 
 .share-a-dub__trigger {
   justify-content: flex-start;

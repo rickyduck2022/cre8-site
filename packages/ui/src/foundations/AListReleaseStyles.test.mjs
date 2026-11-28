@@ -45,7 +45,7 @@ it("inverts A-List players to dark surfaces with gold transport and waveforms", 
 });
 
 it("uses gold accents for all media kinds within A-List cards and pack details", () => {
-  const palette = rule(".dub-card--alist, .dub-pack-statistics--alist, .dub-card--alist .media-kind--dub, .dub-card--alist .media-kind--sample, .dub-card--alist .media-kind--vocal, .pack-view--alist, .pack-view--alist .media-kind--dub, .pack-view--alist .media-kind--sample, .pack-view--alist .media-kind--vocal, .audio-player--alist .media-kind--dub, .audio-player--alist .media-kind--sample, .audio-player--alist .media-kind--vocal, .organism-card.audio-player.audio-player--alist");
+  const palette = rule(".dub-card--alist, .dub-pack-statistics--alist, .dub-card--alist .media-kind--dub, .dub-card--alist .media-kind--stems-presets, .dub-card--alist .media-kind--vocal, .pack-view--alist, .pack-view--alist .media-kind--dub, .pack-view--alist .media-kind--stems-presets, .pack-view--alist .media-kind--vocal, .audio-player--alist .media-kind--dub, .audio-player--alist .media-kind--stems-presets, .audio-player--alist .media-kind--vocal, .organism-card.audio-player.audio-player--alist");
   expect(palette.getPropertyValue("--media-accent")).toBe("var(--release-alist-accent)");
   expect(palette.getPropertyValue("--audio-active")).toBe("var(--release-alist-accent)");
 });

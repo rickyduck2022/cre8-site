@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ScrollTrigger } from "../../atoms/ScrollTrigger/ScrollTrigger";
+import { ScrollTrigger, useScrollTrigger } from "../../atoms/ScrollTrigger/ScrollTrigger";
 import { ScrollViewport } from "../../atoms/ScrollViewport/ScrollViewport";
 import { Button } from "../../atoms/Button/Button";
 import "../../atoms/ScrollViewport/ScrollViewport.css";
@@ -66,24 +66,8 @@ export function InfiniteScroll({
     });
   }, [hasMore, loadDirection, loading, onLoadMore]);
 
-  useEffect(() => {
-    const trigger = triggerRef.current;
-    if (!root || !trigger || !hasMore || loading || loadFailed || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadMore();
-      },
-      {
-        root,
-        rootMargin: loadDirection === "start"
-          ? `${loadThreshold}px 0px 0px`
-          : `0px 0px ${loadThreshold}px 0px`,
-        threshold: 0,
-      },
-    );
-    observer.observe(trigger);
-    return () => observer.disconnect();
-  }, [hasMore, loadDirection, loadFailed, loadMore, loadThreshold, loading, root]);
+  useScrollTrigger(triggerRef, root && hasMore && !loading && !loadFailed ? loadMore : undefined, root,
+    loadDirection === "start" ? `${loadThreshold}px 0px 0px` : `0px 0px ${loadThreshold}px 0px`);
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;

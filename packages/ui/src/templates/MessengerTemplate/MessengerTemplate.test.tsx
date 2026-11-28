@@ -192,17 +192,25 @@ describe("Messenger friends and threads", () => {
     expect(screen.queryByRole("button", { name: "Unsend message" })).not.toBeInTheDocument();
   });
 
-  it("requires explicit all-member confirmation before sharing a private pack to a group", async () => {
-    const pack: DubPack = { id: "toolkit", title: "Toolkit", description: "", kind: "sample", status: "published",
+  it("offers a legacy private bundle in the Stems/Presets picker and confirms group access", async () => {
+    const pack: DubPack = { id: "toolkit", title: "Toolkit", description: "", kind: "stems-presets", status: "published",
       distribution: "private", aListPublic: false, licence: "Original works", ownerUsername: "you", ownerDisplayName: "You",
       items: [], totalBytes: 0, createdAt: "2026-11-10", updatedAt: "2026-11-10" };
     const send = vi.fn(async () => true);
+    const upload = vi.fn();
     render(<MessengerTemplate {...props()} groupConversations={[group()]} initialBuddyId="group:studio"
-      shareablePacks={[pack]} onSendPack={send} />);
-    fireEvent.click(screen.getByRole("button", { name: "Share a pack", exact: true }));
+      shareableStemBundles={[pack]} onSendPack={send} onUploadStemBundle={upload} />);
+    const share = screen.getByRole("button", { name: "Share Stems/Presets", exact: true });
+    expect(share).toHaveClass("button--audio-muted");
+    fireEvent.click(share);
+    fireEvent.click(screen.getByRole("button", { name: "Upload new" }));
+    expect(upload).toHaveBeenCalledWith("group:studio");
+    fireEvent.click(share);
+    expect(screen.queryByRole("button", { name: "Choose existing" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search bundles to share" }), { target: { value: "toolkit" } });
     fireEvent.click(screen.getByRole("button", { name: "Share Toolkit", exact: true }));
-    const dialog = within(screen.getByRole("dialog", { name: "Share pack with group" }));
-    const submit = dialog.getByRole("button", { name: "Send pack to group" });
+    const dialog = within(screen.getByRole("dialog", { name: "Share bundle with group" }));
+    const submit = dialog.getByRole("button", { name: "Send bundle to group" });
     expect(submit).toBeDisabled();
     fireEvent.click(dialog.getByRole("checkbox", { name: /Grant all current group members/ }));
     fireEvent.click(submit);
@@ -210,26 +218,36 @@ describe("Messenger friends and threads", () => {
   });
 });
 
-it.each(["dub", "sample"] as const)("shares and renders a %s pack through the Messenger picker", async (kind) => {
+it.each(["dub", "vocal"] as const)("shares and renders a %s pack through the Messenger picker", async (kind) => {
   const pack: DubPack = { id: "pack", title: "Toolkit", description: "", kind, status: "published",
     distribution: "private", aListPublic: false, licence: "Original works", ownerUsername: "you", ownerDisplayName: "You",
     items: [], totalBytes: 0, createdAt: "2026-11-10", updatedAt: "2026-11-10" };
   const onSendPack = vi.fn(async () => true);
   const onOpenSharedPack = vi.fn();
+  const singles: Dub[] = (["dub", "vocal"] as const).map((mediaKind) => ({
+    id: mediaKind, title: mediaKind === "vocal" ? "Solo vocal" : "Solo dub",
+    artist: "You", uploader: "you", uploaderDisplayName: "You", uploadedAt: "2026-11-10",
+    duration: "03:00", bpm: 174, genre: "Jungle", likes: 0, downloads: 0, artwork: "", message: "", mediaKind,
+  }));
   render(<MessengerTemplate
     buddies={[{ id: "friend", username: "amber", displayName: "Amber", presence: "online", genre: "Jungle", role: "DJ", bio: "", groups: [] }]}
     conversations={[{ buddyId: "friend", messages: [{ id: "message", sender: "them", text: "Shared pack", packId: "pack", sentAt: "2026-11-10T12:00:00Z" }] }]}
-    dubs={[]} packs={[pack]} shareablePacks={[pack]} initialBuddyId="friend"
+    dubs={singles} shareableDubs={singles} packs={[pack]} shareablePacks={[pack]} initialBuddyId="friend"
     chatConnectionStatus="connected" nowPlayingId={null} isPlaying={false}
     onOpenProfile={vi.fn()} onPlay={vi.fn()} onStartConversation={vi.fn()}
     onSelectConversation={vi.fn()} onLoadOlderMessages={vi.fn(async () => null)} onSendMessage={vi.fn(async () => true)}
     onSendPack={onSendPack} onPlayPack={vi.fn()} onOpenPack={vi.fn()} onOpenSharedPack={onOpenSharedPack} />);
-  expect(screen.getByRole("article", { name: `${kind === "sample" ? "Sample" : "Dub"} Pack: Toolkit` })).toBeVisible();
+  const label = kind === "vocal" ? "Vocal" : "Dub";
+  expect(screen.getByRole("article", { name: `${label} Pack: Toolkit` })).toBeVisible();
   expect(within(screen.getByRole("log", { name: "Conversation messages" })).getByText("Shared pack")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Share a pack" }));
-  const picker = screen.getByRole("region", { name: "Packs available to share" });
+  const trigger = screen.getByRole("button", { name: kind === "vocal" ? "Share Vocal" : "Share one of My Dubs" });
+  expect(trigger).toHaveClass("button--audio", `media-kind--${kind}`);
+  fireEvent.click(trigger);
+  const picker = screen.getByRole("region", { name: kind === "vocal" ? "Vocals available to share" : "My Dubs available to share" });
+  expect(within(picker).getByText(kind === "vocal" ? "Solo vocal" : "Solo dub")).toBeVisible();
+  expect(within(picker).queryByText(kind === "vocal" ? "Solo dub" : "Solo vocal")).not.toBeInTheDocument();
   fireEvent.click(within(picker).getByRole("button", { name: "Share Toolkit" }));
-  const dialog = screen.getByRole("dialog", { name: `Share ${kind === "sample" ? "Sample" : "Dub"} Pack` });
+  const dialog = screen.getByRole("dialog", { name: `Share ${label} Pack` });
   expect(within(dialog).getByRole("button", { name: "Send pack" })).toBeDisabled();
   fireEvent.click(within(dialog).getByRole("checkbox", { name: /Grant selected friends access/ }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Send pack" }));
@@ -420,7 +438,7 @@ describe("MessengerTemplate shared dubs", () => {
       onLoadOlderMessages={vi.fn(async () => null)} onSendMessage={vi.fn(async () => true)}
     />);
     const trigger = screen.getByRole("button", { name: "Share one of My Dubs" });
-    expect(trigger).toHaveClass("button", "button--primary", "button--small");
+    expect(trigger).toHaveClass("button", "button--audio", "media-kind--dub", "button--small");
     expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
     fireEvent.click(trigger);
     const dialog = screen.getByRole("dialog", { name: "Share dubs and packs" });

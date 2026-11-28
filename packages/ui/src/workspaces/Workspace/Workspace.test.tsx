@@ -49,7 +49,7 @@ function Harness({ initial, save = vi.fn(), onGroup = vi.fn(), pause = vi.fn(), 
     dependencies={["pack:root", "pack:one", "track:two", "track:new", "pack:other", "pack:reference", "pack:new"].map((id) => ({ id, title: id, onOpen: () => open(id) }))}>
     <button onClick={() => open("pack:new")}>New app window</button>
     <button onClick={() => open("pack:other")}>Open other app window</button>
-    {opened.map((id) => <FloatingWindow key={id} windowId={id} title={id} kind={id.startsWith("track:") ? "sample" : "dub"}
+    {opened.map((id) => <FloatingWindow key={id} windowId={id} title={id} kind={id.startsWith("track:") ? "stems-presets" : "dub"}
       order={Math.max(0, stack.indexOf(id))} active={stack.at(-1) === id} onActivate={() => activate(id)} openRequest={requests[id] ?? 0}
       playback={id === "pack:one" ? { isPlaying: playing, onToggle: pause, trackTitle: "Track" } : undefined}
       closeDisabled={id === busyWindow} onClose={() => { if (id !== refuseClose) setOpened((previous) => previous.filter((entry) => entry !== id)); }}>
@@ -147,7 +147,7 @@ it.each([390, 1440])("groups manager entries by media with clear headers without
   const entries = [
     { id: "vocal", kind: "vocal" },
     { id: "dub-one", kind: "dub" },
-    { id: "sample", kind: "sample" },
+    { id: "stems-presets", kind: "stems-presets" },
     { id: "mixed-dub", kind: "dub" },
     { id: "mixed-vocal", kind: "vocal" },
     { id: "chat", kind: "conversation" },
@@ -171,7 +171,7 @@ it.each([390, 1440])("groups manager entries by media with clear headers without
   const manager = screen.getByRole("navigation", { name: "Window manager" });
   const show = within(manager).queryByRole("button", { name: "Show window manager" });
   if (show) fireEvent.click(show);
-  expect(within(manager).getAllByRole("heading", { level: 3 }).map((entry) => entry.textContent)).toEqual(["Dubs", "Samples", "Vocals", "Mixed & other windows"]);
+  expect(within(manager).getAllByRole("heading", { level: 3 }).map((entry) => entry.textContent)).toEqual(["Dubs", "Stems/Presets", "Vocals", "Mixed & other windows"]);
   const dubs = within(manager).getByRole("list", { name: "Dubs windows" });
   expect(within(dubs).getByRole("button", { name: "Focus dub-one", exact: true })).toBeVisible();
   expect(within(dubs).getByRole("button", { name: "Focus dub-two", exact: true })).toBeVisible();
@@ -953,7 +953,7 @@ it("distinguishes focused, open, minimized and hidden restore controls with type
   expect(group).toHaveAttribute("data-window-state", "focused");
   expect(within(group).getByRole("img", { name: "Visible (selected)", exact: true }).querySelector("path")).toHaveAttribute("d", visiblePath);
   expect(within(manager).getByRole("button", { name: "Focus track:two", exact: true }).querySelector("path")).toHaveAttribute("d", visiblePath);
-  expect(within(manager).getByRole("button", { name: "Focus track:two", exact: true })).toHaveAttribute("data-window-kind", "sample");
+  expect(within(manager).getByRole("button", { name: "Focus track:two", exact: true })).toHaveAttribute("data-window-kind", "stems-presets");
   expect(other).toHaveAttribute("data-window-state", "open");
   expect(within(other).getByRole("img", { name: "Visible", exact: true }).querySelector("path")).toHaveAttribute("d", visiblePath);
   expect(within(other).getByRole("img", { name: "Visible", exact: true })).not.toHaveAttribute("data-selected");
@@ -1041,11 +1041,11 @@ it.each(["Focus group: Production", "Focus track:two", "Focus pack:other"])("rev
 
 it("preserves media backgrounds and busy close safeguards in the running manager", () => {
   const close = vi.fn();
-  render(<Workspace mode="explorer"><FloatingWindow title="Busy sample" windowId="track:busy" kind="sample" active order={1} onActivate={vi.fn()} onClose={close} closeDisabled>Content</FloatingWindow></Workspace>);
+  render(<Workspace mode="explorer"><FloatingWindow title="Busy sample" windowId="track:busy" kind="stems-presets" active order={1} onActivate={vi.fn()} onClose={close} closeDisabled>Content</FloatingWindow></Workspace>);
   openSelected();
   const manager = screen.getByRole("navigation", { name: "Window manager" });
   const card = within(manager).getByRole("region", { name: "Open window: Busy sample" }).closest(".workspace-card");
-  expect(card).toHaveClass("workspace-card--sample", "workspace-card--open");
+  expect(card).toHaveClass("workspace-card--stems-presets", "workspace-card--open");
   fireEvent.click(within(manager).getByRole("button", { name: "Window options for Busy sample" }));
   expect(within(screen.getByRole("group", { name: "Window options for Busy sample" })).getByRole("button", { name: "Close Busy sample" })).toBeDisabled();
   expect(close).not.toHaveBeenCalled();
@@ -1163,16 +1163,16 @@ it("opens a single sample from the running manager and reuses its window without
   render(<Harness initial={studio()} pause={pause} save={save} />);
   browse("Reference"); openSelected();
   const manager = screen.getByRole("navigation", { name: "Window manager" });
-  fireEvent.click(within(manager).getByText("Open dub, sample or vocal", { selector: "summary" }));
-  const form = within(manager).getByRole("form", { name: "Open dub, sample or vocal" });
+  fireEvent.click(within(manager).getByText("Open dub, stem or vocal", { selector: "summary" }));
+  const form = within(manager).getByRole("form", { name: "Open dub, stem or vocal" });
   expect(within(form).queryByRole("option", { name: "pack:new" })).not.toBeInTheDocument();
   fireEvent.click(within(form).getByRole("button", { name: "Open in workspace" }));
-  expect(within(manager).getByRole("alert")).toHaveTextContent("Choose a dub, sample or vocal");
-  fireEvent.change(within(form).getByLabelText("Dub, sample or vocal"), { target: { value: "track:new" } });
+  expect(within(manager).getByRole("alert")).toHaveTextContent("Choose a dub, stem or vocal");
+  fireEvent.change(within(form).getByLabelText("Dub, stem or vocal"), { target: { value: "track:new" } });
   fireEvent.click(within(form).getByRole("button", { name: "Open in workspace" }));
   expect(screen.getByRole("dialog", { name: "track:new" })).toBeVisible();
   const draft = screen.getByLabelText("track:new draft");
-  fireEvent.change(within(form).getByLabelText("Dub, sample or vocal"), { target: { value: "track:new" } });
+  fireEvent.change(within(form).getByLabelText("Dub, stem or vocal"), { target: { value: "track:new" } });
   fireEvent.click(within(form).getByRole("button", { name: "Open in workspace" }));
   expect(screen.getAllByRole("dialog", { name: "track:new" })).toHaveLength(1);
   expect(screen.getByLabelText("track:new draft")).toBe(draft);
@@ -1185,9 +1185,9 @@ it("opens a track from management and transfers its whole group without recreati
   render(<Harness initial={studio()} save={save} />);
   const draft = screen.getByLabelText("track:two draft");
   browse("Reference");
-  fireEvent.click(within(explorer()).getByText("Open dub, sample or vocal", { selector: "summary" }));
-  const form = within(explorer()).getByRole("form", { name: "Open dub, sample or vocal" });
-  fireEvent.change(within(form).getByLabelText("Dub, sample or vocal"), { target: { value: "track:two" } });
+  fireEvent.click(within(explorer()).getByText("Open dub, stem or vocal", { selector: "summary" }));
+  const form = within(explorer()).getByRole("form", { name: "Open dub, stem or vocal" });
+  fireEvent.change(within(form).getByLabelText("Dub, stem or vocal"), { target: { value: "track:two" } });
   fireEvent.click(within(form).getByRole("button", { name: "Open in workspace" }));
   expect(screen.queryByRole("navigation", { name: "Workspace Explorer", exact: true })).not.toBeInTheDocument();
   expect(screen.getByRole("dialog", { name: "track:two" })).toBeVisible();

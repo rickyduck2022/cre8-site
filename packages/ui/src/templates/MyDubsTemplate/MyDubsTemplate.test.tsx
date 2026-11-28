@@ -89,7 +89,7 @@ describe("MyDubsTemplate", () => {
       collectionError="offline" onRetryCollection={retry} likedDubIds={new Set()} nowPlayingId={null} isPlaying={false}
       onDownload={vi.fn()} onPlay={vi.fn()} onEditDub={vi.fn()} onDeleteDub={vi.fn()} />);
     expect(screen.getByText("Night Drive")).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent("standalone uploads are shown");
+    expect(screen.getByRole("alert")).toHaveTextContent("the full pack list could not be loaded: offline");
     fireEvent.click(screen.getByRole("button", { name: "Retry loading packs" }));
     expect(retry).toHaveBeenCalledOnce();
   });
@@ -126,12 +126,12 @@ describe("MyDubsTemplate", () => {
   });
   it("reuses upload entry points and empty states for sample pack creation", () => {
     const createPack = vi.fn();
-    render(<MyDubsTemplate mediaKind="sample" dubs={[]} likedDubIds={new Set()} nowPlayingId={null} isPlaying={false}
+    render(<MyDubsTemplate mediaKind="stems-presets" dubs={[]} likedDubIds={new Set()} nowPlayingId={null} isPlaying={false}
       onDownload={vi.fn()} onPlay={vi.fn()} onShareDub={createPack} onEditDub={vi.fn()} onDeleteDub={vi.fn()} />);
-    expect(screen.getByRole("heading", { name: "Your Samples" })).toBeVisible();
-    expect(screen.getByText("Your first sample starts here")).toBeVisible();
-    expect(screen.getByRole("searchbox", { name: "Search your samples" })).toBeVisible();
-    for (const button of screen.getAllByRole("button", { name: "Create Sample Pack" })) fireEvent.click(button);
+    expect(screen.getByRole("heading", { name: "Your Stems/Presets" })).toBeVisible();
+    expect(screen.getByText("Your first stems-presets starts here")).toBeVisible();
+    expect(screen.getByRole("searchbox", { name: "Search your Stems/Presets" })).toBeVisible();
+    for (const button of screen.getAllByRole("button", { name: "Create Stems/Presets Bundle" })) fireEvent.click(button);
     expect(createPack).toHaveBeenCalledTimes(2);
   });
 

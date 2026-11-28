@@ -116,7 +116,7 @@ it("minimizes and restores the entire group from its menu without ungrouping tab
 
 it("does not mistake an entirely minimized mixed group for a pure media group", () => {
   render(<><button>Outside</button><Windows titles={["One", "Two", "Three"]} initialCount={2}
-    kinds={{ One: "dub", Two: "sample", Three: "sample" }} autoGroup /></>);
+    kinds={{ One: "dub", Two: "stems-presets", Three: "stems-presets" }} autoGroup /></>);
   dragInto("Two", "One");
   fireEvent.pointerDown(screen.getByRole("button", { name: "Outside" }));
   fireEvent.click(screen.getByRole("button", { name: "Open Three" }));
@@ -153,7 +153,7 @@ it.each(["floating", "left", "right", "fullscreen"] as const)("automatically ope
 it("mixes Dub and Sample windows in one group while new packs snap only onto pure same-kind groups", () => {
   vi.stubGlobal("innerWidth", 1440); vi.stubGlobal("innerHeight", 900);
   render(<Windows titles={["One", "Two", "Three", "Four"]} autoGroup initialCount={1}
-    kinds={{ One: "dub", Two: "dub", Three: "sample", Four: "sample" }} />);
+    kinds={{ One: "dub", Two: "dub", Three: "stems-presets", Four: "stems-presets" }} />);
   dock("One", "left");
   fireEvent.click(screen.getByRole("button", { name: "Open Two" }));
   expect(dialog("Two")).toHaveClass("floating-window--left");
@@ -166,8 +166,8 @@ it("mixes Dub and Sample windows in one group while new packs snap only onto pur
   expect(within(dialog("Three")).getAllByRole("tab")).toHaveLength(3);
   const mixed = within(dialog("Three")).getByRole("tablist");
   expect(mixed).not.toHaveClass("media-kind--dub");
-  expect(mixed).not.toHaveClass("media-kind--sample");
-  expect(tab("Three")).toHaveClass("media-kind--sample");
+  expect(mixed).not.toHaveClass("media-kind--stems-presets");
+  expect(tab("Three")).toHaveClass("media-kind--stems-presets");
   expect(tab("One")).toHaveClass("media-kind--dub");
   fireEvent.click(screen.getByRole("button", { name: "Open Four" }));
   expect(dialog("Four")).toHaveClass("floating-window--floating");
@@ -559,7 +559,7 @@ it("drops only a torn-out tab onto a minimized group, leaving its siblings open"
 
 it("moves a single tab into a selected group through the mobile menu and offers accessible Undo", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-  render(<Windows autoGroup kinds={{ One: "dub", Two: "dub", Three: "sample" }} />);
+  render(<Windows autoGroup kinds={{ One: "dub", Two: "dub", Three: "stems-presets" }} />);
   fireEvent.click(screen.getByRole("button", { name: "Window options for Three" }));
   fireEvent.click(screen.getByRole("button", { name: "Move to group", exact: true }));
   fireEvent.change(screen.getByRole("combobox", { name: "Destination group" }), {

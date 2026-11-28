@@ -19,8 +19,8 @@ export function DubPackStatistics({ pack }: { pack: DubPack }) {
       </dl>
       <p className="dub-statistics__note">Counts reflect download requests, not completed transfers. File counts include ZIP downloads and downloads outside this pack. ZIP tracking starts with this update.</p>
       {pack.items.length > 0 && <table className="dub-pack-statistics__files">
-        <caption>{pack.kind === "vocal" ? "Individual vocal downloads" : pack.kind === "sample" ? "Individual sample downloads" : "Individual track downloads"}</caption>
-        <thead><tr><th scope="col">{pack.kind === "vocal" ? "Vocal" : pack.kind === "sample" ? "Sample" : "Track"}</th><th scope="col">Downloads</th></tr></thead>
+        <caption>{pack.kind === "vocal" ? "Individual vocal downloads" : pack.kind === "stems-presets" ? "Individual stem downloads" : "Individual track downloads"}</caption>
+        <thead><tr><th scope="col">{pack.kind === "vocal" ? "Vocal" : pack.kind === "stems-presets" ? "Stems/Presets" : "Track"}</th><th scope="col">Downloads</th></tr></thead>
         <tbody>{pack.items.map(({ dub }) => <tr key={dub.id}><th scope="row">{dub.title}</th><td>{dub.downloads.toLocaleString()}</td></tr>)}</tbody>
       </table>}
     </section>

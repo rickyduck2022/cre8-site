@@ -39,7 +39,7 @@ it("keeps every semantic colour role identical in CSS, TypeScript and JSON", () 
   }
 });
 it("mutes the guide panel rainbow while keeping contextual outlines vivid", () => {
-  for (const role of ["action-primary", "audio-dub-active", "audio-sample-active", "audio-vocal-active"]) {
+  for (const role of ["action-primary", "audio-dub-active", "audio-stems-presets-active", "audio-vocal-active"]) {
     expect(semanticTokens.tutorial["outline-gradient"]).toContain(`var(--${role})`);
     expect(semanticTokens.tutorial["panel-outline-gradient"]).toContain(`color-mix(in srgb, var(--${role}) 40%, var(--surface-raised))`);
   }
@@ -84,7 +84,7 @@ it("keeps the light theme synchronized across CSS, TypeScript and JSON without r
     }
     expect(rule.style.getPropertyValue("color-scheme")).toBe("light");
     expect(rule.style.getPropertyValue("--audio-dub-active")).toBe("");
-    expect(rule.style.getPropertyValue("--audio-sample-active")).toBe("");
+    expect(rule.style.getPropertyValue("--audio-stems-presets-active")).toBe("");
     expect(rule.style.getPropertyValue("--release-alist-surface")).toBe("");
   } finally { style.remove(); }
 });

@@ -89,6 +89,19 @@
   background: var(--media-accent-pressed);
 }
 
+.button--audio-muted {
+  background: var(--surface-media-section, var(--surface-control));
+  border-color: var(--media-accent, var(--border-default));
+  color: var(--text-primary);
+}
+
+.button--audio-muted:not(:disabled):hover,
+.button--audio-muted[aria-current="page"],
+.button--audio-muted[aria-expanded="true"] {
+  background: var(--media-selection-surface, var(--surface-raised));
+  color: var(--media-accent, var(--text-primary));
+}
+
 .button--secondary:not(:disabled):hover {
   background: var(--surface-raised);
 }

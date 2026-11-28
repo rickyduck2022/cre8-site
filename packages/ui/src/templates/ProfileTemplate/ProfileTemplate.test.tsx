@@ -24,13 +24,13 @@ describe("ProfileTemplate ownership controls", () => {
       items: [{ dub }], totalBytes: 1200, createdAt: dub.uploadedAt, updatedAt: dub.uploadedAt };
     const props = { profile, uploads: [dub], playingDubId: null, isPlaying: false, onEditProfile: vi.fn(),
       onMessage: vi.fn(), onPlay: vi.fn(), onDownload: vi.fn(), onPlayPack: vi.fn(), onOpenPack: vi.fn(), onEditPack: vi.fn(),
-      packs: [pack, { ...pack, id: "sample", title: "Sample release", kind: "sample" as const, distribution: "worldwide" as const },
+      packs: [pack, { ...pack, id: "stems-presets", title: "Sample release", kind: "stems-presets" as const, distribution: "worldwide" as const },
         { ...pack, id: "alist", title: "Exclusive release", distribution: "alist" as const },
         { ...pack, id: "draft", title: "Hidden draft", status: "draft" as const },
         { ...pack, id: "other", title: "Other artist", ownerUsername: "other" }] };
     const { rerender } = render(<ProfileTemplate {...props} isOwnProfile currentUsername="amber" />);
     expect(screen.getByRole("article", { name: "Dub Pack: Dub release" })).toBeVisible();
-    expect(screen.getByRole("article", { name: "Sample Pack: Sample release" })).toBeVisible();
+    expect(screen.getByRole("article", { name: "Stems/Presets Bundle: Sample release" })).toBeVisible();
     expect(screen.getByRole("article", { name: "Dub Pack: Exclusive release" })).toBeVisible();
     expect(screen.queryByText("Hidden draft")).not.toBeInTheDocument();
     expect(screen.queryByText("Other artist")).not.toBeInTheDocument();
@@ -39,7 +39,7 @@ describe("ProfileTemplate ownership controls", () => {
     rerender(<ProfileTemplate {...props} isOwnProfile={false} currentUsername="other" />);
     expect(screen.queryByRole("article", { name: "Dub Pack: Dub release" })).not.toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Dub Pack: Exclusive release" })).toBeVisible();
-    expect(screen.getByRole("article", { name: "Sample Pack: Sample release" })).toBeVisible();
+    expect(screen.getByRole("article", { name: "Stems/Presets Bundle: Sample release" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Edit pack" })).not.toBeInTheDocument();
   });
 

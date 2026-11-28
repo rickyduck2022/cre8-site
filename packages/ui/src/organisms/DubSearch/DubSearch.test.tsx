@@ -43,8 +43,12 @@ describe("DubSearch", () => {
     fireEvent.click(screen.getByRole("button", { name: "Filters, 3 active" }));
     fireEvent.click(screen.getByRole("button", { name: "Jungle" }));
     fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
-    expect(quick().getByRole("button", { name: "Jungle" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Remove Jungle filter" }));
+    const jungle = quick().getByRole("button", { name: "Jungle" });
+    expect(jungle).toHaveAttribute("aria-pressed", "true");
+    const active = within(screen.getByRole("group", { name: "Active filters" }));
+    expect(active.queryByRole("button", { name: "Remove Jungle filter" })).not.toBeInTheDocument();
+    expect(active.getByRole("button", { name: /Remove BPM/ })).toBeVisible();
+    fireEvent.click(jungle);
     expect(quick().getByRole("button", { name: "Jungle" })).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(quick().getByRole("button", { name: "Liquid" }));
     expect(changed).toHaveBeenLastCalledWith(initial);
@@ -52,6 +56,17 @@ describe("DubSearch", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(changed).toHaveBeenLastCalledWith(createEmptyDubSearchFilters());
     expect(quick().getByRole("button", { name: "Jungle" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("includes an applied style missing from the quick choices without duplicating its remove control", () => {
+    const onFiltersChange = vi.fn();
+    const filters = { ...createEmptyDubSearchFilters(), tags: ["Liquid"] };
+    render(<DubSearch query="" onQueryChange={vi.fn()} quickTags={["Jungle"]} filters={filters}
+      onFiltersChange={onFiltersChange} resultCount={0} />);
+    const chip = within(screen.getByRole("group", { name: "Quick styles · match any" })).getByRole("button", { name: "Liquid", pressed: true });
+    expect(screen.queryByRole("button", { name: "Remove Liquid filter" })).not.toBeInTheDocument();
+    fireEvent.click(chip);
+    expect(onFiltersChange).toHaveBeenCalledWith({ ...filters, tags: [] });
   });
 
   it("omits quick styles unless nonempty collection choices are supplied", () => {

@@ -31,18 +31,18 @@ const editorProps = { pack, dubs: [dub], artists, onSaved: vi.fn(), onClose: vi.
 const playback = { nowPlayingId: null, isPlaying: false, currentTime: 0, duration: 0, volume: 0.7, playbackError: null };
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
-it.each(["sample", "dub", "vocal"] as const)("scopes the owned %s workspace and creates that pack type", async (mediaKind) => {
+it.each(["stems-presets", "dub", "vocal"] as const)("scopes the owned %s workspace and creates that pack type", async (mediaKind) => {
   const owned = { ...pack, kind: mediaKind, title: "Owned release" };
   mocks.request.mockImplementation(async (_path: string, method: string) => method === "POST"
     ? { pack: { ...owned, id: "new", title: "Untitled pack" } }
-    : { packs: [owned, { ...owned, id: "other-kind", kind: mediaKind === "sample" ? "dub" : "sample", title: "Other kind" },
+    : { packs: [owned, { ...owned, id: "other-kind", kind: mediaKind === "stems-presets" ? "dub" : "stems-presets", title: "Other kind" },
       { ...owned, id: "other-owner", ownerUsername: "someone", title: "Other owner" }] });
   render(<PackWorkspace mediaKind={mediaKind} username="amber" dubs={[dub]} artists={artists} buddies={[]} playback={playback}
     onPlay={vi.fn()} onPlayAll={vi.fn()} onSeek={vi.fn()} onVolume={vi.fn()}
     onDownloadDub={vi.fn()} onCommunityChange={vi.fn()} />);
   expect(await screen.findByText("Owned release", { exact: true })).toBeVisible();
   expect(screen.getByText("Release archive")).toBeVisible();
-  expect(screen.getByRole("heading", { name: mediaKind === "vocal" ? "Your Vocal Packs" : mediaKind === "sample" ? "Your Sample Packs" : "Your Dub Packs" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: mediaKind === "vocal" ? "Your Vocal Packs" : mediaKind === "stems-presets" ? "Your Stems/Presets Bundles" : "Your Dub Packs" })).toBeVisible();
   expect(screen.queryByText("Other kind")).not.toBeInTheDocument();
   expect(screen.queryByText("Other owner")).not.toBeInTheDocument();
   expect(screen.queryByRole("combobox", { name: "Pack type filter" })).not.toBeInTheDocument();
@@ -55,7 +55,7 @@ it.each(["sample", "dub", "vocal"] as const)("scopes the owned %s workspace and 
 });
 
 describe("Pack editor", () => {
-  it.each(["dub", "sample", "vocal"] as const)("uses the shared exclusive A-List audience for an unapproved artist's %s draft", async (kind) => {
+  it.each(["dub", "vocal"] as const)("uses the shared exclusive A-List audience for an unapproved artist's %s draft", async (kind) => {
     const empty = { ...pack, kind, licence: "Original works only", items: [] };
     mocks.request.mockResolvedValue({ pack: { ...empty, distribution: "alist" } });
     render(<PackEditor {...editorProps} pack={empty} dubs={[]} />);
@@ -68,7 +68,20 @@ describe("Pack editor", () => {
       expect.objectContaining({ kind, distribution: "alist", aListPublic: false })));
   });
 
-  it.each(["dub", "sample", "vocal"] as const)("delivers a private %s release only on first publication, never on draft save", async (kind) => {
+  it("switches the audience to Private when changing an empty Worldwide draft to Stems/Presets", async () => {
+    const empty = { ...pack, kind: "dub" as const, distribution: "worldwide" as const, items: [] };
+    mocks.request.mockResolvedValue({ pack: { ...empty, kind: "stems-presets", distribution: "private" } });
+    render(<PackEditor {...editorProps} pack={empty} dubs={[]} />);
+    expect(screen.getByRole("combobox", { name: "Distribution" })).toHaveValue("worldwide");
+    fireEvent.change(screen.getByLabelText("Pack type"), { target: { value: "stems-presets" } });
+    expect(screen.getByText("Audience: Private only.")).toBeVisible();
+    expect(screen.queryByRole("combobox", { name: "Distribution" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(mocks.request).toHaveBeenCalledWith("/api/packs/pack", "PATCH",
+      expect.objectContaining({ kind: "stems-presets", distribution: "private", aListPublic: false })));
+  });
+
+  it.each(["dub", "stems-presets", "vocal"] as const)("delivers a private %s release only on first publication, never on draft save", async (kind) => {
     const privateDub = { ...dub, distribution: "private" as const, mediaKind: kind };
     const draft = { ...pack, kind, distribution: "private" as const, licence: "Original works", items: [{ dub: privateDub }] };
     const published = { ...draft, status: "published" as const };
@@ -108,12 +121,12 @@ describe("Pack editor", () => {
     expect(mocks.request.mock.calls.filter(([path]) => path.endsWith("/publish"))).toHaveLength(1);
   });
 
-  it.each(["dub", "sample", "vocal"] as const)("limits the %s existing-file picker to compatible media", (kind) => {
-    const files = (["dub", "sample", "vocal"] as const).map((mediaKind) => ({ ...dub, id: mediaKind, title: `${mediaKind} file`, mediaKind }));
+  it.each(["dub", "stems-presets", "vocal"] as const)("limits the %s existing-file picker to compatible media", (kind) => {
+    const files = (["dub", "stems-presets", "vocal"] as const).map((mediaKind) => ({ ...dub, id: mediaKind, title: `${mediaKind} file`, mediaKind }));
     render(<PackEditor {...editorProps} pack={{ ...pack, kind, licence: "Original works.", items: [] }} dubs={files} />);
     fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
     for (const file of files) {
-      const compatible = kind === "sample" ? file.mediaKind !== "dub" : kind === file.mediaKind;
+      const compatible = kind === "stems-presets" ? file.mediaKind !== "dub" : kind === file.mediaKind;
       const option = screen.getByRole("checkbox", { name: new RegExp(file.title) });
       if (compatible) expect(option).toBeEnabled();
       else expect(option).toBeDisabled();
@@ -121,9 +134,9 @@ describe("Pack editor", () => {
   });
 
   it("allows removing an incompatible selection after changing pack type and blocks saving it", async () => {
-    const sample = { ...dub, mediaKind: "sample" as const };
+    const sample = { ...dub, mediaKind: "stems-presets" as const };
     mocks.request.mockResolvedValue({ pack: { ...pack, kind: "vocal", items: [] } });
-    render(<PackEditor {...editorProps} pack={{ ...pack, kind: "sample", licence: "Original works.", items: [{ dub: sample }] }} dubs={[sample]} />);
+    render(<PackEditor {...editorProps} pack={{ ...pack, kind: "stems-presets", licence: "Original works.", items: [{ dub: sample }] }} dubs={[sample]} />);
     fireEvent.change(screen.getByLabelText("Pack type"), { target: { value: "vocal" } });
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("incompatible media type");
@@ -136,7 +149,7 @@ describe("Pack editor", () => {
     await waitFor(() => expect(mocks.request).toHaveBeenCalledWith("/api/packs/pack", "PATCH", expect.objectContaining({ kind: "vocal", dubIds: [] })));
   });
 
-  it.each(["dub", "sample", "vocal"] as const)("uploads directly inside an owned %s pack window without replacing it", async (kind) => {
+  it.each(["dub", "stems-presets", "vocal"] as const)("uploads directly inside an owned %s pack window without replacing it", async (kind) => {
     HTMLDialogElement.prototype.show = function () { this.open = true; };
     HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     HTMLDialogElement.prototype.close = function () { this.open = false; };
@@ -153,9 +166,10 @@ describe("Pack editor", () => {
       onSeek={vi.fn()} onVolume={vi.fn()} onDownloadDub={vi.fn()} onCommunityChange={refresh}
       onActivate={vi.fn()} onClose={close} onEdit={externalEdit} /></Workspace>);
     fireEvent.click(screen.getByRole("button", { name: "Open Workspace", exact: true }));
-    const name = `${kind === "vocal" ? "Vocal" : kind === "sample" ? "Sample" : "Dub"} Pack: ${pack.title}`;
+    const name = `${kind === "vocal" ? "Vocal Pack" : kind === "stems-presets" ? "Stems/Presets Bundle" : "Dub Pack"}: ${pack.title}`;
+    const edit = kind === "stems-presets" ? "Edit bundle" : "Edit pack";
     const window = screen.getByRole("dialog", { name });
-    fireEvent.click(within(window).getByRole("button", { name: "Edit pack" }));
+    fireEvent.click(within(window).getByRole("button", { name: edit }));
     await within(window).findByLabelText("Pack title");
     expect(screen.getByRole("dialog", { name })).toBe(window);
     fireEvent.click(within(window).getByRole("button", { name: "2. Add files" }));
@@ -176,7 +190,7 @@ describe("Pack editor", () => {
     expect(refresh).toHaveBeenCalledOnce();
     fireEvent.click(within(window).getByRole("button", { name: "Close editor" }));
     expect(screen.getByRole("dialog", { name })).toBe(window);
-    expect(within(window).getByRole("button", { name: "Edit pack" })).toBeVisible();
+    expect(within(window).getByRole("button", { name: edit })).toBeVisible();
     expect(within(window).queryByLabelText("Upload audio files")).not.toBeInTheDocument();
     confirm.mockRestore();
   });
@@ -201,7 +215,7 @@ describe("Pack editor", () => {
     expect(within(dialog).queryByLabelText("Pack title")).not.toBeInTheDocument();
   });
 
-  it.each(["dub", "sample", "vocal"] as const)("plays and pauses the exact %s pack from its full-width workspace button", async (kind) => {
+  it.each(["dub", "stems-presets", "vocal"] as const)("plays and pauses the exact %s pack from its full-width workspace button", async (kind) => {
     const published = { ...pack, kind, status: "published" as const };
     const onPlay = vi.fn();
     const onPlayAll = vi.fn();
@@ -221,11 +235,11 @@ describe("Pack editor", () => {
     expect(onPlayAll).toHaveBeenCalledOnce();
   });
 
-  it.each(["dub", "sample", "vocal"] as const)("uses orange for the %s pack view Share pack action", (kind) => {
+  it.each(["dub", "stems-presets", "vocal"] as const)("uses orange for the %s pack view Share pack action", (kind) => {
     render(<PackView pack={{ ...pack, kind, status: "published" }} authenticated owner playback={playback}
       onPlay={vi.fn()} onPlayAll={vi.fn()} onSeek={vi.fn()} onVolume={vi.fn()}
       onDownloadDub={vi.fn()} onRefresh={vi.fn()} />);
-    expect(screen.getByRole("button", { name: "Share pack", exact: true })).toHaveClass("button--primary");
+    expect(screen.getByRole("button", { name: kind === "stems-presets" ? "Share bundle" : "Share pack", exact: true })).toHaveClass("button--primary");
   });
 
   it("deletes a workspace pack after confirmation and refreshes the collection", async () => {
@@ -274,7 +288,7 @@ describe("Pack editor", () => {
     expect(onPlayAll).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Packs" })).toBeVisible();
   });
-  it.each(["dub", "sample", "vocal"] as const)("edits an owned published %s pack directly from the workspace and persists changes", async (kind) => {
+  it.each(["dub", "stems-presets", "vocal"] as const)("edits an owned published %s pack directly from the workspace and persists changes", async (kind) => {
     const typedDub = { ...dub, mediaKind: kind };
     const published: Pack = { ...pack, kind, items: [{ dub: typedDub }], status: "published", licence: "Original productions." };
     const updated = { ...published, title: "Updated release" };
@@ -362,7 +376,7 @@ describe("Pack editor", () => {
   });
 
   it.each([
-    ["sample", "draft"], ["sample", "published"], ["vocal", "draft"], ["vocal", "published"],
+    ["stems-presets", "draft"], ["stems-presets", "published"], ["vocal", "draft"], ["vocal", "published"],
   ] as const)("validates %s licensing on Next, Enter and forward tabs for a %s pack", async (kind, status) => {
     const { container } = render(<PackEditor {...editorProps} pack={{ ...pack, kind, status, licence: " " }} />);
     for (const advance of [
@@ -405,9 +419,9 @@ describe("Pack editor", () => {
   });
 
   it("switches compatible pack type without uploading again and requires explicit sample usage terms", async () => {
-    const vocal = { ...dub, mediaKind: "vocal" as const };
-    render(<PackEditor {...editorProps} pack={{ ...pack, kind: "vocal", items: [{ dub: vocal }] }} dubs={[vocal]} />);
-    fireEvent.change(screen.getByLabelText("Pack type"), { target: { value: "sample" } });
+    const vocal = { ...dub, mediaKind: "vocal" as const, distribution: "private" as const };
+    render(<PackEditor {...editorProps} pack={{ ...pack, kind: "vocal", distribution: "private", items: [{ dub: vocal }] }} dubs={[vocal]} />);
+    fireEvent.change(screen.getByLabelText("Pack type"), { target: { value: "stems-presets" } });
     expect(screen.getByLabelText(/Usage licence/)).toBeVisible();
     fireEvent.change(screen.getByLabelText(/Usage licence/), { target: { value: "   " } });
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -416,9 +430,10 @@ describe("Pack editor", () => {
     expect(mocks.request).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "1. Details" }));
     fireEvent.change(screen.getByLabelText(/Usage licence/), { target: { value: "Use in original productions; no standalone resale." } });
-    mocks.request.mockResolvedValue({ pack: { ...pack, kind: "sample" } });
+    expect(screen.getByText("Audience: Private only.")).toBeVisible();
+    mocks.request.mockResolvedValue({ pack: { ...pack, kind: "stems-presets", distribution: "private" } });
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
-    await waitFor(() => expect(mocks.request).toHaveBeenCalledWith("/api/packs/pack", "PATCH", expect.objectContaining({ kind: "sample", dubIds: ["one"], licence: "Use in original productions; no standalone resale." })));
+    await waitFor(() => expect(mocks.request).toHaveBeenCalledWith("/api/packs/pack", "PATCH", expect.objectContaining({ kind: "stems-presets", distribution: "private", dubIds: ["one"], licence: "Use in original productions; no standalone resale." })));
     expect(mocks.upload).not.toHaveBeenCalled();
   });
 
@@ -567,7 +582,7 @@ describe("Pack viewing and discovery", () => {
   const props = { pack: { ...pack, status: "published" as const }, authenticated: true, owner: true, playback,
     onPlay: vi.fn(), onPlayAll: vi.fn(), onSeek: vi.fn(), onVolume: vi.fn(), onDownloadDub: vi.fn(),
     onRefresh: vi.fn().mockResolvedValue(undefined), onEdit: vi.fn() };
-  it.each(["dub", "sample", "vocal"] as const)("uses the shared %s pack playback button to pause and resume the selected file", (kind) => {
+  it.each(["dub", "stems-presets", "vocal"] as const)("uses the shared %s pack playback button to pause and resume the selected file", (kind) => {
     const active = { ...props.pack, kind };
     const onActivateQueue = vi.fn(() => true);
     const { rerender } = render(<PackView {...props} pack={active} activePackId="pack"
@@ -585,9 +600,9 @@ describe("Pack viewing and discovery", () => {
   });
   it("uses ordered playlist DubCards wired to pack playback, sample keys and downloads", async () => {
     const second = { ...dub, id: "two", title: "Sunrise" };
-    render(<PackView {...props} pack={{ ...props.pack, kind: "sample", items: [{ dub, key: "F minor" }, { dub: second }] }}
+    render(<PackView {...props} pack={{ ...props.pack, kind: "stems-presets", items: [{ dub, key: "F minor" }, { dub: second }] }}
       playback={{ ...playback, nowPlayingId: dub.id, isPlaying: true, currentTime: 30, duration: 120 }} />);
-    const list = screen.getByRole("list", { name: "Pack samples" });
+    const list = screen.getByRole("list", { name: "Bundle files" });
     const cards = within(list).getAllByRole("article");
     expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual(["Night Drive", "Sunrise"]);
     expect(cards[0]).toHaveClass("dub-card--playlist", "dub-card--current");
@@ -679,18 +694,18 @@ describe("Pack viewing and discovery", () => {
     }));
   });
 
-  it("loads saved drafts and filters Dub versus Sample Packs", async () => {
-    const sample = { ...pack, id: "sample", kind: "sample", title: "Drums" };
+  it("loads saved drafts and filters Dub versus Stems/Presets Bundles", async () => {
+    const sample = { ...pack, id: "stems-presets", kind: "stems-presets", title: "Drums" };
     mocks.request.mockImplementation(async (path: string) => path === "/api/packs/sample" ? { pack: sample } : { packs: [pack, sample] });
     render(<PackWorkspace username="amber" dubs={[dub]} artists={artists} buddies={[]} playback={playback}
       onPlay={vi.fn()} onPlayAll={vi.fn()} onSeek={vi.fn()} onVolume={vi.fn()} onDownloadDub={vi.fn()} onCommunityChange={vi.fn()} />);
     await screen.findByRole("heading", { name: "Drums" });
-    fireEvent.change(screen.getByLabelText("Pack type filter"), { target: { value: "sample" } });
+    fireEvent.change(screen.getByLabelText("Pack type filter"), { target: { value: "stems-presets" } });
     expect(screen.queryByRole("heading", { name: pack.title })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Open pack" }));
-    expect(screen.getByRole("article", { name: "Sample Pack: Drums" })).toBeVisible();
+    expect(screen.getByRole("article", { name: "Stems/Presets Bundle: Drums" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Continue editing" }));
-    expect(await screen.findByLabelText("Pack type")).toHaveValue("sample");
+    expect(await screen.findByLabelText("Pack type")).toHaveValue("stems-presets");
   });
 
   it("explains empty filtered pack results and clears the filters", async () => {

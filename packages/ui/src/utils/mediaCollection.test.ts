@@ -42,7 +42,7 @@ describe("mixed media collections", () => {
     expect(matchesCollectionPack(release, "", filters)).toBe(false);
     expect(matchesCollectionPack(release, "Drive", { ...filters, fileType: "WAV" })).toBe(true);
     expect(matchesCollectionPack(release, "", { ...filters, distributions: ["private"] })).toBe(false);
-    expect(matchesCollectionPack(release, "", { ...filters, mediaKind: "sample" })).toBe(false);
+    expect(matchesCollectionPack(release, "", { ...filters, mediaKind: "stems-presets" })).toBe(false);
   });
   it("keeps empty drafts searchable without requiring member metadata", () => {
     expect(matchesCollectionPack({ ...pack, status: "draft", items: [] }, "Sessions", createEmptyDubSearchFilters())).toBe(true);

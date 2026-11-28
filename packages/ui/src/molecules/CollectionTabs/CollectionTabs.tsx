@@ -28,7 +28,7 @@ export interface CollectionTabsProps {
   } | null;
 }
 
-const mediaKinds = ["dub", "sample", "vocal"];
+const mediaKinds = ["dub", "stems-presets", "vocal"];
 const kindClass = (kind?: string) => kind === "dialog" || kind === "profile" ? "window-kind--dialog" : kind && mediaKinds.includes(kind) ? `media-kind--${kind}` : "";
 
 export function CollectionTabs({ tabs, selectedId, onSelect, label, className = "", onTearOut, onReorder, getDropTarget }: CollectionTabsProps) {

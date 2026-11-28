@@ -38,8 +38,8 @@
   --surface-media-section: color-mix(in srgb, var(--color-blue-500) 10%, var(--color-neutral-950));
 
   --border-default: var(--color-neutral-700);
-  --tutorial-outline-gradient: linear-gradient(120deg, var(--action-primary), var(--audio-dub-active), var(--audio-sample-active), var(--audio-vocal-active), var(--action-primary));
-  --tutorial-panel-outline-gradient: linear-gradient(120deg, color-mix(in srgb, var(--action-primary) 40%, var(--surface-raised)), color-mix(in srgb, var(--audio-dub-active) 40%, var(--surface-raised)), color-mix(in srgb, var(--audio-sample-active) 40%, var(--surface-raised)), color-mix(in srgb, var(--audio-vocal-active) 40%, var(--surface-raised)), color-mix(in srgb, var(--action-primary) 40%, var(--surface-raised)));
+  --tutorial-outline-gradient: linear-gradient(120deg, var(--action-primary), var(--audio-dub-active), var(--audio-stems-presets-active), var(--audio-vocal-active), var(--action-primary));
+  --tutorial-panel-outline-gradient: linear-gradient(120deg, color-mix(in srgb, var(--action-primary) 40%, var(--surface-raised)), color-mix(in srgb, var(--audio-dub-active) 40%, var(--surface-raised)), color-mix(in srgb, var(--audio-stems-presets-active) 40%, var(--surface-raised)), color-mix(in srgb, var(--audio-vocal-active) 40%, var(--surface-raised)), color-mix(in srgb, var(--action-primary) 40%, var(--surface-raised)));
   --brand-mark-filter: none;
   --vault-label: var(--text-secondary);
   --vault-rail-surface: var(--surface-canvas);
@@ -84,9 +84,9 @@
   --window-restore-focused-surface: color-mix(in srgb, var(--window-restore-accent) 18%, var(--color-neutral-950));
   --window-restore-hover-surface: color-mix(in srgb, var(--window-restore-accent) 28%, var(--color-neutral-950));
   --window-restore-text: var(--color-neutral-50);
-  --window-manager-sample-muted: color-mix(in srgb, var(--audio-sample-active) 22%, var(--window-manager-canvas));
+  --window-manager-stems-presets-muted: color-mix(in srgb, var(--audio-stems-presets-active) 22%, var(--window-manager-canvas));
   --window-manager-dub-muted: color-mix(in srgb, var(--audio-dub-active) 22%, var(--window-manager-canvas));
-  --window-manager-sample-open: color-mix(in srgb, var(--audio-sample-active) 30%, var(--window-manager-canvas));
+  --window-manager-stems-presets-open: color-mix(in srgb, var(--audio-stems-presets-active) 30%, var(--window-manager-canvas));
   --window-manager-dub-open: color-mix(in srgb, var(--audio-dub-active) 30%, var(--window-manager-canvas));
   --window-manager-other-muted: var(--color-neutral-900);
   --window-manager-muted: color-mix(in srgb, var(--color-neutral-50) 80%, var(--color-neutral-400));
@@ -121,7 +121,7 @@
   --audio-active: var(--color-cyan-400);
   --audio-highlight: var(--color-neutral-50);
   --audio-dub-active: var(--color-cyan-400);
-  --audio-sample-active: var(--color-green-400);
+  --audio-stems-presets-active: var(--color-green-400);
   --audio-vocal-active: var(--color-violet-400);
   --window-manager-vocal-muted: color-mix(in srgb, var(--audio-vocal-active) 22%, var(--window-manager-canvas));
   --window-manager-vocal-open: color-mix(in srgb, var(--audio-vocal-active) 30%, var(--window-manager-canvas));

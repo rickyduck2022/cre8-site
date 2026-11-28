@@ -59,12 +59,15 @@ test("community import preserves hashes, source bytes and ordered domain records
   assert.throws(() => validateCommunityState(state), /exact supported/);
 });
 
-test("community migration upgrades recognized v7/v8/v9 checksums and rolls back unknown schemas", async () => {
+test("community migration upgrades recognized v7–v11 checksums and rolls back unknown schemas", async () => {
   const original = (await readFile(new URL("../src/community-postgres.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
   const groups = (await readFile(new URL("../src/community-postgres-v8.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
   const accounts = (await readFile(new URL("../src/community-postgres-v9.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
-  for (const [version, known] of [[7, true], [8, true], [9, true], [7, false], [8, false], [9, false]]) {
-    const previousChecksum = createHash("sha256").update(original + (version >= 8 ? groups : "") + (version >= 9 ? accounts : "")).digest("hex");
+  const audience = (await readFile(new URL("../src/community-postgres-v10.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
+  const privacy = await Promise.all(["community-postgres-v11.sql", "privateSamplesMigration.mjs"].map(async (name) =>
+    (await readFile(new URL(`../src/${name}`, import.meta.url), "utf8")).replace(/\r\n?/g, "\n")));
+  for (const [version, known] of [[7, true], [8, true], [9, true], [10, true], [11, true], [7, false], [8, false], [9, false], [10, false], [11, false]]) {
+    const previousChecksum = createHash("sha256").update(original + (version >= 8 ? groups : "") + (version >= 9 ? accounts : "") + (version >= 10 ? audience : "") + (version >= 11 ? privacy.join("") : "")).digest("hex");
     const storage = createCommunityPostgres({ name: "cre8_community_test_migration", connectionString: "postgres://localhost/cre8_community_test_migration" });
     const queries = [];
     let storedVersion = version;
@@ -79,6 +82,11 @@ test("community migration upgrades recognized v7/v8/v9 checksums and rolls back 
         }
         if (sql.includes("to_regnamespace")) return { rows: [{ namespace: "cre8_community" }] };
         if (sql.startsWith("SELECT * FROM cre8_community.metadata")) return { rows: [{ data_schema: version, migration_checksum: known ? previousChecksum : "unrecognized", initialized: true }] };
+        if (sql.startsWith("SELECT collection, position, payload")) return { rows: [
+          { collection: "packs", position: 0, payload: { kind: "sample", status: "published", distribution: version === 11 ? "private" : "worldwide", dubIds: ["stem", "vocal"], grants: [{ userId: "friend" }] } },
+          { collection: "dubs", position: 0, payload: { id: "stem", distribution: version === 11 ? "private" : "worldwide" } },
+          { collection: "dubs", position: 1, payload: { id: "vocal", mediaKind: "vocal", distribution: "worldwide" } },
+        ] };
         return { rows: [] };
       },
       release() {},
@@ -100,7 +108,7 @@ test("community migration upgrades recognized v7/v8/v9 checksums and rolls back 
         dubIds: ["exclusive"], grants: [], licence: "Keep these terms", zipDownloads: 3,
       });
       const migrated = normalizeCommunityData(data);
-      assert.equal(migrated.schemaVersion, 10);
+      assert.equal(migrated.schemaVersion, 12);
       assert.deepEqual(migrated.users, users);
       assert.equal(migrated.dubs[0].storedAudioName, "kept.wav");
       assert.equal(migrated.dubs[0].aListPublic, false);
@@ -118,8 +126,12 @@ test("community migration upgrades recognized v7/v8/v9 checksums and rolls back 
       if (known) {
         await storage.migrate();
         assert.equal(queries.some(({ sql }) => sql.includes("ADD CONSTRAINT records_collection_check") && sql.includes("groupConversations")), version < 9);
-        assert.ok(queries.some(({ sql }) => sql.startsWith("UPDATE cre8_community.metadata SET data_schema = 10")));
-        assert.ok(queries.some(({ sql }) => sql.includes("jsonb_set(payload, '{aListPublic}', 'false'::jsonb)")));
+        assert.equal(storedVersion, 12);
+        assert.equal(queries.some(({ sql }) => sql.includes("jsonb_set(payload, '{aListPublic}', 'false'::jsonb)")), version < 10);
+        const changes = queries.filter(({ sql }) => sql.startsWith("UPDATE cre8_community.records SET payload = $3"));
+        assert.deepEqual(changes.map(({ values }) => [values[0], JSON.parse(values[2]).distribution]), version === 11 ? [["packs", "private"]] : [["packs", "private"], ["dubs", "private"]]);
+        assert.equal(JSON.parse(changes[0].values[2]).kind, "stems-presets");
+        assert.deepEqual(JSON.parse(changes[0].values[2]).grants, [{ userId: "friend" }]);
         assert.equal(queries.at(-1).sql, "COMMIT");
         assert.equal(queries.some(({ sql }) => /DELETE|TRUNCATE/.test(sql)), false);
       } else {

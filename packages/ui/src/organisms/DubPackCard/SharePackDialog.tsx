@@ -24,7 +24,8 @@ export function SharePackDialog({ pack, buddies, onClose, onSend, initialBuddyId
   const [selected, setSelected] = useState<string[]>(initialBuddyIds);
   const [sent, setSent] = useState<string[]>([]);
   const [confirmAccess, setConfirmAccess] = useState(false);
-  const submission = useAsyncSubmission("The pack could not be sent. Please try again.");
+  const noun = pack.kind === "stems-presets" ? "bundle" : "pack";
+  const submission = useAsyncSubmission(`The ${noun} could not be sent. Please try again.`);
   const eligible = buddies.filter((buddy) => pack.distribution !== "alist" || buddy.aListApproved);
   const privatePack = pack.distribution === "private";
   async function send() {
@@ -38,21 +39,21 @@ export function SharePackDialog({ pack, buddies, onClose, onSend, initialBuddyId
         else failed.push(id);
       }
       setSelected(failed);
-      if (failed.length) throw new Error("Some friends did not receive the pack. Retry the remaining recipients.");
+      if (failed.length) throw new Error(`Some friends did not receive the ${noun}. Retry the remaining recipients.`);
     });
   }
   return <Modal isOpen className="pack-share" title={`Share ${packTypeLabel(pack.kind)}`} onClose={() => submission.requestClose(onClose)}>
     <DubPackIdentity pack={pack} compact />
-    <p>Send this pack to a friend in Messenger.</p>
+    <p>Send this {noun} to a friend in Messenger.</p>
     <FriendPicker buddies={eligible} selectedIds={selected} onChange={setSelected} disabled={submission.pending} disabledIds={sent} />
     {privatePack && <label className="share-pack__confirmation"><input type="checkbox" checked={confirmAccess} disabled={submission.pending}
-      onChange={(event) => setConfirmAccess(event.currentTarget.checked)} />Grant selected friends access to all current files in this private pack.</label>}
-    {sent.length > 0 && <p role="status">Pack sent to {eligible.filter((buddy) => sent.includes(buddy.id)).map((buddy) => buddy.displayName).join(", ")}.</p>}
+      onChange={(event) => setConfirmAccess(event.currentTarget.checked)} />Grant selected friends access to all current files in this private {noun}.</label>}
+    {sent.length > 0 && <p role="status">{noun === "bundle" ? "Bundle" : "Pack"} sent to {eligible.filter((buddy) => sent.includes(buddy.id)).map((buddy) => buddy.displayName).join(", ")}.</p>}
     {submission.error && <p role="alert">{submission.error}</p>}
     <ModalFooter>
       <Button variant="secondary" disabled={submission.pending} onClick={onClose}>Done</Button>
       <Button leadingIcon={<MessageCircle aria-hidden="true" />} loading={submission.pending}
-        disabled={submission.pending || !selected.length || (privatePack && !confirmAccess)} onClick={() => void send()}>Send pack</Button>
+        disabled={submission.pending || !selected.length || (privatePack && !confirmAccess)} onClick={() => void send()}>Send {noun}</Button>
     </ModalFooter>
   </Modal>;
 }

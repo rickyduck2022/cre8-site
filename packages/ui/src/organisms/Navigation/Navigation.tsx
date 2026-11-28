@@ -21,10 +21,13 @@ export interface NavigationItem {
 }
 
 export interface NavigationSection {
+  directLink?: NavigationItem;
   label?: string;
   mediaKind?: MediaKind;
+  variant?: "alist";
   icon?: ReactNode;
   items: NavigationItem[];
+  action?: { label: string; displayLabel?: string; icon: ReactNode; onClick: () => void };
   footer?: ReactNode;
 }
 
@@ -42,6 +45,10 @@ export interface NavigationProps {
   onUserProfile?: () => void;
 }
 
+function isCollapsible(section: NavigationSection) {
+  return Boolean(section.label && (section.mediaKind || section.variant === "alist"));
+}
+
 export function Navigation({
   activeItem,
   className,
@@ -55,7 +62,7 @@ export function Navigation({
   variant = "sidebar",
   hideOnMobile = false,
 }: NavigationProps) {
-  const activeSection = sections.find((section) => section.mediaKind && section.label && section.items.some((item) => item.label === activeItem))?.label ?? null;
+  const activeSection = sections.find((section) => isCollapsible(section) && section.items.some((item) => item.label === activeItem))?.label ?? null;
   const [expandedSection, setExpandedSection] = useState<string | null>(activeSection);
   useEffect(() => { if (activeSection !== null) setExpandedSection(activeSection); }, [activeSection]);
 
@@ -118,10 +125,27 @@ function NavigationSectionView({
   onToggle,
 }: NavigationSectionViewProps) {
   const itemsId = useId();
-  const collapsible = Boolean(section.mediaKind && section.label);
+  const collapsible = isCollapsible(section);
+  if (section.directLink) {
+    const item = section.directLink;
+    return <div className="navigation__section">
+      <a href={item.href} onClick={item.onClick} aria-label={item.displayLabel ? item.label : undefined} aria-current={activeItem === item.label ? "page" : undefined}
+        className={`button button--medium button--audio-muted navigation__section-toggle navigation__section-link media-kind--${item.mediaKind}`}>
+        <span className="button__icon" aria-hidden="true">{item.icon}</span>
+        <span className="button__label">{item.displayLabel ?? item.label}</span>
+      </a>
+    </div>;
+  }
   return (
     <div className="navigation__section">
-      {collapsible ? (
+      {section.variant === "alist" && collapsible ? (
+        <button type="button" className="navigation__section-toggle navigation__item navigation__item--alist"
+          aria-label={`${section.label} menu`} aria-expanded={expanded} aria-controls={itemsId} onClick={onToggle}>
+          <span aria-hidden="true" className="navigation__icon">{section.icon}</span>
+          <span className="navigation__label">{section.label}</span>
+          <ChevronDown aria-hidden="true" className="navigation__section-chevron" />
+        </button>
+      ) : collapsible ? (
         <Button className={`navigation__section-toggle media-kind--${section.mediaKind}`} variant="audio"
           leadingIcon={section.icon} aria-label={`${section.label} menu`} aria-expanded={expanded} aria-controls={itemsId} onClick={onToggle}>
           <span>{section.label}</span><ChevronDown aria-hidden="true" className="navigation__section-chevron" />
@@ -149,6 +173,10 @@ function NavigationSectionView({
             )}
           </a>
         ))}
+        {section.action && <Button className="navigation__action" size="small" variant="primary"
+          aria-label={section.action.label} leadingIcon={section.action.icon} onClick={section.action.onClick}>
+          {section.action.displayLabel ?? section.action.label}
+        </Button>}
       </div>
       {section.footer && (
         <div className="navigation__section-footer">{section.footer}</div>

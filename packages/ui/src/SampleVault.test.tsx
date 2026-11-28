@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { App } from "../../../apps/web/src/app/App";
 import type { Dub, DubPack } from "./types/domain";
@@ -23,13 +23,13 @@ afterEach(() => {
 const dub: Dub = { id: "dub", title: "Full Track", artist: "Amber", uploader: "amber", uploaderDisplayName: "Amber",
   uploadedAt: "2026-11-10", duration: "03:00", bpm: 174, genre: "Jungle", likes: 0, downloads: 0, artwork: "", message: "",
   distribution: "worldwide", audioUrl: "/audio/dub", mediaKind: "dub" };
-const sample: Dub = { ...dub, id: "sample", title: "Break Slice", mediaKind: "sample" };
+const sample: Dub = { ...dub, id: "stems-presets", title: "Break Slice", mediaKind: "stems-presets" };
 const vocal: Dub = { ...dub, id: "vocal", title: "Vocal take", mediaKind: "vocal", genre: "Vocal" };
 const standalone: Dub = { ...sample, id: "single", title: "Standalone Sample" };
 const pack: DubPack = { id: "pack", title: "Night Dubs", description: "", kind: "dub", status: "published",
   distribution: "worldwide", aListPublic: false, licence: "", ownerUsername: "amber", ownerDisplayName: "Amber",
   items: [{ dub }], totalBytes: 1200, createdAt: dub.uploadedAt, updatedAt: dub.uploadedAt };
-function setup(hash: string, ownedPacks?: DubPack[]) {
+function setup(hash: string, ownedPacks?: DubPack[], loadPacks?: () => Promise<{ packs: DubPack[] }>) {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
   window.history.replaceState(null, "", `/${hash}`);
   mocks.search.mockReturnValue({ results: null, isSearching: false, error: null });
@@ -44,18 +44,18 @@ function setup(hash: string, ownedPacks?: DubPack[]) {
       draftDubs: [{ ...dub, id: "draft-file", title: "Work in progress", distribution: "private" }],
       dubs: [dub, sample, vocal, standalone, { ...sample, id: "private", title: "Private Sample", distribution: "private" },
         { ...sample, id: "other", title: "Other Artist Sample", uploader: "other" }],
-      packs: [pack, { ...pack, id: "samples", title: "Break Toolkit", kind: "sample", items: [{ dub: sample }] },
+      packs: [pack, { ...pack, id: "stems-presets-vault", title: "Break Toolkit", kind: "stems-presets", items: [{ dub: sample }] },
         { ...pack, id: "vocals", title: "Vocal release", kind: "vocal", licence: "Original productions.", items: [{ dub: vocal }] }],
-      sharedDubIds: new Set(["dub", "sample", "private", "vocal"]), likedDubIds: new Set(), nowPlayingId: null, queuePackId: null,
+      sharedDubIds: new Set(["dub", "stems-presets", "private", "vocal"]), likedDubIds: new Set(), nowPlayingId: null, queuePackId: null,
       buddies: [], suggestedMembers: [], conversations: [],
     },
   });
-  mocks.packs.mockImplementation(async () => ({ packs: ownedPacks ?? mocks.community.mock.results.at(-1)?.value.state.packs }));
+  mocks.packs.mockImplementation(loadPacks ?? (async () => ({ packs: ownedPacks ?? mocks.community.mock.results.at(-1)?.value.state.packs })));
   const app = render(<App />);
   return app;
 }
 function navigationLink(href: string, container = screen.getByRole("navigation", { name: "Main navigation" })) {
-  const link = container.querySelector<HTMLAnchorElement>(`.navigation__item[href="${href}"]`);
+  const link = container.querySelector<HTMLAnchorElement>(`a:is(.navigation__item, .navigation__section-link)[href="${href}"]`);
   if (!link) throw new Error(`Missing navigation destination: ${href}`);
   const toggle = link.closest(".navigation__section")?.querySelector<HTMLButtonElement>(".navigation__section-toggle");
   if (toggle?.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
@@ -67,7 +67,7 @@ function openMore() {
 }
 it("offers My Uploads below the media menus and filters owned files and packs by type", async () => {
   setup("#all-uploads", [pack,
-    { ...pack, id: "samples", title: "Break Toolkit", kind: "sample", items: [{ dub: sample }] },
+    { ...pack, id: "stems-presets-vault", title: "Break Toolkit", kind: "stems-presets", items: [{ dub: sample }] },
     { ...pack, id: "vocals", title: "Vocal release", kind: "vocal", items: [{ dub: vocal }] },
     { ...pack, id: "draft", title: "Unpublished work", status: "draft", distribution: "private" },
     { ...pack, id: "received", title: "Someone else's pack", ownerUsername: "other" },
@@ -77,7 +77,7 @@ it("offers My Uploads below the media menus and filters owned files and packs by
   expect(allUploads).toHaveAttribute("aria-current", "page");
   expect(allUploads.closest(".navigation__items")).not.toHaveClass("navigation__items--nested");
   expect(navigationLink("#samples")).toHaveTextContent("Explore vault");
-  expect(navigationLink("#my-samples")).toHaveTextContent("My Uploaded Samples");
+  expect(navigationLink("#my-stems-presets")).toHaveTextContent("My Uploaded Stems/Presets");
   const collection = () => screen.getByRole("region", { name: "All Uploads", exact: true });
   expect(await screen.findByRole("article", { name: "Dub Pack: Night Dubs" })).toBeVisible();
   expect(within(collection()).getByText("Private Sample", { exact: true })).toBeVisible();
@@ -95,12 +95,12 @@ it("offers My Uploads below the media menus and filters owned files and packs by
   expect(screen.queryByRole("tablist", { name: "All Uploads view" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("combobox", { name: /rows per page/ }), { target: { value: "10" } });
   expect(await screen.findByRole("article", { name: "Dub Pack: Night Dubs" })).toBeVisible();
-  expect(screen.getByRole("article", { name: "Sample Pack: Break Toolkit" })).toBeVisible();
+  expect(screen.getByRole("article", { name: "Stems/Presets Bundle: Break Toolkit" })).toBeVisible();
   expect(screen.getByRole("article", { name: "Vocal Pack: Vocal release" })).toBeVisible();
   expect(screen.getByRole("article", { name: "Dub Pack: Unpublished work" })).toBeVisible();
   expect(screen.queryByRole("article", { name: "Dub Pack: Someone else's pack" })).not.toBeInTheDocument();
-  selectMedia("sample");
-  expect(await screen.findByRole("article", { name: "Sample Pack: Break Toolkit" })).toBeVisible();
+  selectMedia("stems-presets");
+  expect(await screen.findByRole("article", { name: "Stems/Presets Bundle: Break Toolkit" })).toBeVisible();
   expect(screen.queryByRole("article", { name: "Dub Pack: Night Dubs" })).not.toBeInTheDocument();
   openMore();
   expect(within(screen.getByRole("dialog", { name: "Navigation" })).getByRole("link", { name: "All Uploads", exact: true })).toHaveAttribute("href", "#all-uploads");
@@ -111,6 +111,36 @@ it("starts the upload chooser from My Uploads", () => {
   fireEvent.click(screen.getByRole("button", { name: "Start an upload" }));
   expect(screen.getByRole("dialog", { name: "Upload" })).toBeVisible();
   expect(screen.getByRole("group", { name: "What are you uploading?" })).toBeVisible();
+});
+
+it.each([
+  ["dub", "#my-dubs", "My Uploaded Dubs", dub, pack],
+  ["vocal", "#my-vocals", "My Uploaded Vocals", vocal, { ...pack, id: "vocals", title: "Vocal release", kind: "vocal", items: [{ dub: vocal }] }],
+] as const)("keeps owned %s releases visible during pack loading and recovery", async (kind, hash, pageTitle, member, release) => {
+  const single: Dub = { ...member, id: "solo-upload", title: "Private solo upload", distribution: "private" };
+  const unrelatedPack: DubPack = { ...release, id: "someone-elses-pack", title: "Shared by someone else", ownerUsername: "someone-else" };
+  const draft: DubPack = { ...release, id: "my-draft", title: "Saved draft", status: "draft", distribution: "private", items: [] };
+  const loadPacks = vi.fn<() => Promise<{ packs: DubPack[] }>>()
+    .mockRejectedValueOnce(new Error("Pack service offline"))
+    .mockResolvedValue({ packs: [release, draft, unrelatedPack] });
+  const app = setup(hash, undefined, loadPacks);
+  const data = mocks.community.mock.results.at(-1)?.value;
+  mocks.community.mockReturnValue({ ...data, state: { ...data.state,
+    packs: [...data.state.packs, unrelatedPack],
+    dubs: [...data.state.dubs, single],
+  } });
+  app.rerender(<App />);
+  const uploads = within(screen.getByRole("region", { name: pageTitle, exact: true }));
+  const packLabel = kind === "dub" ? "Dub Pack" : "Vocal Pack";
+  expect(uploads.getByRole("article", { name: `${packLabel}: ${release.title}` })).toBeVisible();
+  expect(uploads.getByText(single.title, { exact: true })).toBeVisible();
+  expect(uploads.queryByText(`Statistics for ${member.title}`)).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText(/full pack list could not be loaded: Pack service offline/)).toBeVisible());
+  expect(uploads.getByRole("article", { name: `${packLabel}: ${release.title}` })).toBeVisible();
+  expect(uploads.queryByText(unrelatedPack.title)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Retry loading packs" }));
+  expect(await uploads.findByRole("article", { name: `${packLabel}: ${draft.title}` })).toBeVisible();
+  expect(uploads.getAllByRole("article", { name: `${packLabel}: ${release.title}` })).toHaveLength(1);
 });
 
 it("shows every accessible media type in Full Library without treating tracks as downloads", () => {
@@ -211,37 +241,37 @@ it("separates the two vaults, navigation counts, cards and search domains", () =
   expect(sampleLink).toHaveTextContent("3");
   fireEvent.click(sampleLink);
   expect(window.location.hash).toBe("#samples");
-  expect(screen.getByRole("heading", { name: "Sample Vault" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Stems/Presets Vault" })).toBeInTheDocument();
   feed = screen.getByRole("region", { name: "Community uploads" });
-  expect(within(feed).getByRole("article", { name: "Sample Pack: Break Toolkit" })).toBeVisible();
-  expect(within(feed).getByRole("region", { name: "Audio player: Standalone Sample" })).toHaveClass("media-kind--sample");
+  expect(within(feed).getByRole("article", { name: "Stems/Presets Bundle: Break Toolkit" })).toBeVisible();
+  expect(within(feed).getByRole("region", { name: "Audio player: Standalone Sample" })).toHaveClass("media-kind--stems-presets");
   expect(within(feed).queryByText("Night Dubs")).not.toBeInTheDocument();
   expect(within(feed).queryByText("Private Sample")).not.toBeInTheDocument();
   fireEvent.click(within(screen.getByRole("region", { name: "Search samples" })).getByRole("button", { name: "Filters" }));
   expect(screen.getByText("3 releases found")).toBeVisible();
-  expect(mocks.search.mock.lastCall?.at(-1)).toBe("sample");
-  fireEvent.change(screen.getByRole("searchbox", { name: "Search samples, artists, tags, or genres" }), { target: { value: "nonexistent" } });
+  expect(mocks.search.mock.lastCall?.at(-1)).toBe("stems-presets");
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search Stems/Presets, artists, tags, or genres" }), { target: { value: "nonexistent" } });
   expect(screen.getByText("No samples found")).toBeVisible();
   expect(mocks.search.mock.lastCall?.[0]).toBe("nonexistent");
 });
 
-it("groups navigation and scopes Your Samples and Your Dubs to owned media and packs", async () => {
-  setup("#my-samples");
+it("groups navigation and scopes Your Stems/Presets and Your Dubs to owned media and packs", async () => {
+  setup("#my-stems-presets");
   const nav = screen.getByRole("navigation", { name: "Main navigation" });
   const dubs = navigationLink("#my-dubs");
-  const samples = navigationLink("#my-samples");
+  const samples = navigationLink("#my-stems-presets");
   expect(dubs).toHaveClass("media-kind--dub");
-  expect(samples).toHaveClass("media-kind--sample");
+  expect(samples).toHaveClass("media-kind--stems-presets");
   expect(dubs.closest(".navigation__section")).toHaveTextContent("DubsExplore vault");
   expect(samples.closest(".navigation__section")).toHaveTextContent("SamplesExplore vault");
   expect(samples).toHaveAttribute("aria-current", "page");
-  expect(screen.getByRole("heading", { name: "My Uploaded Samples" })).toBeVisible();
-  let list = screen.getByRole("region", { name: "My Uploaded Samples", exact: true });
-  expect(await screen.findByRole("article", { name: "Sample Pack: Break Toolkit" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "My Uploaded Stems/Presets" })).toBeVisible();
+  let list = screen.getByRole("region", { name: "My Uploaded Stems/Presets", exact: true });
+  expect(await screen.findByRole("article", { name: "Stems/Presets Bundle: Break Toolkit" })).toBeVisible();
   expect(within(list).getByText("Private Sample", { exact: true })).toBeVisible();
   expect(within(list).queryByText("Full Track", { exact: true })).not.toBeInTheDocument();
   expect(screen.queryByText("Other Artist Sample", { exact: true })).not.toBeInTheDocument();
-  expect(await screen.findByRole("article", { name: "Sample Pack: Break Toolkit" })).toBeVisible();
+  expect(await screen.findByRole("article", { name: "Stems/Presets Bundle: Break Toolkit" })).toBeVisible();
   expect(screen.queryByRole("article", { name: "Dub Pack: Night Dubs" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("searchbox", { name: "Search your samples" }), { target: { value: "private" } });
   expect(within(list).queryByText("Break Slice", { exact: true })).not.toBeInTheDocument();
@@ -252,21 +282,21 @@ it("groups navigation and scopes Your Samples and Your Dubs to owned media and p
   expect(await screen.findByRole("article", { name: "Dub Pack: Night Dubs" })).toBeVisible();
   expect(within(list).queryByText("Break Slice", { exact: true })).not.toBeInTheDocument();
   expect(await screen.findByRole("article", { name: "Dub Pack: Night Dubs" })).toBeVisible();
-  expect(screen.queryByRole("article", { name: "Sample Pack: Break Toolkit" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("article", { name: "Stems/Presets Bundle: Break Toolkit" })).not.toBeInTheDocument();
   openMore();
-  fireEvent.click(navigationLink("#my-samples", screen.getByRole("dialog", { name: "Navigation" })));
-  expect(window.location.hash).toBe("#my-samples");
+  fireEvent.click(navigationLink("#my-stems-presets", screen.getByRole("dialog", { name: "Navigation" })));
+  expect(window.location.hash).toBe("#my-stems-presets");
   expect(screen.getByRole("searchbox", { name: "Search your samples" })).toHaveValue("");
 });
 
 it("places discovery in mobile primary navigation and personal vaults in More", () => {
   setup("#samples");
-  expect(screen.getByRole("heading", { name: "Sample Vault" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Stems/Presets Vault" })).toBeInTheDocument();
   const primary = screen.getByRole("navigation", { name: "Main sections" });
-  const samples = within(primary).getByRole("link", { name: /Sample Vault/ });
+  const samples = within(primary).getByRole("link", { name: /Stems\/Presets Vault/ });
   expect(samples).toHaveAttribute("href", "#samples");
   expect(samples).toHaveAttribute("aria-current", "page");
-  expect(samples).toHaveClass("media-kind--sample");
+  expect(samples).toHaveClass("media-kind--stems-presets");
   expect(within(primary).getByRole("link", { name: /Dub Vault/ })).toHaveClass("media-kind--dub");
   expect(within(primary).queryByRole("link", { name: /^My .* Vault/ })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "More", exact: true })).not.toHaveAttribute("aria-current");
@@ -276,54 +306,56 @@ it("places discovery in mobile primary navigation and personal vaults in More", 
   expect(window.location.hash).toBe("#samples");
   openMore();
   const menu = screen.getByRole("dialog", { name: "Navigation" });
-  expect(navigationLink("#my-sample-vault", menu)).toHaveTextContent("My Sample Vault");
+  expect(navigationLink("#my-stems-presets-vault", menu)).toHaveTextContent("My Stems/Presets Vault");
   expect(navigationLink("#samples", menu)).toHaveAttribute("aria-current", "page");
   fireEvent.click(navigationLink("#dubs", menu));
   expect(window.location.hash).toBe("#dubs");
   expect(mocks.search.mock.lastCall?.at(-1)).toBe("dub");
 });
 
-it("separates received dubs and samples, navigation badges, search and mobile routes", () => {
-  setup("#shared-samples");
+it("shows only received private samples and keeps search and mobile navigation working", () => {
+  setup("#stems-presets");
   const nav = screen.getByRole("navigation", { name: "Main navigation" });
   const dubs = navigationLink("#shared-with-me");
-  const samples = navigationLink("#shared-samples");
+  const samples = navigationLink("#stems-presets");
   expect(dubs).toHaveTextContent("1");
-  expect(samples).toHaveTextContent("2");
+  expect(samples).toHaveTextContent("Stems/Presets");
   expect(samples).toHaveAttribute("aria-current", "page");
   expect(dubs.closest(".navigation__section")).toHaveTextContent("My Uploaded Dubs");
-  expect(samples.closest(".navigation__section")).toHaveTextContent("My Uploaded Samples");
-  expect(samples).toHaveClass("media-kind--sample");
+  expect(samples).toHaveClass("media-kind--stems-presets");
   expect(navigationLink("#dubs")).toHaveClass("media-kind--dub");
-  expect(navigationLink("#samples")).toHaveClass("media-kind--sample");
-  expect(screen.getByRole("heading", { name: "Samples shared with you" })).toBeVisible();
-  const list = screen.getByRole("list", { name: "Samples shared with me" });
-  expect(within(list).getByText("Break Slice", { exact: true })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Stems/Presets", level: 1 })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "Shared With You", selected: true })).toBeVisible();
+  const list = screen.getByRole("list", { name: "Stems/Presets shared with me" });
+  expect(within(list).queryByText("Break Slice", { exact: true })).not.toBeInTheDocument();
   expect(within(list).getByText("Private Sample", { exact: true })).toBeVisible();
   expect(within(list).queryByText("Full Track", { exact: true })).not.toBeInTheDocument();
   expect(screen.queryByText("Standalone Sample", { exact: true })).not.toBeInTheDocument();
-  fireEvent.change(screen.getByRole("searchbox", { name: "Search samples, artists, tags, or genres" }), { target: { value: "private" } });
-  expect(within(list).queryByText("Break Slice", { exact: true })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search Stems/Presets, artists, tags, or genres" }), { target: { value: "no match" } });
+  expect(screen.getByText("No shared bundles match your filters")).toBeVisible();
   fireEvent.click(navigationLink("#shared-with-me"));
   expect(window.location.hash).toBe("#shared-with-me");
   expect(screen.getByRole("heading", { name: "Dubs shared with you" })).toBeVisible();
   expect(screen.getByRole("list", { name: "Dubs shared with me" })).toHaveTextContent("Full Track");
   expect(screen.queryByText("Private Sample", { exact: true })).not.toBeInTheDocument();
   openMore();
-  fireEvent.click(navigationLink("#shared-samples", screen.getByRole("dialog", { name: "Navigation" })));
-  expect(window.location.hash).toBe("#shared-samples");
-  expect(screen.getByRole("searchbox", { name: "Search samples, artists, tags, or genres" })).toHaveValue("");
+  fireEvent.click(navigationLink("#stems-presets", screen.getByRole("dialog", { name: "Navigation" })));
+  expect(window.location.hash).toBe("#stems-presets");
+  expect(screen.getByRole("searchbox", { name: "Search Stems/Presets, artists, tags, or genres" })).toHaveValue("");
 });
 
 it("renders only explicitly received pack cards in the matching shared domain", () => {
   const app = setup("#shared-with-me");
   const data = mocks.community.mock.results.at(-1)?.value;
-  mocks.community.mockReturnValue({ ...data, state: { ...data.state, sharedPackIds: new Set(["pack", "samples"]) } });
+  mocks.community.mockReturnValue({ ...data, state: { ...data.state,
+    packs: data.state.packs.map((entry: DubPack) => entry.kind === "stems-presets"
+      ? { ...entry, distribution: "private", items: entry.items.map(({ dub }) => ({ dub: { ...dub, distribution: "private" } })) } : entry),
+    sharedPackIds: new Set(["pack", "stems-presets-vault"]) } });
   app.rerender(<App />);
   expect(screen.getByRole("article", { name: "Dub Pack: Night Dubs" })).toBeVisible();
-  expect(screen.queryByRole("article", { name: "Sample Pack: Break Toolkit" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("article", { name: "Stems/Presets Bundle: Break Toolkit" })).not.toBeInTheDocument();
   const nav = screen.getByRole("navigation", { name: "Main navigation" });
-  fireEvent.click(navigationLink("#shared-samples", nav));
-  expect(screen.getByRole("article", { name: "Sample Pack: Break Toolkit" })).toBeVisible();
+  fireEvent.click(navigationLink("#stems-presets", nav));
+  expect(screen.getByRole("article", { name: "Stems/Presets Bundle: Break Toolkit" })).toBeVisible();
   expect(screen.queryByRole("article", { name: "Dub Pack: Night Dubs" })).not.toBeInTheDocument();
 });

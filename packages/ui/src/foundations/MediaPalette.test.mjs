@@ -19,7 +19,7 @@ it("keeps nested navigation subdued with semantic media selection and quiet coun
   expect(nested).not.toMatch(/#[0-9a-f]{3,8}\b|var\(--color-/i);
 });
 it("maps addition feedback to incoming media variants with a theme-level mixed-group override", () => {
-  for (const kind of ["dub", "sample", "vocal"]) {
+  for (const kind of ["dub", "stems-presets", "vocal"]) {
     expect(palette).toContain(`.window-addition.window-addition--${kind} { --window-addition-variant-accent: var(--audio-${kind}-active); }`);
   }
   expect(palette).toContain("--window-addition-accent: var(--window-addition-mixed-accent, var(--window-addition-variant-accent, var(--action-primary)))");
@@ -55,7 +55,7 @@ it("uses theme-aware neutral tab borders, not white backgrounds, and shared time
   expect(tokens.semantic.window["dialog-tab-border"]).toBe("var(--text-primary)");
   expect(tokens.semantic.window["highlight-border"]).toBe("var(--action-primary)");
 });
-it.each(["sample", "dub", "vocal"])("enforces the %s design token for shared collection tab indicators and focus rings", (kind) => {
+it.each(["stems-presets", "dub", "vocal"])("enforces the %s design token for shared collection tab indicators and focus rings", (kind) => {
   const rule = palette.match(new RegExp(`\\.collection-tabs\\.media-kind--${kind} > \\.filter-tab\\s*\\{([^}]+)\\}`))?.[1];
   expect(rule).toContain(`--window-tab-indicator: var(--audio-${kind}-active)`);
   expect(rule).toContain(`--focus-ring: var(--audio-${kind}-active)`);
@@ -116,7 +116,7 @@ it("uses synchronized app-charcoal workspace and mixed/default roles with readab
   expect(selected).not.toMatch(/--audio-|--media-/);
 });
 
-it.each([["vocal", "violet-400"], ["sample", "green-400"], ["dub", "cyan-400"], ["other", "neutral-950"]])("keeps %s dependency backgrounds readable in open and muted states", (kind, name) => {
+it.each([["vocal", "violet-400"], ["stems-presets", "green-400"], ["dub", "cyan-400"], ["other", "neutral-950"]])("keeps %s dependency backgrounds readable in open and muted states", (kind, name) => {
   const accent = color(name);
   const open = kind === "other" ? accent : accent.map((channel, index) => channel * 0.3 + color("neutral-800")[index] * 0.7);
   const muted = kind === "other" ? color("neutral-900") : accent.map((channel, index) => channel * 0.22 + color("neutral-800")[index] * 0.78);
@@ -128,7 +128,7 @@ it.each([["vocal", "violet-400"], ["sample", "green-400"], ["dub", "cyan-400"], 
   else expect(tokens.semantic.window[`manager-${kind}-muted`]).toContain("22%, var(--window-manager-canvas)");
 });
 
-it.each([["vocal", "violet-400"], ["sample", "green-400"], ["dub", "cyan-400"], ["other", "neutral-700"]])("distinguishes focused/open %s restore controls with readable darker surfaces", (kind, name) => {
+it.each([["vocal", "violet-400"], ["stems-presets", "green-400"], ["dub", "cyan-400"], ["other", "neutral-700"]])("distinguishes focused/open %s restore controls with readable darker surfaces", (kind, name) => {
   const accent = color(name);
   const mix = (ratio) => accent.map((channel, index) => channel * ratio + color("neutral-950")[index] * (1 - ratio));
   for (const ratio of [0.18, 0.28, 0.35]) expect(contrast(color("neutral-50"), mix(ratio))).toBeGreaterThanOrEqual(4.5);
@@ -163,8 +163,8 @@ it.each(["cyan-400", "green-400", "orange-500"])("%s has readable text and wavef
 
 it("keeps the sample palette in shared tokens instead of hard-coding it in composites", () => {
   expect(tokens.color.green["400"].toUpperCase()).toBe("#4DD89A");
-  expect(tokens.semantic.audio["sample-active"]).toBe("var(--color-green-400)");
-  expect(palette).toContain("--media-accent: var(--audio-sample-active)");
+  expect(tokens.semantic.audio["stems-presets-active"]).toBe("var(--color-green-400)");
+  expect(palette).toContain("--media-accent: var(--audio-stems-presets-active)");
   expect(palette).toContain("--audio-active: var(--media-accent)");
   const css = readFileSync(resolve("src", "organisms", "Organisms.css"), "utf8");
   expect(css).toContain("--audio-active: var(--media-accent)");

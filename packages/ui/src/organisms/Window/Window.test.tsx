@@ -619,8 +619,8 @@ it("uses semantic window borders, stronger active shadows and a labelled focus c
   expect(css).toContain("background: var(--window-header-active)");
   expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|(?:rgb|hsl)a?\(|color-mix\(|var\(--color-/i);
   const props = { title: "Test pack", order: 0, onActivate: vi.fn(), onClose: vi.fn() };
-  const { rerender } = render(<FloatingWindow {...props} kind="sample" active>Playlist</FloatingWindow>);
-  expect(screen.getByRole("dialog")).toHaveAttribute("data-window-kind", "sample");
+  const { rerender } = render(<FloatingWindow {...props} kind="stems-presets" active>Playlist</FloatingWindow>);
+  expect(screen.getByRole("dialog")).toHaveAttribute("data-window-kind", "stems-presets");
   expect(screen.getByText("Active")).toBeInTheDocument();
   expect(screen.getByRole("dialog")).toHaveClass("floating-window--active");
   rerender(<FloatingWindow {...props} active={false}>Playlist</FloatingWindow>);

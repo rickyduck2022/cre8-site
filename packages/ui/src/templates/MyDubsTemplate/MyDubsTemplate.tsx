@@ -57,7 +57,7 @@ export interface MyDubsTemplateProps {
 
 export function MyDubsTemplate({
   mediaKind,
-  title = mediaKind === "vocal" ? "Your Vocals" : mediaKind === "sample" ? "Your Samples" : "My Dubs",
+  title = mediaKind === "vocal" ? "Your Vocals" : mediaKind === "stems-presets" ? "Your Stems/Presets" : "My Dubs",
   collectionSearch,
   packs = [],
   onCollectionCountChange,
@@ -93,13 +93,13 @@ export function MyDubsTemplate({
   onOpenProfile,
   onOpenDub,
 }: MyDubsTemplateProps) {
-  const isSample = mediaKind === "sample";
+  const isStemsPresets = mediaKind === "stems-presets";
   const isVocal = mediaKind === "vocal";
   const isAll = mediaKind === "all";
   const isAllUploads = isAll && title === "All Uploads";
-  const noun = isAll ? "file" : isVocal ? "vocal" : isSample ? "sample" : "dub";
+  const noun = isAll ? "file" : isVocal ? "vocal" : isStemsPresets ? "stems-presets" : "dub";
   const countNoun = "release";
-  const uploadLabel = isVocal ? "Share a vocal" : isSample ? "Create Sample Pack" : "Share a dub";
+  const uploadLabel = isVocal ? "Share a vocal" : isStemsPresets ? "Create Stems/Presets Bundle" : "Share a dub";
   const [query, setQuery] = useState("");
   const statisticsRefs = useRef(new Map<string, HTMLDetailsElement>());
   const allAudiencesFilters = useMemo(() => ({
@@ -142,7 +142,7 @@ export function MyDubsTemplate({
         <div>
           <span className="eyebrow">YOUR STUDIO</span>
           <h1>{title}</h1>
-          <p>{isAll ? "All your uploaded files and packs in one searchable list, including drafts." : isVocal ? "Manage your vocals and Vocal Packs together." : isSample ? "Manage your samples and Sample Packs together." : "Manage your dubs and Dub Packs together."}</p>
+          <p>{isAll ? "All your uploaded files and packs in one searchable list, including drafts." : isVocal ? "Manage your vocals and Vocal Packs together." : isStemsPresets ? "Manage your stems, preset ZIPs and private bundles." : "Manage your dubs and Dub Packs together."}</p>
         </div>
         <div className="my-dubs-template__intro-actions">
           <Badge dot variant="audio">{count} {countNoun}{count === 1 ? "" : "s"}</Badge>
@@ -153,13 +153,13 @@ export function MyDubsTemplate({
       </section>
 
       {!collectionSearch && <SearchField
-        aria-label={isAll ? "Search your uploads" : isVocal ? "Search your vocals" : isSample ? "Search your samples" : title === "My Dubs" ? "Search my dubs" : "Search your dubs"}
+        aria-label={isAll ? "Search your uploads" : isVocal ? "Search your vocals" : isStemsPresets ? "Search your Stems/Presets" : title === "My Dubs" ? "Search my dubs" : "Search your dubs"}
         onChange={(event) => setQuery(event.currentTarget.value)}
         placeholder="Search your tracks, tags, or genres"
         value={query}
       />}
       {collectionLoading && <p role="status">Loading your packs...</p>}
-      {collectionError && <div role="alert"><p>Your standalone uploads are shown, but packs could not be loaded: {collectionError}</p>
+      {collectionError && <div role="alert"><p>Some packs may be missing because the full pack list could not be loaded: {collectionError}</p>
         <Button variant="secondary" onClick={onRetryCollection}>Retry loading packs</Button></div>}
 
       <section role="region" aria-label={title}>
@@ -216,7 +216,7 @@ export function MyDubsTemplate({
           <div className="empty-state">
             <Search aria-hidden="true" />
             <strong>{dubs.length || packs.length || searchActive ? isAllUploads ? "No releases found" : "No matching releases" : `Your first ${noun} starts here`}</strong>
-            <span>{dubs.length || packs.length || searchActive ? collectionSearch ? "Try another search or clear your filters." : "Try another track, tag, or genre." : isAll ? "Use Upload to add a dub, sample or vocal, or create a pack." : isVocal ? "Upload a vocal or create a Vocal Pack with usage terms." : isSample ? "Create a Sample Pack to upload samples and define their usage terms." : "Share a dub to add it to your collection."}</span>
+            <span>{dubs.length || packs.length || searchActive ? collectionSearch ? "Try another search or clear your filters." : "Try another track, tag, or genre." : isAll ? "Use Upload to add a dub, Stems/Presets or vocal, or create a pack." : isVocal ? "Upload a vocal or create a Vocal Pack with usage terms." : isStemsPresets ? "Upload audio stems and preset ZIPs as a private bundle." : "Share a dub to add it to your collection."}</span>
             {collectionSearch && searchActive && <Button variant="secondary" onClick={collectionSearch.onClear}>
               {isAllUploads ? "Show all releases" : "Show all uploads"}
             </Button>}
@@ -227,7 +227,7 @@ export function MyDubsTemplate({
       </section>
       <Pagination
         itemCount={entries.length}
-        label={isAll ? "Your uploads" : isVocal ? "Your vocals" : isSample ? "Your samples" : "My dubs"}
+        label={isAll ? "Your uploads" : isVocal ? "Your vocals" : isStemsPresets ? "Your Stems/Presets" : "My dubs"}
         onPageChange={pagination.setPage}
         onPageSizeChange={pagination.setPageSize}
         page={pagination.page}

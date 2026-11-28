@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { LatestDubsTemplate } from "./LatestDubsTemplate";
@@ -21,6 +21,29 @@ const dub: Dub = {
 };
 
 describe("LatestDubsTemplate ownership controls", () => {
+  it("appends one batch when the end comes into view without replacing existing cards", () => {
+    let notifyIntersection: IntersectionObserverCallback | undefined;
+    const disconnect = vi.fn();
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(callback: IntersectionObserverCallback) { notifyIntersection = callback; }
+      observe() {}
+      disconnect() { disconnect(); }
+    });
+    const dubs = Array.from({ length: 12 }, (_, index) => ({ ...dub, id: `release-${index}`, title: `Release ${index}` }));
+    render(<LatestDubsTemplate dubs={dubs} likedDubIds={new Set()} nowPlayingId={null} isPlaying={false}
+      onDownload={vi.fn()} onOpenProfile={vi.fn()} onPlay={vi.fn()} />);
+    const first = screen.getAllByRole("region", { name: /^Audio player:/ })[0];
+    expect(screen.getByText("Showing 5 of 12 releases")).toBeVisible();
+    expect(notifyIntersection).toBeDefined();
+    const intersect = () => notifyIntersection?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    act(() => { intersect(); intersect(); });
+    expect(screen.getByText("Showing 10 of 12 releases")).toBeVisible();
+    expect(screen.getAllByRole("region", { name: /^Audio player:/ })[0]).toBe(first);
+    act(intersect);
+    expect(screen.getByText("Showing 12 of 12 releases")).toBeVisible();
+    expect(disconnect).toHaveBeenCalled();
+  });
+
   const second = { ...dub, id: "two", title: "Closing Dub" };
   const pack: DubPack = {
     id: "pack", title: "Night Sessions", description: "", kind: "dub", status: "published",
@@ -31,17 +54,17 @@ describe("LatestDubsTemplate ownership controls", () => {
     likedDubIds: new Set<string>(), nowPlayingId: null, isPlaying: false,
     onDownload: vi.fn(), onOpenProfile: vi.fn(), onPlay: vi.fn(), onPlayPack: vi.fn(), onOpenPack: vi.fn(),
   };
-  it("includes A List Sample Packs containing only vocals without leaking other pack scopes", () => {
+  it("includes A List Stems/Presets Bundles containing only vocals without leaking other pack scopes", () => {
     const vocal = { ...dub, mediaKind: "vocal" as const, distribution: "alist" as const };
-    const release = { ...pack, kind: "sample" as const, distribution: "alist" as const, items: [{ dub: vocal }] };
-    const view = render(<LatestDubsTemplate {...packProps} aListOnly mediaKind="sample" dubs={[]} packs={[
+    const release = { ...pack, kind: "stems-presets" as const, distribution: "alist" as const, items: [{ dub: vocal }] };
+    const view = render(<LatestDubsTemplate {...packProps} aListOnly mediaKind="stems-presets" dubs={[]} packs={[
       release, { ...release, id: "public", title: "Not A List", distribution: "worldwide" },
       { ...release, id: "vocals", title: "Vocal Only Pack", kind: "vocal" },
     ]} />);
-    expect(screen.getByRole("article", { name: "Sample Pack: Night Sessions" })).toBeVisible();
+    expect(screen.getByRole("article", { name: "Stems/Presets Bundle: Night Sessions" })).toBeVisible();
     expect(screen.queryByRole("article", { name: /Not A List|Vocal Only Pack/ })).not.toBeInTheDocument();
-    view.rerender(<LatestDubsTemplate {...packProps} aListOnly mediaKind="sample" query="missing" dubs={[]} packs={[release]} />);
-    expect(screen.queryByRole("article", { name: "Sample Pack: Night Sessions" })).not.toBeInTheDocument();
+    view.rerender(<LatestDubsTemplate {...packProps} aListOnly mediaKind="stems-presets" query="missing" dubs={[]} packs={[release]} />);
+    expect(screen.queryByRole("article", { name: "Stems/Presets Bundle: Night Sessions" })).not.toBeInTheDocument();
   });
   it("mixes A List files and packs without duplicate members or worldwide releases", () => {
     const member = { ...dub, distribution: "alist" as const };
@@ -69,7 +92,7 @@ describe("LatestDubsTemplate ownership controls", () => {
     expect(onPlay).toHaveBeenCalledWith(playable);
     expect(onPlaySingle).toHaveBeenCalledTimes(1);
   });
-  it.each(["dub", "sample", "vocal"] as const)("keeps %s mobile search compact, accessible and stateful", (kind) => {
+  it.each(["dub", "stems-presets", "vocal"] as const)("keeps %s mobile search compact, accessible and stateful", (kind) => {
     vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({
       matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     }));
@@ -104,7 +127,7 @@ describe("LatestDubsTemplate ownership controls", () => {
     expect(screen.getByRole("button", { name: "Filters, 1 active", exact: true })).toBeVisible();
     expect(screen.queryByRole("tablist", { name: /view/ })).not.toBeInTheDocument();
   });
-  it.each(["dub", "sample"] as const)("places %s search in the mobile header without single/pack tabs", (kind) => {
+  it.each(["dub", "stems-presets"] as const)("places %s search in the mobile header without single/pack tabs", (kind) => {
     vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({
       matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     }));
@@ -121,24 +144,24 @@ describe("LatestDubsTemplate ownership controls", () => {
     expect(within(header).getByRole("searchbox")).toBeVisible();
     header.remove();
   });
-  it.each(["dub", "sample"] as const)("shows mixed %s releases without type tabs or changing pack queues", (kind) => {
+  it.each(["dub", "stems-presets"] as const)("shows mixed %s releases without type tabs or changing pack queues", (kind) => {
     const play = vi.fn();
     const single = { ...dub, id: "single", title: "Standalone" };
-    const release = { ...pack, kind: "sample" as const };
+    const release = { ...pack, kind: "stems-presets" as const };
     const { rerender } = render(<LatestDubsTemplate {...packProps} mediaKind={kind} dubs={[dub, second, single].map((track) => ({ ...track, mediaKind: kind }))}
       packs={[{ ...pack, kind }, { ...release, id: "draft", status: "draft" }]} onPlayPack={play} />);
     const feed = screen.getByRole("region", { name: "Community uploads" });
     expect(screen.queryByRole("tablist", { name: "Dub Vault view" })).not.toBeInTheDocument();
     expect(within(feed).getAllByRole("article")).toHaveLength(2);
-    expect(within(feed).getByRole("button", { name: "Open pack" })).toBeVisible();
+    expect(within(feed).getByRole("button", { name: kind === "stems-presets" ? "Open bundle" : "Open pack" })).toBeVisible();
     expect(within(feed).getByRole("region", { name: "Audio player: Standalone" })).toBeVisible();
     expect(within(feed).getByRole("region", { name: "Audio player: My Dub" })).toBeVisible();
     expect(within(feed).queryByRole("button", { name: "Play all" })).not.toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole("article", { name: `${kind === "sample" ? "Sample" : "Dub"} Pack: Night Sessions` }))
+    fireEvent.click(within(screen.getByRole("article", { name: `${kind === "stems-presets" ? "Stems/Presets Bundle" : "Dub Pack"}: Night Sessions` }))
       .getByRole("button", { name: "Play", exact: true }));
     expect(play).toHaveBeenCalledWith(pack.items.map(({ dub }) => dub), pack.id);
     rerender(<LatestDubsTemplate {...packProps} mediaKind={kind} dubs={[{ ...single, mediaKind: kind }]} packs={[{ ...pack, kind }]} queryAlreadyFiltered />);
-    expect(within(feed).getByRole("article", { name: `${kind === "sample" ? "Sample" : "Dub"} Pack: Night Sessions` })).toBeVisible();
+    expect(within(feed).getByRole("article", { name: `${kind === "stems-presets" ? "Stems/Presets Bundle" : "Dub Pack"}: Night Sessions` })).toBeVisible();
     expect(within(feed).getByRole("region", { name: "Audio player: Standalone" })).toBeVisible();
   });
 
@@ -213,7 +236,7 @@ describe("LatestDubsTemplate ownership controls", () => {
     expect(screen.getByRole("region", { name: "Audio player: My Dub" })).toBeVisible();
   });
 
-  it("prioritizes A-List dubs before pagination while sorting within each tier", () => {
+  it("keeps A-List priority while appending releases and resets the batch on sort", () => {
     const dubs: Dub[] = [
       { ...dub, id: "public", title: "Public", distribution: "worldwide", uploadedAt: "2026-11-08T12:00:00Z", likes: 100 },
       { ...dub, id: "a1", title: "A1", distribution: "alist", uploadedAt: "2026-11-01T12:00:00Z", likes: 2 },
@@ -228,17 +251,19 @@ describe("LatestDubsTemplate ownership controls", () => {
       .getAllByRole("region", { name: /^Audio player:/ }).map((region) => region.getAttribute("aria-label"));
     expect(titles()).toEqual(["Audio player: A2", "Audio player: A1", "Audio player: A6", "Audio player: A5", "Audio player: A4"]);
     expect(screen.getByText(/A-List dubs appear first/)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Next Dubs page" }));
-    expect(titles()).toEqual(["Audio player: A3", "Audio player: Public"]);
+    const initial = titles();
+    fireEvent.click(screen.getByRole("button", { name: "Load more releases" }));
+    expect(titles()).toEqual([...initial, "Audio player: A3", "Audio player: Public"]);
+    expect(screen.queryByRole("button", { name: "Load more releases" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Most liked" }));
     expect(titles().slice(0, 2)).toEqual(["Audio player: A1", "Audio player: A2"]);
-    fireEvent.click(screen.getByRole("button", { name: "Next Dubs page" }));
+    expect(titles()).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: "Load more releases" }));
     expect(titles().at(-1)).toBe("Audio player: Public");
     rerender(<LatestDubsTemplate
       dubs={dubs} likedDubIds={new Set()} nowPlayingId={null} isPlaying={false}
       onDownload={vi.fn()} onOpenProfile={vi.fn()} onPlay={vi.fn()}
     />);
-    fireEvent.click(screen.getByRole("button", { name: "Previous Dubs page" }));
     expect(titles()[0]).toBe("Audio player: Public");
   });
 
@@ -251,9 +276,9 @@ describe("LatestDubsTemplate ownership controls", () => {
     expect(screen.getByRole("region", { name: "Audio player: My Dub" })).toBeVisible();
   });
 
-  it("keeps the priority explanation outside the toolbar and sort above search", () => {
+  it("keeps the priority explanation outside the toolbar and puts the only sort control next to styles below search", () => {
     render(<LatestDubsTemplate
-      dubs={[{ ...dub, distribution: "alist" }]} prioritizeAList
+      dubs={[{ ...dub, distribution: "alist" }]} prioritizeAList quickTags={["Jungle"]}
       likedDubIds={new Set()} nowPlayingId={null} isPlaying={false}
       onDownload={vi.fn()} onOpenProfile={vi.fn()} onPlay={vi.fn()}
     />);
@@ -262,7 +287,11 @@ describe("LatestDubsTemplate ownership controls", () => {
     const search = screen.getByRole("region", { name: "Search dubs" });
     expect(priority.closest(".dub-search-toolbar")).toBeNull();
     expect(sort.closest(".dub-search-toolbar")).toBe(search.closest(".dub-search-toolbar"));
-    expect(sort.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const query = within(search).getByRole("searchbox");
+    const styles = within(search).getByRole("group", { name: /Quick styles/ });
+    expect(query.compareDocumentPosition(sort) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(sort.parentElement).toBe(styles.parentElement);
+    expect(screen.queryByRole("combobox", { name: "Sort uploads" })).not.toBeInTheDocument();
   });
 
   it("shares a feed dub through the friend-sharing action", () => {

@@ -100,7 +100,11 @@ export function PackWorkspace(props: Props) {
     if (creating.current) return;
     creating.current = true; setPending(true); setError("");
     try {
-      let { pack } = await packRequest<{ pack: Pack }>("/api/packs", "POST", { title: "Untitled pack", kind: props.mediaKind ?? "dub", distribution: props.pendingDub?.distribution ?? "worldwide", aListPublic: props.pendingDub?.aListPublic ?? false });
+      const packKind = props.mediaKind ?? "dub";
+      const distribution = packKind === "stems-presets" ? "private" : props.pendingDub?.distribution ?? "worldwide";
+      let { pack } = await packRequest<{ pack: Pack }>("/api/packs", "POST", {
+        title: "Untitled pack", kind: packKind, distribution, aListPublic: props.pendingDub?.aListPublic ?? false,
+      });
       if (props.pendingDub) {
         ({ pack } = await packRequest<{ pack: Pack }>(`/api/packs/${pack.id}`, "PATCH", { dubIds: [props.pendingDub.id] }));
       }
@@ -156,21 +160,21 @@ export function PackWorkspace(props: Props) {
         onDownloadDub={props.onDownloadDub} onEdit={() => props.onEditPack ? props.onEditPack(selected) : void edit(selected)} onDelete={() => setSelected(null)}
         onRefresh={async () => { await refresh(); await props.onCommunityChange(); }} />}
   </>;
-  const packTitle = props.mediaKind === "vocal" ? "Your Vocal Packs" : props.mediaKind === "sample" ? "Your Sample Packs" : props.mediaKind === "dub" ? "Your Dub Packs" : "Packs";
+  const packTitle = props.mediaKind === "vocal" ? "Your Vocal Packs" : props.mediaKind === "stems-presets" ? "Your Stems/Presets Bundles" : props.mediaKind === "dub" ? "Your Dub Packs" : "Packs";
   return <section className="pack-workspace" aria-label={packTitle}>
     <header className="pack-toolbar"><div><VaultLabel>Release archive</VaultLabel><h1>{packTitle}</h1><p className="pack-muted">{props.mediaKind || props.ownedOnly ? "Manage your published releases and private drafts." : "Your releases and packs shared with you."}</p></div>
       {!props.hideCreateAction && <Button disabled={pending} loading={pending} onClick={() => props.onCreatePack ? props.onCreatePack() : void create()}>Add Pack</Button>}</header>
     {props.pendingDub && <p className="pack-notice">Choose a compatible pack for <strong>{props.pendingDub.title}</strong>, or create a new pack.</p>}
     {!props.collectionSearch && <div className="pack-filters">
       <SearchField aria-label="Search packs" placeholder="Search packs or uploaders" value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
-      {!props.mediaKind && <label className="pack-filter-kind"><span className="sr-only">Pack type filter</span><select value={kind} onChange={(event) => setKind(event.currentTarget.value)}><option value="all">All packs</option><option value="dub">Dub Packs</option><option value="sample">Sample Packs</option><option value="vocal">Vocal Packs</option></select></label>}
+      {!props.mediaKind && <label className="pack-filter-kind"><span className="sr-only">Pack type filter</span><select value={kind} onChange={(event) => setKind(event.currentTarget.value)}><option value="all">All packs</option><option value="dub">Dub Packs</option><option value="stems-presets">Stems/Presets Bundles</option><option value="vocal">Vocal Packs</option></select></label>}
       {hasFilters && <Button variant="tertiary" onClick={clearFilters}>Clear filters</Button>}
     </div>}
     {loading && <p role="status">Loading packs...</p>}
     {error && <div role="alert"><p>{error}</p><Button variant="secondary" onClick={() => setAttempt((current) => current + 1)}>Retry</Button></div>}
     {!loading && !error && !filtered.length && <div className="pack-empty">
       <h2>{scopedPacks.length ? "No matching packs" : "Your next release starts here"}</h2>
-      <p>{scopedPacks.length ? "Try another search or clear your filters." : `Create ${props.mediaKind === "vocal" ? "a Vocal Pack" : props.mediaKind === "sample" ? "a Sample Pack" : props.mediaKind === "dub" ? "a Dub Pack" : "a Dub, Sample or Vocal Pack"} from new files or your existing uploads. Drafts stay private until you publish.`}</p>
+      <p>{scopedPacks.length ? "Try another search or clear your filters." : `Create ${props.mediaKind === "vocal" ? "a Vocal Pack" : props.mediaKind === "stems-presets" ? "a Stems/Presets Bundle" : props.mediaKind === "dub" ? "a Dub Pack" : "a Dub Pack, Stems/Presets Bundle or Vocal Pack"} from new files or your existing uploads. Drafts stay private until you publish.`}</p>
       {hasFilters && <Button variant="secondary" onClick={clearFilters}>Show all packs</Button>}
     </div>}
     {!loading && !error && filtered.length > 0 && <p className="pack-muted" role="status">{filtered.length} {filtered.length === 1 ? "pack" : "packs"}</p>}

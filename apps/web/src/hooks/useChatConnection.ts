@@ -12,10 +12,11 @@ export function useChatConnection<T>(
   applySnapshot: (snapshot: T, announceIncomingMessages: boolean) => void,
   onError: (error: Error) => void,
   onSignedOut: () => void,
+  onRailChanged?: () => void,
 ) {
   const [status, setStatus] = useState<ChatConnectionStatus>("disconnected");
-  const callbacks = useRef({ refreshSnapshot, applySnapshot, onError, onSignedOut });
-  callbacks.current = { refreshSnapshot, applySnapshot, onError, onSignedOut };
+  const callbacks = useRef({ refreshSnapshot, applySnapshot, onError, onSignedOut, onRailChanged });
+  callbacks.current = { refreshSnapshot, applySnapshot, onError, onSignedOut, onRailChanged };
   useEffect(() => {
     if (!memberId) { setStatus("disconnected"); return; }
     let active = true;
@@ -30,6 +31,7 @@ export function useChatConnection<T>(
       socket.onopen = () => {
         retryAttempt = 0;
         setStatus("connected");
+        callbacks.current.onRailChanged?.();
         void callbacks.current.refreshSnapshot()
           .then((snapshot) => callbacks.current.applySnapshot(snapshot, true))
           .catch((error: unknown) => {
@@ -37,12 +39,14 @@ export function useChatConnection<T>(
           });
       };
       socket.onmessage = (event: MessageEvent<string>) => {
+        if (!active) return;
         let payload: ChatSnapshot;
         try { payload = JSON.parse(event.data) as ChatSnapshot; }
         catch { socket?.close(1002, "Invalid chat event"); return; }
         if (payload.type === "community.snapshot" && payload.snapshot) {
           callbacks.current.applySnapshot(payload.snapshot as T, true);
         }
+        if (payload.type === "community.rail-changed") callbacks.current.onRailChanged?.();
       };
       socket.onerror = () => setStatus("reconnecting");
       socket.onclose = (event: CloseEvent) => {

@@ -71,7 +71,7 @@ describe("app footer player", () => {
     vi.stubGlobal("innerWidth", width);
     const data = community([dub], "one");
     const togglePlayback = vi.fn();
-    const pack: DubPack = { id: "active", title: "Night Sessions", description: "", kind: "sample", status: "published",
+    const pack: DubPack = { id: "active", title: "Night Sessions", description: "", kind: "stems-presets", status: "published",
       distribution: "worldwide", aListPublic: false, licence: "Original works", ownerUsername: "amber", ownerDisplayName: "Amber",
       items: [{ dub }], totalBytes: 0, createdAt: dub.uploadedAt, updatedAt: dub.uploadedAt };
     window.localStorage.setItem("cre8:player-layout", JSON.stringify({
@@ -100,8 +100,8 @@ describe("app footer player", () => {
     expect(sidebar).not.toContainElement(player());
     expect(screen.getByRole("contentinfo", { name: "Media and navigation" })).toContainElement(player());
     expect(player()).not.toContainElement(queue);
-    expect(sidebar.querySelector(".app-player-tracklist")).toHaveClass("audio-player--controller", "media-kind--sample");
-    expect(player()).toHaveClass("media-kind--sample");
+    expect(sidebar.querySelector(".app-player-tracklist")).toHaveClass("audio-player--controller", "media-kind--stems-presets");
+    expect(player()).toHaveClass("media-kind--stems-presets");
     fireEvent.click(screen.getByRole("button", { name: "Collapse audio player" }));
     expect(player()).toHaveClass("app-player--collapsed");
     expect(document.querySelector(".workspace-root")).not.toHaveClass("workspace-root--sidebar-collapsed");
@@ -194,7 +194,7 @@ describe("app footer player", () => {
 
 
   it.each([
-    ["dub", 390], ["sample", 390], ["vocal", 390], ["dub", 1440], ["sample", 1440], ["vocal", 1440],
+    ["dub", 390], ["stems-presets", 390], ["vocal", 390], ["dub", 1440], ["stems-presets", 1440], ["vocal", 1440],
   ] as const)("shows the active %s pack queue at %ipx and scopes playlist row playback", async (kind, width) => {
     vi.stubGlobal("innerWidth", width);
     const pack: DubPack = { id: "active", title: "Night Sessions", description: "", kind, status: "published",
@@ -215,7 +215,7 @@ describe("app footer player", () => {
     fireEvent.click(within(within(queue).getByRole("article", { name: "Closing" })).getByRole("button", { name: "Play", exact: true }));
     expect(activatePackQueue).toHaveBeenCalledWith(pack.items.map(({ dub }) => dub), "active");
     expect(togglePlayback).toHaveBeenCalledWith(pack.items[1].dub);
-    expect(screen.getByRole("button", { name: `Share ${kind === "vocal" ? "Vocal" : kind === "sample" ? "Sample" : "Dub"} Pack: Night Sessions` })).toBeVisible();
+    expect(screen.getByRole("button", { name: `Share ${kind === "vocal" ? "Vocal" : kind === "stems-presets" ? "Stems/Presets" : "Dub"} Pack: Night Sessions` })).toBeVisible();
     fireEvent.click(within(queue).getByRole("button", { name: /Night Sessions/ }));
     expect(within(queue).queryByRole("list")).not.toBeInTheDocument();
     if (width > 760) {
@@ -238,7 +238,7 @@ describe("app footer player", () => {
   });
   it("uses the active pack audience for the global player without changing sample colors", () => {
     vi.stubGlobal("innerWidth", 1440);
-    const pack: DubPack = { id: "active", title: "A-List Sessions", description: "", kind: "sample", status: "published",
+    const pack: DubPack = { id: "active", title: "A-List Sessions", description: "", kind: "stems-presets", status: "published",
       distribution: "alist", aListPublic: false, licence: "Original works", ownerUsername: "amber", ownerDisplayName: "Amber",
       items: [{ dub }], totalBytes: 0, createdAt: dub.uploadedAt, updatedAt: dub.uploadedAt };
     const data = community([dub], "one");
@@ -246,8 +246,8 @@ describe("app footer player", () => {
     render(<App />);
     const player = document.querySelector(".app-player");
     const tracklist = screen.getByRole("region", { name: "Current pack playlist" }).closest(".app-player-tracklist");
-    expect(player).toHaveClass("audio-player--alist", "media-kind--sample");
-    expect(tracklist).toHaveClass("audio-player--alist", "media-kind--sample");
+    expect(player).toHaveClass("audio-player--alist", "media-kind--stems-presets");
+    expect(tracklist).toHaveClass("audio-player--alist", "media-kind--stems-presets");
     expect(player).toHaveTextContent("Playback paused · A-List release");
   });
   it.each([375, 900, 1440])("wires mini-player previous, next and play controls at width %i", (width) => {

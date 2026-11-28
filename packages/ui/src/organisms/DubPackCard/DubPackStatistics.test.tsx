@@ -29,7 +29,7 @@ it("shows ZIP requests separately from aggregate and individual file requests", 
 it("distinguishes unavailable ZIP data from a known zero and handles empty sample drafts", () => {
   const { rerender } = render(<DubPackStatistics pack={{ ...pack, zipDownloads: undefined }} />);
   expect(screen.getByText("Unavailable")).toBeVisible();
-  rerender(<DubPackStatistics pack={{ ...pack, kind: "sample", zipDownloads: 0, items: [] }} />);
+  rerender(<DubPackStatistics pack={{ ...pack, kind: "stems-presets", zipDownloads: 0, items: [] }} />);
   expect(screen.queryByText("Unavailable")).not.toBeInTheDocument();
   expect(screen.getByText("Whole-pack ZIP downloads").nextElementSibling).toHaveTextContent("0");
   expect(screen.getByText("Total file downloads").nextElementSibling).toHaveTextContent("0");
@@ -37,8 +37,8 @@ it("distinguishes unavailable ZIP data from a known zero and handles empty sampl
 });
 
 it("uses the shared A-List distribution roles instead of sample green for A-List statistics", () => {
-  render(<DubPackStatistics pack={{ ...pack, kind: "sample", distribution: "alist" }} />);
-  expect(screen.getByRole("region")).toHaveClass("media-kind--sample", "dub-pack-statistics--alist");
+  render(<DubPackStatistics pack={{ ...pack, kind: "stems-presets", distribution: "alist" }} />);
+  expect(screen.getByRole("region")).toHaveClass("media-kind--stems-presets", "dub-pack-statistics--alist");
   const style = document.createElement("style");
   style.textContent = readFileSync(resolve("src", "foundations", "DistributionSurfaces.css"), "utf8");
   document.head.append(style);

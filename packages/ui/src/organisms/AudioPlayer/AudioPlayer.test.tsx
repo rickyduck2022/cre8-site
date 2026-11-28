@@ -71,7 +71,7 @@ describe("AudioPlayer playback indicator", () => {
     expect(screen.getByText("Night Drive")).toBeVisible();
     expect(screen.getByRole("button", { name: "Play" })).toBeVisible();
   });
-  it.each(["dub", "sample"] as const)("identifies A-List distribution without replacing the %s media palette", (mediaKind) => {
+  it.each(["dub", "stems-presets"] as const)("identifies A-List distribution without replacing the %s media palette", (mediaKind) => {
     const { rerender } = render(<AudioPlayer track={track} distribution="alist" mediaKind={mediaKind} contextLabel="Playback paused" />);
     expect(screen.getByText("Playback paused · A-List release")).toBeVisible();
     expect(screen.getByRole("region", { name: "Audio player: Night Drive" })).toHaveClass("audio-player--alist", `media-kind--${mediaKind}`);
@@ -231,11 +231,11 @@ describe("AudioPlayer playback indicator", () => {
   });
 });
 it.each(["full", "inline", "mini"] as const)("keeps sample type separate from %s layout, distribution and controller styling", (variant) => {
-  const { rerender } = render(<AudioPlayer track={{ title: "Texture", artist: "Amber" }} mediaKind="sample"
+  const { rerender } = render(<AudioPlayer track={{ title: "Texture", artist: "Amber" }} mediaKind="stems-presets"
     variant={variant} colorVariant="controller" distribution="private" />);
   const player = screen.getByRole("region", { name: "Audio player: Texture" });
-  expect(player).toHaveClass("media-kind--sample", "audio-player--controller", "audio-player--private", `audio-player--${variant}`);
+  expect(player).toHaveClass("media-kind--stems-presets", "audio-player--controller", "audio-player--private", `audio-player--${variant}`);
   rerender(<AudioPlayer track={{ title: "Texture", artist: "Amber" }} variant={variant} />);
   expect(player).toHaveClass("media-kind--dub");
-  expect(player).not.toHaveClass("media-kind--sample", "audio-player--private", "audio-player--controller");
+  expect(player).not.toHaveClass("media-kind--stems-presets", "audio-player--private", "audio-player--controller");
 });

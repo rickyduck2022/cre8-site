@@ -38,7 +38,11 @@ export function useAudioPlayback(
   userId: string | undefined,
   savedPosition: PlaybackPosition | null,
   savePosition?: (position: PlaybackPosition) => Promise<void>,
-  { autoAdvance = true, onTutorialActivity }: { autoAdvance?: boolean; onTutorialActivity?: (activity: TutorialActivity) => void } = {},
+  { autoAdvance = true, onTutorialActivity, onPlaybackStart }: {
+    autoAdvance?: boolean;
+    onTutorialActivity?: (activity: TutorialActivity) => void;
+    onPlaybackStart?: (dubId: string, packId?: string) => void;
+  } = {},
 ) {
   const [playback, setPlaybackState] = useState(initialPlaybackState);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -49,6 +53,8 @@ export function useAudioPlayback(
   const autoAdvanceRef = useRef(autoAdvance);
   const tutorialActivity = useRef(onTutorialActivity);
   tutorialActivity.current = onTutorialActivity;
+  const playbackStart = useRef(onPlaybackStart);
+  playbackStart.current = onPlaybackStart;
   const pendingSeek = useRef<number | null>(null);
   const pendingProgress = useRef<number | null>(null);
   const restoredUser = useRef<string | undefined>(undefined);
@@ -214,6 +220,13 @@ export function useAudioPlayback(
       updatePosition();
     };
     const updatePlaying = () => setPlayback((current) => ({ ...current, isPlaying: !audio.paused }));
+    let awaitingStart = false;
+    const playRequested = () => { awaitingStart = true; updatePlaying(); };
+    const playing = () => {
+      if (!awaitingStart || !audio.dataset.dubId || audio.paused) return;
+      awaitingStart = false;
+      playbackStart.current?.(audio.dataset.dubId, queuePackId.current ?? undefined);
+    };
     const ended = () => {
       updatePlaying();
       if (autoAdvanceRef.current) nextRef.current();
@@ -225,7 +238,8 @@ export function useAudioPlayback(
     };
     audio.addEventListener("timeupdate", updatePosition);
     audio.addEventListener("loadedmetadata", metadataLoaded);
-    audio.addEventListener("play", updatePlaying);
+    audio.addEventListener("play", playRequested);
+    audio.addEventListener("playing", playing);
     audio.addEventListener("pause", updatePlaying);
     audio.addEventListener("ended", ended);
     audio.addEventListener("error", reportError);
@@ -239,7 +253,8 @@ export function useAudioPlayback(
       window.removeEventListener("pagehide", pageHide);
       audio.removeEventListener("timeupdate", updatePosition);
       audio.removeEventListener("loadedmetadata", metadataLoaded);
-      audio.removeEventListener("play", updatePlaying);
+      audio.removeEventListener("play", playRequested);
+      audio.removeEventListener("playing", playing);
       audio.removeEventListener("pause", updatePlaying);
       audio.removeEventListener("ended", ended);
       audio.removeEventListener("error", reportError);

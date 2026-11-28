@@ -6,8 +6,19 @@
   container-name: vault-collection;
 }
 
-.latest-dubs-template__results { display: grid; gap: 1.25rem; min-width: 0; }
+.latest-dubs-template__results { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+.latest-dubs-template__results > * { flex: none; }
 .latest-dubs-template__results > .feed-list { min-height: var(--dub-search-results-min-height, 0px); }
+.latest-dubs-template:has(> .vault-collection-heading, > .vault-browse-controls) { row-gap: var(--spacing-3); }
+.latest-dubs-template .dub-search__quick-controls > .feed-toolbar { flex: 0 0 auto; margin: 0; }
+.latest-dubs-template__more {
+  align-items: center;
+  color: var(--text-secondary);
+  display: grid;
+  font-size: var(--type-size-compact);
+  gap: var(--spacing-2);
+  justify-items: center;
+}
 .vault-browse-controls {
   background: var(--surface-canvas);
   display: grid;

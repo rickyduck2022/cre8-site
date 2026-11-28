@@ -20,7 +20,7 @@ it("shows sample licence and guest previews, then returns downloads through sign
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
     status: 200, ok: true, json: async () => ({
       authenticated: false, pack: {
-        id: "pack", title: "Toolkit", kind: "sample", description: "", status: "published",
+        id: "pack", title: "Toolkit", kind: "stems-presets", description: "", status: "published",
         distribution: "worldwide", ownerUsername: "amber", ownerDisplayName: "Amber", totalBytes: 1200,
         licence: "Original productions only; no standalone resale.",
         items: [{ key: "F minor", dub: {

@@ -8,7 +8,7 @@ const navigationTo = (destination: string) => [
   `.mobile-navigation a[href="#${destination}"]`,
 ];
 const more = ".mobile-navigation > button:last-child";
-const vaults = ["dubs", "samples", "vocals"];
+const vaults = ["dubs", "stems-presets-vault", "vocals"];
 const collection = [...navigationTo("all-uploads"), more];
 const search = [controls(".dub-search__query"), '.dub-search-toolbar [aria-label^="Search and filters"]'];
 const filters = [...search.map((selector) => `${selector}:not(body:has(.dub-search__dialog[open]) *)`),
@@ -17,7 +17,7 @@ const playback = [controls(".dub-card .transport-controls"), controls(".audio-pl
   ".app-player-edge-handle button", '.pack-playlist button[aria-label^="Play"]'];
 const play = ['.dub-card .transport-controls__play', '.app-player .transport-controls__play', '.pack-playlist button[aria-label^="Play"]', ".app-player-edge-handle button"];
 const pause = ['.transport-controls__play[aria-label="Pause"]', ".app-player-edge-handle button"];
-const openWindow = ['.dashboard-template__content button:is([aria-label^="Open dub:"], [aria-label^="Open sample:"], [aria-label^="Open vocal:"], [aria-label^="Open pack"])'];
+const openWindow = ['.dashboard-template__content button:is([aria-label^="Open dub:"], [aria-label^="Open stems-presets:"], [aria-label^="Open vocal:"], [aria-label^="Open pack"])'];
 const minimizeWindow = ['.floating-window__header button[aria-label^="Minimize "]:not([aria-label*="all windows"])', 'button[aria-label="Show windows"]'];
 const restoreWindow = ['button[aria-label^="Restore "]:not([aria-label^="Restore size"])', 'button[aria-label="Show window manager"]', 'button[aria-label="Show windows"]'];
 const workspaceEntry = ['button[aria-label="Workspaces"]'];
@@ -51,8 +51,8 @@ const messages = ['.messenger__conversations .conversation-link', '.messenger__f
 
 const mediaJourneys: TutorialStep[] = ([
   { label: "Dubs", vault: "dubs", owned: "my-dubs", shared: "shared-with-me", icon: "music", detail: "Dubs are full tracks and versions." },
-  { label: "Samples", vault: "samples", owned: "my-samples", shared: "shared-samples", icon: "samples", detail: "Samples are production sounds and loops. Published Sample Packs classify their files as samples; draft membership alone does not." },
-  { label: "Vocals", vault: "vocals", owned: "my-vocals", shared: "shared-vocals", icon: "vocals", detail: "Vocals are voices, hooks and acapellas. Vocal Packs contain vocals only; Sample Packs can also include vocals." },
+  { label: "Stems/Presets", vault: "stems-presets-vault", owned: "my-stems-presets", shared: "stems-presets", icon: "stems-presets-vault", detail: "Exchange audio stems and preset ZIPs in private bundles. Only you and the people you share with can access them." },
+  { label: "Vocals", vault: "vocals", owned: "my-vocals", shared: "shared-vocals", icon: "vocals", detail: "Vocals are voices, hooks and acapellas. Vocal Packs contain vocals only; Stems/Presets Bundles can also include vocals." },
 ] as const).flatMap((domain): TutorialStep[] => {
   const group = { id: domain.vault, label: domain.label, description: "Each media menu includes discovery, shared music, your saved vault and your uploads. Skip this journey if familiar; skipped actions stay incomplete." };
   const visit = (destination: string, label: string) => ({
@@ -209,7 +209,7 @@ const lessons: TutorialLesson[] = [
         requirements: [{ label: "Choose a media type or release format", events: [{ type: "upload-chosen" }] }],
         journey: { destination: "all-uploads", surface: "upload" },
         focusTargets: upload,
-        description: "The global Upload action asks for a media type and a single file or pack. Your Dubs, Samples and Vocals pages offer contextual Add actions. Production samples are organised through Sample Packs.",
+        description: "Choose a media type from Upload. Dubs and Vocals can be uploaded as a single file or pack. Stems/Presets uses one private bundle for audio stems and preset ZIPs.",
         task: "Choose a media type or release format in the Upload chooser. Selecting a choice does not upload anything.",
         action: { label: "Open Upload chooser", id: "upload" },
       },
@@ -226,11 +226,11 @@ const lessons: TutorialLesson[] = [
         title: "Build a pack",
         visual: [{ icon: "folder", label: "Add Pack" }, { icon: "music", label: "Details" }, { icon: "done", label: "Save draft" }],
         requirements: [{ label: "Save a pack draft or publish a pack", events: [{ type: "pack-saved" }] }],
-        journey: { destination: "my-samples", surface: "browse" },
+        journey: { destination: "my-stems-presets", surface: "browse" },
         focusTargets: [...packEditor, ".feature-window:has(.upload-choices) .floating-window__close", ".modal:has(.upload-choices) .modal__header button"],
-        description: "Choose a Dub, Sample or Vocal Pack. Sample Packs can contain samples and vocals; Vocal Packs cannot contain samples. Pack membership and distribution must be compatible. Draft membership alone does not publish or reclassify a file as a sample.",
+        description: "Use a Dub or Vocal Pack for a release. To collaborate privately, upload stems and preset ZIPs together as a Stems/Presets bundle.",
         task: "Use Add Pack, give the pack useful details and Save draft. Publishing also counts, but is not required.",
-        action: { label: "Go to Your Samples", id: "my-samples" },
+        action: { label: "Go to Your Stems/Presets", id: "my-stems-presets" },
       },
       {
         title: "Manage what you own",
@@ -258,7 +258,7 @@ const lessons: TutorialLesson[] = [
         ],
         journey: { destination: "all-uploads", surface: "filters" },
         focusTargets: filters,
-        description: "Dub, Sample and Vocal describe the content. Worldwide, Private and A-List describe its audience. Putting a file in a pack or finding its link does not automatically grant someone access.",
+        description: "Dub, Stems/Presets and Vocal describe the content. Worldwide, Private and A-List describe its audience. Stems/Presets is always private, and finding its link does not grant access.",
         task: "Toggle an audience filter, then Apply or Cancel. These filters change what you see, not anyone's access to your music.",
         action: { label: "Review your uploads", id: "all-uploads" },
       },
@@ -293,11 +293,11 @@ const lessons: TutorialLesson[] = [
         title: "Return to your saved music",
         focusStrategy: "single",
         visual: [{ icon: "download", label: "Downloads + likes" }, { icon: "folder", label: "My Dub Vault" }, { icon: "restore", label: "Return" }],
-        requirements: [{ label: "Visit a personal vault", events: ["my-dub-vault", "my-sample-vault", "my-vocal-vault", "library"].map((value) => ({ type: "navigate" as const, value })) }],
+        requirements: [{ label: "Visit a personal vault", events: ["my-dub-vault", "my-stems-presets-vault", "my-vocal-vault", "library"].map((value) => ({ type: "navigate" as const, value })) }],
         journey: { destination: "my-dub-vault", surface: "browse" },
-        focusTargets: [...navigationTo("my-dub-vault"), ...navigationTo("my-sample-vault"), ...navigationTo("my-vocal-vault"), more],
+        focusTargets: [...navigationTo("my-dub-vault"), ...navigationTo("my-stems-presets-vault"), ...navigationTo("my-vocal-vault"), more],
         description: "Each media menu has a blue personal vault combining downloaded and liked tracks, with one copy per file. Full Library shows every accessible track. Uploaded entries manage music you own.",
-        task: "Open My Dub Vault, My Sample Vault or My Vocal Vault. Download or like music to save it; a new account may have an empty vault.",
+        task: "Open My Dub Vault, My Stems/Presets Vault or My Vocal Vault. Download or like music to save it; a new account may have an empty vault.",
         action: { label: "Open My Dub Vault", id: "my-dub-vault" },
       },
       {

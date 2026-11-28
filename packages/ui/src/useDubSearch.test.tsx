@@ -9,13 +9,13 @@ it("scopes server search by media kind and cancels in-flight requests when switc
   const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ dubs: [] }) });
   vi.stubGlobal("fetch", fetcher);
   const filters = createEmptyDubSearchFilters();
-  const { rerender } = renderHook(({ kind }: { kind: "dub" | "sample" }) => useDubSearch("Break", filters, true, "feed", kind), {
+  const { rerender } = renderHook(({ kind }: { kind: "dub" | "stems-presets" }) => useDubSearch("Break", filters, true, "feed", kind), {
     initialProps: { kind: "dub" },
   });
   await act(async () => { await vi.advanceTimersByTimeAsync(200); });
   expect(fetcher.mock.calls[0][0]).toContain("mediaKind=dub");
   const signal = fetcher.mock.calls[0][1].signal;
-  rerender({ kind: "sample" });
+  rerender({ kind: "stems-presets" });
   expect(signal.aborted).toBe(true);
   await act(async () => { await vi.advanceTimersByTimeAsync(200); });
   expect(fetcher.mock.calls[1][0]).toContain("mediaKind=sample");

@@ -9,4 +9,4 @@ export type {
   Presence,
 } from "@craft/ui";
 
-export type CommunitySection = "dubs" | "samples" | "vocals" | "all-uploads" | "full-library" | "alist" | "alist-dubs" | "alist-samples" | "alist-vocals" | "my-dub-vault" | "my-sample-vault" | "my-vocal-vault" | "alist-application" | "buddies" | "messenger" | "profile" | "library" | "shared-with-me" | "shared-samples" | "shared-vocals" | "my-dubs" | "my-samples" | "my-vocals";
+export type CommunitySection = "dubs" | "stems-presets-vault" | "vocals" | "all-uploads" | "full-library" | "alist" | "alist-dubs" | "alist-stems-presets" | "alist-vocals" | "my-dub-vault" | "my-stems-presets-vault" | "my-vocal-vault" | "alist-application" | "buddies" | "messenger" | "profile" | "library" | "shared-with-me" | "stems-presets" | "shared-vocals" | "my-dubs" | "my-stems-presets" | "my-vocals";

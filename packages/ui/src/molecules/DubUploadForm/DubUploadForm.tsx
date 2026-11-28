@@ -56,7 +56,7 @@ export function DubUploadForm({
 }: DubUploadFormProps) {
   const isEditing = Boolean(initialDub);
   const [mediaKind, setMediaKind] = useState<"dub" | "vocal">(initialDub?.mediaKind === "vocal" ? "vocal" : initialMediaKind);
-  const noun = initialDub?.mediaKind === "sample" ? "sample" : mediaKind;
+  const noun = initialDub?.mediaKind === "stems-presets" ? "stems-presets" : mediaKind;
   const formId = `dub-upload-form-${useId()}`;
   const [tags, setTags] = useState<string[]>(initialDub?.tags ?? [initialDub?.genre ?? ""].filter(Boolean));
   const [fileError, setFileError] = useState("");
@@ -91,7 +91,7 @@ export function DubUploadForm({
 
     const bpmValue = String(formData.get("bpm") ?? "").trim();
     const saved = await submission.run(() => onSubmit({
-      ...(initialDub?.mediaKind !== "sample" && (!isEditing || mediaKind !== (initialDub?.mediaKind === "vocal" ? "vocal" : "dub")) ? { mediaKind } : {}),
+      ...(initialDub?.mediaKind !== "stems-presets" && (!isEditing || mediaKind !== (initialDub?.mediaKind === "vocal" ? "vocal" : "dub")) ? { mediaKind } : {}),
       title: String(formData.get("title") ?? ""),
       artistId: String(formData.get("artistId") ?? ""),
       tags,
@@ -124,12 +124,12 @@ export function DubUploadForm({
     <form aria-busy={isSubmitting} className="dub-upload-form" id={formId} onSubmit={submit}>
       <fieldset className="dub-upload-form__fields" disabled={isSubmitting}>
         {lockMediaKind && mediaKind === "vocal" && <p>Adding a vocal does not grant others reuse rights. Use a Vocal Pack to include usage licence terms.</p>}
-        {!lockMediaKind && initialDub?.mediaKind !== "sample" && <label className="dub-upload-form__field">
+        {!lockMediaKind && initialDub?.mediaKind !== "stems-presets" && <label className="dub-upload-form__field">
           <span>Media type</span>
           <select aria-label="Media type" value={mediaKind} onChange={(event) => {
             if (event.currentTarget.value === "dub" || event.currentTarget.value === "vocal") setMediaKind(event.currentTarget.value);
           }}><option value="dub">Dub</option><option value="vocal">Vocal</option></select>
-          <small>Published pack membership can classify a file as a Sample or Vocal. Vocal classification takes priority. Download access does not grant reuse rights.</small>
+          <small>Published pack membership can classify a file as Stems/Presets or Vocal. Vocal classification takes priority. Download access does not grant reuse rights.</small>
         </label>}
         <label className="dub-upload-form__field">
           <span>Track title</span>

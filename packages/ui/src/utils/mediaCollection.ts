@@ -7,7 +7,7 @@ export function matchesCollectionPack(pack: DubPack, query: string, filters: Dub
   if (filters.mediaKind && filters.mediaKind !== "all" && pack.kind !== filters.mediaKind) return false;
   if (!filters.distributions.includes(pack.distribution)) return false;
   const needle = query.trim().toLocaleLowerCase();
-  const matchesRelease = [pack.title, pack.description, pack.ownerUsername, pack.ownerDisplayName]
+  const matchesRelease = [pack.title, pack.description, pack.ownerUsername, pack.ownerDisplayName, ...(pack.presets?.map(({ name }) => name) ?? [])]
     .some((value) => value.toLocaleLowerCase().includes(needle));
   const memberCriteria = Boolean(filters.tags.length || filters.fileType || filters.minBpm || filters.maxBpm
     || filters.minBitrate || filters.maxBitrate);

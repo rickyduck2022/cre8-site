@@ -28,7 +28,7 @@ describe("LibraryTemplate", () => {
     expect(screen.queryByRole("tablist", { name: "Library view" })).not.toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Dub Pack: Sessions" })).toContainElement(
       screen.getAllByRole("region", { name: "Audio player: Saved track" })[0]);
-    view.rerender(<LibraryTemplate {...props} packs={[{ ...pack, kind: "sample" }]} />);
+    view.rerender(<LibraryTemplate {...props} packs={[{ ...pack, kind: "stems-presets" }]} />);
     expect(screen.getByRole("region", { name: "Audio player: Saved track" })).toBeVisible();
     view.rerender(<LibraryTemplate {...props} packs={[]} />);
     expect(screen.getByRole("region", { name: "Audio player: Saved track" })).toBeVisible();

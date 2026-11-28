@@ -66,6 +66,10 @@
 .pack-editor__section-heading { grid-template-columns: auto minmax(0, 1fr); }
 .pack-editor__section-heading p { color: var(--text-secondary); font-size: var(--type-size-compact); margin: 0; }
 .pack-fields p { margin: 0; }
+.stems-upload__files { display: grid; gap: var(--spacing-2); list-style: none; padding: 0; margin: 0; }
+.stems-upload__files li { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-3); padding: var(--spacing-2) var(--spacing-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); }
+.stems-upload__files li > div { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.stems-upload__files small { color: var(--text-secondary); }
 .pack-check { display: flex !important; align-items: center; gap: 0.75rem; }
 .pack-check input { flex: 0 0 auto; }
 .pack-check small { display: block; color: var(--text-secondary); }

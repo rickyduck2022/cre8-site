@@ -321,7 +321,7 @@ it("scopes centered chevron layout to guide actions", () => {
 });
 it("skips a familiar domain without marking skipped work complete or allowing an old completion timer to advance", () => {
   vi.useFakeTimers();
-  const grouped: TutorialLesson[] = [{ id: "media", title: "Domains", summary: "", steps: ["Dubs", "Samples", "Vocals"].flatMap((label) => [
+  const grouped: TutorialLesson[] = [{ id: "media", title: "Domains", summary: "", steps: ["Dubs", "Stems/Presets", "Vocals"].flatMap((label) => [
     { title: `${label} vault`, description: "", task: "", group: { id: label, label, description: "Same pattern, separate music." },
       requirements: [{ label: "Visit", events: [{ type: "navigate" as const, value: label }] }] },
     { title: `${label} uploads`, description: "", task: "", group: { id: label, label, description: "Same pattern, separate music." },

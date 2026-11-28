@@ -24,7 +24,7 @@ export interface TutorialStep {
   group?: { id: string; label: string; description: string };
   journey?: { destination: string; destinations?: string[]; surface: TutorialSurface };
   requirements?: TutorialRequirement[];
-  visual?: Array<{ icon: "music" | "samples" | "vocals" | "search" | "play" | "folder" | "upload" | "access" | "message" | "download" | "minimize" | "restore" | "done"; label: string }>;
+  visual?: Array<{ icon: "music" | "stems-presets-vault" | "vocals" | "search" | "play" | "folder" | "upload" | "access" | "message" | "download" | "minimize" | "restore" | "done"; label: string }>;
 }
 export interface TutorialLesson { id: TutorialLessonId; title: string; summary: string; steps: TutorialStep[] }
 export interface TutorialGuideProps {
@@ -45,14 +45,14 @@ export interface TutorialGuideProps {
 }
 
 const lessonVisuals = {
-  media: { icon: <Disc3 />, cues: [{ icon: <Disc3 />, label: "Dubs" }, { icon: <AudioLines />, label: "Samples" }, { icon: <Microphone />, label: "Vocals" }] },
+  media: { icon: <Disc3 />, cues: [{ icon: <Disc3 />, label: "Dubs" }, { icon: <AudioLines />, label: "Stems/Presets" }, { icon: <Microphone />, label: "Vocals" }] },
   browse: { icon: <Search />, cues: [{ icon: <Search />, label: "Find" }, { icon: <AudioLines />, label: "Filter" }, { icon: <Play />, label: "Play" }] },
   workspace: { icon: <WindowRestore />, cues: [{ icon: <Folder />, label: "Open" }, { icon: <WindowMinimize />, label: "Minimize" }, { icon: <WindowRestore />, label: "Restore" }] },
   upload: { icon: <Upload />, cues: [{ icon: <Upload />, label: "Choose" }, { icon: <AudioLines />, label: "Add files" }, { icon: <Folder />, label: "Organise" }] },
   sharing: { icon: <LockKeyhole />, cues: [{ icon: <AudioLines />, label: "Music" }, { icon: <LockKeyhole />, label: "Access" }, { icon: <MessageCircle />, label: "Share" }] },
   community: { icon: <MessageCircle />, cues: [{ icon: <Download />, label: "Keep" }, { icon: <Search />, label: "Find friends" }, { icon: <MessageCircle />, label: "Connect" }] },
 };
-const stepIcons = { music: <Disc3 />, samples: <AudioLines />, vocals: <Microphone />, search: <Search />, play: <Play />,
+const stepIcons = { music: <Disc3 />, "stems-presets-vault": <AudioLines />, vocals: <Microphone />, search: <Search />, play: <Play />,
   folder: <Folder />, upload: <Upload />, access: <LockKeyhole />, message: <MessageCircle />, download: <Download />,
   minimize: <WindowMinimize />, restore: <WindowRestore />, done: <Check /> };
 

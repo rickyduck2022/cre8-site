@@ -193,7 +193,7 @@ function TrackDubCard({
         </Button>
       ),
       variant !== "playlist" && onOpenDub && (
-        <Button key="open" aria-label={`Open ${dub.mediaKind === "vocal" ? "vocal" : dub.mediaKind === "sample" ? "sample" : "dub"}: ${dub.title}`}
+        <Button key="open" aria-label={`Open ${dub.mediaKind === "vocal" ? "vocal" : dub.mediaKind === "stems-presets" ? "stems-presets" : "dub"}: ${dub.title}`}
           title="Open in workspace without starting playback" leadingIcon={<WindowRestore />}
           onClick={() => onOpenDub(dub)} size="small" variant="secondary">
           
@@ -290,6 +290,9 @@ function TrackDubCard({
             <strong className="dub-card__username">{dub.uploaderDisplayName}{dub.uploaderAListApproved && <AListBadge />}</strong>
           )}
           <span className="dub-card__handle">@{dub.uploader}</span>
+          {!mobile && <time className="dub-card__timestamp" dateTime={dub.uploadedAt}>
+            Uploaded: {formatLocalTimestamp(dub.uploadedAt)}
+          </time>}
         </div>
         <div className="dub-card__topline-end">
           <span className="dub-card__uploaded">{formatRelativeTime(dub.uploadedAt)}</span>
@@ -356,9 +359,6 @@ function TrackDubCard({
             </div>
             {!mobile && manageAccess}
           </div>
-          {!mobile && <time className="dub-card__timestamp" dateTime={dub.uploadedAt}>
-            Uploaded: {formatLocalTimestamp(dub.uploadedAt)}
-          </time>}
         </div>
       </div>
 

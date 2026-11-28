@@ -6,7 +6,7 @@
  */
 
 export type Presence = "online" | "away" | "offline";
-export type MediaKind = "dub" | "sample" | "vocal";
+export type MediaKind = "dub" | "stems-presets" | "vocal";
 
 /** Owner-only account data; never part of a public member profile. */
 export interface AccountDetails {
@@ -128,8 +128,10 @@ export interface DubPack {
   ownerUsername: string;
   ownerDisplayName: string;
   items: Array<{ dub: Dub; key?: string }>;
+  presets?: Array<{ id: string; name: string; bytes: number; downloadUrl: string }>;
   grants?: Array<{ id: string; username: string; displayName: string }>;
   createdAt: string;
+  publishedAt?: string;
   updatedAt: string;
   totalBytes: number;
   zipDownloads?: number;

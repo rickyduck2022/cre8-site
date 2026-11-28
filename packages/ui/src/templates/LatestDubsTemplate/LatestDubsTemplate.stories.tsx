@@ -97,9 +97,9 @@ export const FilteredReleases: Story = { ...MixedReleases, args: { ...MixedRelea
 export const EmptyCollection: Story = { ...MixedReleases, args: { ...MixedReleases.args, dubs: [], packs: [] } };
 export const MixedMobile: Story = { ...MixedReleases, globals: { viewport: { value: "mobile1", isRotated: false } } };
 export const SampleReleases: Story = {
-  ...MixedReleases, args: { ...MixedReleases.args, mediaKind: "sample", feedName: "Sample Vault",
-    dubs: MixedReleases.args?.dubs?.map((dub) => ({ ...dub, mediaKind: "sample" })),
-    packs: [{ ...release, kind: "sample" }] },
+  ...MixedReleases, args: { ...MixedReleases.args, mediaKind: "stems-presets", feedName: "Stems/Presets Vault",
+    dubs: MixedReleases.args?.dubs?.map((dub) => ({ ...dub, mediaKind: "stems-presets" })),
+    packs: [{ ...release, kind: "stems-presets" }] },
 };
 export const VocalReleases: Story = {
   ...MixedReleases, args: { ...MixedReleases.args, mediaKind: "vocal", feedName: "Vocal Vault",

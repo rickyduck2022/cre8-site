@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import pg from "pg";
 import { commitContext } from "./commitEffects.mjs";
+import { migratePrivateSamples } from "./privateSamplesMigration.mjs";
+import { migrateStemsPresets } from "./stemsPresetsMigration.mjs";
 
 export const communityCollections = [
   "users", "artists", "dubs", "friendships", "conversations", "likes",
@@ -30,9 +32,9 @@ export function readCommunityDatabaseConfig(env = process.env) {
 }
 
 export function validateCommunityState(data) {
-  if (!data || data.schemaVersion !== 10
+  if (!data || data.schemaVersion !== 12
     || Object.keys(data).some((key) => key !== "schemaVersion" && !communityCollections.includes(key))) {
-    throw new Error("Import requires an exact supported version-10 community state.");
+    throw new Error("Import requires an exact supported version-12 community state.");
   }
   for (const key of communityCollections) {
     if (!Array.isArray(data[key]) || data[key].some((item) => !item || typeof item !== "object" || Array.isArray(item))) {
@@ -115,10 +117,20 @@ export function validateCommunityState(data) {
     }
   }
   for (const pack of data.packs) {
+    if (pack.kind === "stems-presets" && pack.distribution !== "private") throw new Error("Stems/Presets packs are Private only.");
     requireReference(users, pack.ownerId);
     for (const id of pack.dubIds ?? []) requireReference(dubs, id);
     for (const grant of pack.grants ?? []) requireReference(users, grant.userId);
     if (pack.artworkUploadId) requireReference(uploadIds, pack.artworkUploadId);
+    if (pack.bundleRequest) {
+      if (pack.kind !== "stems-presets" || pack.status !== "published" || pack.distribution !== "private"
+        || !Array.isArray(pack.presetIds) || !pack.dubIds.length && !pack.presetIds.length
+        || new Set(pack.presetIds).size !== pack.presetIds.length
+        || pack.presetIds.some((id) => !data.uploads.some((upload) =>
+          upload.id === id && upload.type === "preset" && upload.userId === pack.ownerId))) {
+        throw new Error("Invalid private Stems/Presets bundle.");
+      }
+    }
   }
   for (const share of data.dubShares) {
     requireReference(dubs, share.dubId);
@@ -168,10 +180,18 @@ async function migration() {
   const upgrade = (await readFile(new URL("./community-postgres-v8.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
   const accountUpgrade = (await readFile(new URL("./community-postgres-v9.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
   const audienceUpgrade = (await readFile(new URL("./community-postgres-v10.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
-  return { sql, upgrade, accountUpgrade, audienceUpgrade, previousChecksum: createHash("sha256").update(sql).digest("hex"),
+  const samplesUpgrade = (await readFile(new URL("./community-postgres-v11.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
+  const samplesMigration = (await readFile(new URL("./privateSamplesMigration.mjs", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
+  const stemsUpgrade = (await readFile(new URL("./community-postgres-v12.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
+  const stemsMigration = (await readFile(new URL("./stemsPresetsMigration.mjs", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
+  const v10 = sql + upgrade + accountUpgrade + audienceUpgrade;
+  const v11 = v10 + samplesUpgrade + samplesMigration;
+  return { sql, upgrade, accountUpgrade, audienceUpgrade, samplesUpgrade, stemsUpgrade, previousChecksum: createHash("sha256").update(sql).digest("hex"),
     groupChecksum: createHash("sha256").update(sql + upgrade).digest("hex"),
     accountChecksum: createHash("sha256").update(sql + upgrade + accountUpgrade).digest("hex"),
-    checksum: createHash("sha256").update(sql + upgrade + accountUpgrade + audienceUpgrade).digest("hex") };
+    audienceChecksum: createHash("sha256").update(v10).digest("hex"),
+    privateSamplesChecksum: createHash("sha256").update(v11).digest("hex"),
+    checksum: createHash("sha256").update(v11 + stemsUpgrade + stemsMigration).digest("hex") };
 }
 
 export function createCommunityPostgres(config, { logger = console } = {}) {
@@ -205,7 +225,7 @@ export function createCommunityPostgres(config, { logger = console } = {}) {
   async function check(client, { allowEmpty = false } = {}) {
     const { checksum } = await migration();
     const { rows } = await client.query("SELECT * FROM cre8_community.metadata WHERE singleton = true FOR UPDATE");
-    if (rows.length !== 1 || rows[0].migration_checksum !== checksum || rows[0].data_schema !== 10
+    if (rows.length !== 1 || rows[0].migration_checksum !== checksum || rows[0].data_schema !== 12
       || (!allowEmpty && !rows[0].initialized)) {
       throw new Error("Community database schema/checksum mismatch or missing explicit initialization.");
     }
@@ -233,24 +253,39 @@ export function createCommunityPostgres(config, { logger = console } = {}) {
         if (!existing.rows[0].namespace) {
           const foreign = await client.query("SELECT tablename FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND schemaname NOT LIKE 'pg_toast%'");
           if (foreign.rowCount) throw new Error("Refusing to initialize community storage in a database containing other tables.");
-          const { sql, upgrade, accountUpgrade, audienceUpgrade, checksum } = await migration();
+          const { sql, upgrade, accountUpgrade, audienceUpgrade, samplesUpgrade, stemsUpgrade, checksum } = await migration();
           await client.query(sql);
           await client.query(upgrade);
           await client.query(accountUpgrade);
           await client.query(audienceUpgrade);
-          await client.query("INSERT INTO cre8_community.metadata(singleton, migration_checksum, data_schema) VALUES (true, $1, 10)", [checksum]);
+          await client.query(samplesUpgrade);
+          await client.query(stemsUpgrade);
+          await client.query("INSERT INTO cre8_community.metadata(singleton, migration_checksum, data_schema) VALUES (true, $1, 12)", [checksum]);
         } else {
-          const { accountUpgrade, audienceUpgrade, previousChecksum, groupChecksum, accountChecksum, checksum } = await migration();
+          const { accountUpgrade, audienceUpgrade, samplesUpgrade, stemsUpgrade, previousChecksum, groupChecksum, accountChecksum, audienceChecksum, privateSamplesChecksum, checksum } = await migration();
           const { rows } = await client.query("SELECT * FROM cre8_community.metadata WHERE singleton = true FOR UPDATE");
-          if (rows.length === 1 && ((rows[0].data_schema === 7 && rows[0].migration_checksum === previousChecksum)
-            || (rows[0].data_schema === 8 && rows[0].migration_checksum === groupChecksum))) {
-            // v9 supplies both constraint upgrades without validating an intermediate version against the old metadata row.
-            await client.query(accountUpgrade);
-            await client.query(audienceUpgrade);
-            await client.query("UPDATE cre8_community.metadata SET data_schema = 10, migration_checksum = $1", [checksum]);
-          } else if (rows.length === 1 && rows[0].data_schema === 9 && rows[0].migration_checksum === accountChecksum) {
-            await client.query(audienceUpgrade);
-            await client.query("UPDATE cre8_community.metadata SET data_schema = 10, migration_checksum = $1", [checksum]);
+          const version = rows[0]?.data_schema;
+          const legacyChecksums = new Map([[7, previousChecksum], [8, groupChecksum], [9, accountChecksum], [10, audienceChecksum], [11, privateSamplesChecksum]]);
+          if (rows.length === 1 && legacyChecksums.get(version) === rows[0].migration_checksum && legacyChecksums.has(version)) {
+            if (version < 9) await client.query(accountUpgrade);
+            if (version < 10) await client.query(audienceUpgrade);
+            const releases = await client.query("SELECT collection, position, payload FROM cre8_community.records WHERE collection IN ('dubs', 'packs')");
+            const data = { dubs: [], packs: [] };
+            const originals = releases.rows.map(({ collection, payload }) => {
+              data[collection].push(payload);
+              return JSON.stringify(payload);
+            });
+            if (version < 11) migratePrivateSamples(data);
+            migrateStemsPresets(data);
+            for (const [index, { collection, position, payload }] of releases.rows.entries()) {
+              const encoded = JSON.stringify(payload);
+              if (encoded !== originals[index]) {
+                await client.query("UPDATE cre8_community.records SET payload = $3::jsonb WHERE collection = $1 AND position = $2", [collection, position, encoded]);
+              }
+            }
+            if (version < 11) await client.query(samplesUpgrade);
+            await client.query(stemsUpgrade);
+            await client.query("UPDATE cre8_community.metadata SET migration_checksum = $1, revision = revision + 1", [checksum]);
           } else await check(client, { allowEmpty: true });
         }
         await client.query("COMMIT");
@@ -292,7 +327,7 @@ export function createCommunityPostgres(config, { logger = console } = {}) {
         const client = await pool.connect();
         const context = {
           owner: storage, effects: [], rollbackEffects: [], response: null, status: 200,
-          sessions: new Map(), data: { schemaVersion: 10 }, dirty: false, finished: false,
+          sessions: new Map(), data: { schemaVersion: 12 }, dirty: false, finished: false,
         };
         let discard = false;
         let committing = false;

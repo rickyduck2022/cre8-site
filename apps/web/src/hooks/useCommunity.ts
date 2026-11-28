@@ -28,6 +28,7 @@ import { uploadFile } from "../services/uploadFile";
 import { readAudioDurationSeconds } from "../services/readAudioDuration";
 import { useAudioPlayback, type PlaybackPosition } from "./useAudioPlayback";
 import { useChatConnection } from "./useChatConnection";
+import { useCommunityRail } from "./useCommunityRail";
 import { useNotifications } from "./useNotifications";
 import { useUploadResults } from "./useUploadResults";
 import { downloadDubFile } from "../services/downloadDubFile";
@@ -169,9 +170,15 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
   const { notify } = notificationState;
   const { uploadResults, finishUpload, dismissUploadResult } = useUploadResults(notify, state.member?.id);
   const playbackTracks = useMemo(() => [...state.dubs, ...state.draftDubs], [state.dubs, state.draftDubs]);
+  const communityRail = useCommunityRail(state.member?.id);
   const playback = useAudioPlayback(playbackTracks, notify, state.member?.id, state.lastPlayback, async (position) => {
     await requestApi("/api/playback", { method: "PUT", body: jsonBody(position), keepalive: true });
-  }, { onTutorialActivity: reportTutorialActivity });
+  }, {
+    onTutorialActivity: reportTutorialActivity,
+    onPlaybackStart: (dubId, packId) => {
+      if (state.dubs.some((dub) => dub.id === dubId)) communityRail.record(dubId, packId);
+    },
+  });
 
   function applySnapshot(
     snapshot: CommunitySnapshot,
@@ -298,6 +305,7 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     applySnapshot,
     (connectionError) => setError(connectionError.message),
     () => { playback.reset(); setState(initialState); },
+    communityRail.refresh,
   );
 
   async function retryConnection() {
@@ -337,11 +345,11 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     await refreshCommunity();
   }
 
-  async function registerAccount(values: AccountRegistrationValues) {
+  async function registerAccount(values: AccountRegistrationValues, inviteToken?: string) {
     setError("");
     await requestApi("/api/register", {
       method: "POST",
-      body: jsonBody(values),
+      body: jsonBody({ ...values, inviteToken }),
     });
     await refreshCommunity();
   }
@@ -536,7 +544,7 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
 
   async function deleteDub(dubId: string): Promise<boolean> {
     const kind = state.dubs.find((dub) => dub.id === dubId)?.mediaKind;
-    const label = kind === "vocal" ? "Vocal" : kind === "sample" ? "Sample" : "Dub";
+    const label = kind === "vocal" ? "Vocal" : kind === "stems-presets" ? "Stems/Presets" : "Dub";
     try {
       await requestApi(`/api/dubs/${encodeURIComponent(dubId)}`, { method: "DELETE" });
       if (playback.state.nowPlayingId === dubId) playback.reset();
@@ -902,7 +910,7 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     loadOlderMessages,
     sendMessage,
     sendPackMessage: (buddyId: string, pack: DubPack, confirmAccess: boolean) =>
-      sendMessage(buddyId, `Shared a ${pack.kind === "vocal" ? "Vocal" : pack.kind === "sample" ? "Sample" : "Dub"} Pack: ${pack.title}`, undefined, pack.id, confirmAccess),
+      sendMessage(buddyId, `Shared a ${pack.kind === "vocal" ? "Vocal" : pack.kind === "stems-presets" ? "Stems/Presets" : "Dub"} Pack: ${pack.title}`, undefined, pack.id, confirmAccess),
     shareDubWithAListMember,
     unsendMessage,
     createCrate,
@@ -912,5 +920,6 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     updateProfile,
     unreadCount,
     chatConnectionStatus,
+    communityRail,
   };
 }

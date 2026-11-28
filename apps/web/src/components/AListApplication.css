@@ -113,7 +113,7 @@
 }
 
 .alist-application__form label,
-.pack-editor .pack-editor__form label {
+.pack-editor .pack-editor__form label:where(:not(.search-field, .radio-card)) {
   color: var(--text-primary);
   display: grid;
   font-size: var(--type-size-compact);

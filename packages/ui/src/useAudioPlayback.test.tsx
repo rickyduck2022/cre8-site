@@ -231,7 +231,7 @@ describe("useAudioPlayback", () => {
   it("synchronizes window players and the main controller without losing inactive window progress", () => {
     vi.stubGlobal("innerWidth", 1440);
     const packs: DubPack[] = ["first", "second"].map((id, index) => ({
-      id, title: id, description: "", kind: index ? "sample" : "dub", status: "published",
+      id, title: id, description: "", kind: index ? "stems-presets" : "dub", status: "published",
       distribution: "worldwide", aListPublic: false, licence: "", ownerUsername: "artist",
       ownerDisplayName: "Artist", items: [{ dub: dubs[index] }, { dub: dubs[2] }],
       totalBytes: 0, createdAt: "2026-01-01", updatedAt: "2026-01-01",
@@ -271,11 +271,11 @@ describe("useAudioPlayback", () => {
     fireEvent.click(second.getByRole("button", { name: "Enable repeat" }));
     expect(first.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
     expect(second.getByRole("button", { name: "Disable repeat" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Play audio in Sample Pack: second", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Play audio in Stems/Presets Bundle: second", exact: true }));
     expect(main.getByRole("region", { name: "Audio player: two" })).toBeVisible();
     expect(first.getByText("00:42")).toBeVisible();
     expect(first.getByRole("button", { name: "Play", exact: true })).toBeVisible();
-    expect(screen.getByRole("status", { name: "Playing audio in Sample Pack: second or its tabs" })).toBeVisible();
+    expect(screen.getByRole("status", { name: "Playing audio in Stems/Presets Bundle: second or its tabs" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Play audio in Dub Pack: first", exact: true }));
     act(() => FakeAudio.latest.loadMetadata(180));
     expect(FakeAudio.latest.currentTime).toBe(42);
@@ -286,7 +286,7 @@ describe("useAudioPlayback", () => {
     expect(first.getByText("00:43")).toBeVisible();
     fireEvent.click(main.getByRole("button", { name: "Pause", exact: true }));
     fireEvent.click(screen.getByRole("button", { name: "Restore Dub Pack: first", exact: true }));
-    fireEvent.click(screen.getByRole("button", { name: "Restore Sample Pack: second", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Restore Stems/Presets Bundle: second", exact: true }));
     expect(first.getByRole("button", { name: "Play", exact: true })).toBeVisible();
     expect(second.getByRole("button", { name: "Play", exact: true })).toBeVisible();
     fireEvent.click(first.getByRole("button", { name: "Next track" }));
@@ -356,7 +356,7 @@ describe("useAudioPlayback", () => {
     expect(error).not.toHaveBeenCalled();
   });
   it("keeps standalone Next/Previous and shuffle inside the current media kind without changing pack scope", () => {
-    const sample = { ...dubs[1], mediaKind: "sample" as const };
+    const sample = { ...dubs[1], mediaKind: "stems-presets" as const };
     const { result } = renderHook(() => useAudioPlayback([dubs[0], sample, dubs[2]], vi.fn(), "user", null));
     act(() => result.current.togglePlayback(dubs[0]));
     act(() => result.current.playNextDub());

@@ -78,12 +78,12 @@ export function SharedDubPage({ dubId }: { dubId: string }) {
   }
 
   const track = result?.dub;
-  const noun = track?.mediaKind === "vocal" ? "vocal" : track?.mediaKind === "sample" ? "sample" : "dub";
+  const noun = track?.mediaKind === "vocal" ? "vocal" : track?.mediaKind === "stems-presets" ? "stems-presets" : "dub";
   return (
     <main className="shared-dub-page">
       <header className="shared-dub-page__brand">
         <a href="/"><img src="/cre8-main-logo.png" alt="cre8" /></a>
-        <span>Shared from the {track?.mediaKind === "vocal" ? "Vocal" : track?.mediaKind === "sample" ? "Sample" : "Dub"} Vault</span>
+        <span>Shared from the {track?.mediaKind === "vocal" ? "Vocal" : track?.mediaKind === "stems-presets" ? "Stems/Presets" : "Dub"} Vault</span>
       </header>
       <section className="shared-dub-page__card" aria-label={`Shared ${noun}`}>
         {loading ? <p role="status">Loading shared dub...</p> : loadError ? (

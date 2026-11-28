@@ -69,7 +69,7 @@ it("offers stable vault-only quick styles from accessible tracks and published p
     distribution: "worldwide", aListPublic: false, licence: "", ownerUsername: "amber", ownerDisplayName: "Amber",
     createdAt: dub.uploadedAt, updatedAt: dub.uploadedAt, totalBytes: 100,
     items: [{ dub: { ...dub, id: "member", tags: ["Jungle", "Liquid"] } }] };
-  community.state.dubs = [tagged, { ...dub, id: "sample", mediaKind: "sample", tags: ["Deep"] },
+  community.state.dubs = [tagged, { ...dub, id: "stems-presets", mediaKind: "stems-presets", tags: ["Deep"] },
     { ...dub, id: "vocal", mediaKind: "vocal", tags: ["Atmospheric"] },
     { ...dub, id: "restricted", distribution: "alist", aListPublic: false, tags: ["Restricted"] }];
   community.state.packs = [pack,
@@ -82,7 +82,7 @@ it("offers stable vault-only quick styles from accessible tracks and published p
   expect(quick().getByRole("button", { name: "Jungle" })).toHaveAttribute("aria-pressed", "true");
   expect(quick().getByRole("button", { name: "Liquid" })).toBeVisible();
   expect(screen.getByRole("article", { name: "Dub Pack: Styles" })).toBeVisible();
-  for (const [destination, label] of [["samples", "Deep"], ["vocals", "Atmospheric"]]) {
+  for (const [destination, label] of [["stems-presets-vault", "Deep"], ["vocals", "Atmospheric"]]) {
     fireEvent.click(document.querySelector(`.navigation__item[href="#${destination}"]`)!);
     expect(quick().getAllByRole("button")).toHaveLength(1);
     expect(quick().getByRole("button", { name: label })).toHaveAttribute("aria-pressed", "false");
@@ -143,7 +143,7 @@ it.each([false, true])("completes the music lesson through its actual required c
   const guide = screen.getByRole("complementary", { name: "Tutorial guide" });
   for (const [label, vault, owned, shared] of [
     ["Dubs", "dubs", "my-dubs", "shared-with-me"],
-    ["Samples", "samples", "my-samples", "shared-samples"],
+    ["Stems/Presets", "stems-presets-vault", "my-stems-presets", "stems-presets"],
     ["Vocals", "vocals", "my-vocals", "shared-vocals"],
   ]) {
     await waitFor(() => expect(within(guide).getByRole("heading", { name: `${label}: explore the vault` })).toBeVisible(), { timeout: 2500 });
@@ -168,7 +168,7 @@ it.each([false, true])("follows vault changes throughout search and filters inst
   await help();
   fireEvent.click(screen.getByRole("button", { name: "Start Find and play" }));
   expect(window.location.hash).toBe("#samples");
-  fireEvent.change(screen.getByRole("searchbox", { name: "Search samples, artists, tags, or genres" }), { target: { value: "Sample" } });
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search samples, artists, tags, or genres" }), { target: { value: "Stems/Presets" } });
   const guide = screen.getByRole("complementary", { name: "Tutorial guide" });
   expect(within(guide).getAllByLabelText("Complete")).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Vocals menu" }));
@@ -363,7 +363,7 @@ it("preserves upload edits across Next, Back and returning to the same step", as
   fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
   expect(screen.getByRole("textbox", { name: "Track title" })).toHaveValue("Keep my unsaved upload");
   fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
-  await waitFor(() => expect(window.location.hash).toBe("#my-samples"));
+  await waitFor(() => expect(window.location.hash).toBe("#my-stems-presets"));
   expect(screen.getByRole("textbox", { name: "Track title" })).toHaveValue("Keep my unsaved upload");
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
   fireEvent.click(screen.getByRole("button", { name: "Return to this step" }));
@@ -389,7 +389,7 @@ it("closes only a clean tutorial-opened upload when moving on to pack browsing",
   expect(await screen.findByRole("dialog", { name: "Upload" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
   fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
-  await waitFor(() => expect(window.location.hash).toBe("#my-samples"));
+  await waitFor(() => expect(window.location.hash).toBe("#my-stems-presets"));
   expect(screen.queryByRole("dialog", { name: "Upload" })).not.toBeInTheDocument();
 });
 it("never auto-closes a pre-existing user-opened upload", async () => {
@@ -400,7 +400,7 @@ it("never auto-closes a pre-existing user-opened upload", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Start Upload and organise" }));
   fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
   fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
-  expect(window.location.hash).toBe("#my-samples");
+  expect(window.location.hash).toBe("#my-stems-presets");
   expect(screen.getByRole("dialog", { name: "Upload" })).toBeVisible();
 });
 it("keeps the checklist and next lesson accessible after mobile workspace guidance", async () => {

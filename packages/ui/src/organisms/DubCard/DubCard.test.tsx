@@ -23,10 +23,19 @@ const dub: Dub = {
 };
 
 describe("DubCard actions", () => {
+  it("places the desktop upload timestamp beneath the uploader name and handle", () => {
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const { container } = render(<DubCard dub={dub} onDownload={vi.fn()} onPlay={vi.fn()} />);
+    const timestamp = screen.getByText(/^Uploaded:/);
+    expect(timestamp).toHaveAttribute("datetime", dub.uploadedAt);
+    expect(container.querySelector(".dub-card__author")).toContainElement(timestamp);
+    expect(timestamp.previousElementSibling).toHaveTextContent(`@${dub.uploader}`);
+  });
+
   it.each([false, true])("opens standalone dubs and samples without playing at mobile=%s", (mobile) => {
     vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: mobile, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     const onOpenDub = vi.fn(); const onPlay = vi.fn();
-    const sample = { ...dub, id: "sample-1", title: "Snare", mediaKind: "sample" as const };
+    const sample = { ...dub, id: "sample-1", title: "Snare", mediaKind: "stems-presets" as const };
     render(<>
       <DubCard dub={dub} onOpenDub={onOpenDub} onPlay={onPlay} onDownload={vi.fn()} />
       <DubCard dub={sample} onOpenDub={onOpenDub} onPlay={onPlay} onDownload={vi.fn()} />

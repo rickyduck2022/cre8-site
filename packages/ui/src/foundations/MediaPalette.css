@@ -20,17 +20,17 @@
   --focus-ring: var(--audio-dub-active);
 }
 
-.collection-tabs.media-kind--sample,
-.collection-tabs > .filter-tab.media-kind--sample,
-.collection-tabs.media-kind--sample > .filter-tab {
-  --window-tab-indicator: var(--audio-sample-active);
-  --focus-ring: var(--audio-sample-active);
+.collection-tabs.media-kind--stems-presets,
+.collection-tabs > .filter-tab.media-kind--stems-presets,
+.collection-tabs.media-kind--stems-presets > .filter-tab {
+  --window-tab-indicator: var(--audio-stems-presets-active);
+  --focus-ring: var(--audio-stems-presets-active);
 }
 
 .button--audio,
 .media-kind--dub,
 .media-kind--vocal,
-.media-kind--sample {
+.media-kind--stems-presets {
   --media-accent-hover: color-mix(in srgb, var(--media-accent, var(--audio-active)) 90%, var(--audio-highlight));
   --media-accent-pressed: color-mix(in srgb, var(--media-accent, var(--audio-active)) 85%, var(--text-on-accent));
   --media-selection-surface: color-mix(in srgb, var(--media-accent) 9%, var(--surface-canvas));
@@ -38,7 +38,7 @@
 }
 
 .window-addition.window-addition--dub { --window-addition-variant-accent: var(--audio-dub-active); }
-.window-addition.window-addition--sample { --window-addition-variant-accent: var(--audio-sample-active); }
+.window-addition.window-addition--stems-presets { --window-addition-variant-accent: var(--audio-stems-presets-active); }
 .window-addition.window-addition--vocal { --window-addition-variant-accent: var(--audio-vocal-active); }
 .window-addition {
   --window-addition-variant-accent: var(--action-primary);
@@ -56,9 +56,9 @@
   --focus-ring: var(--audio-vocal-active);
 }
 .media-kind--vocal { --media-accent: var(--audio-vocal-active); }
-.media-kind--sample { --media-accent: var(--audio-sample-active); }
+.media-kind--stems-presets { --media-accent: var(--audio-stems-presets-active); }
 .media-kind--vocal,
-.media-kind--sample {
+.media-kind--stems-presets {
   --audio-active: var(--media-accent);
   --focus-ring: var(--media-accent);
   --surface-media-section: color-mix(in srgb, var(--media-accent) 10%, var(--surface-canvas));

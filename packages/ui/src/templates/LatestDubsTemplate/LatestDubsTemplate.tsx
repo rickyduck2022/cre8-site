@@ -1,11 +1,12 @@
-import { useContext, useId, useMemo, useState } from "react";
+import { useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Search } from "@craft/icons";
+import { ChevronRight, Search } from "@craft/icons";
 import { Badge } from "../../atoms/Badge/Badge";
+import { Button } from "../../atoms/Button/Button";
+import { ScrollTrigger, useScrollTrigger } from "../../atoms/ScrollTrigger/ScrollTrigger";
 import { VaultLabel } from "../../atoms/VaultLabel/VaultLabel";
 import "../../foundations/VaultTheme.css";
 import { FilterTab } from "../../atoms/FilterTab/FilterTab";
-import { Pagination, usePagination } from "../../molecules/Pagination/Pagination";
 import type { Dub } from "../communityTypes";
 import type { MediaKind } from "../../types/domain";
 import { matchesOwnedFile } from "../../utils/collectionFilters";
@@ -14,12 +15,17 @@ import { formatLocalTimestamp, formatRelativeTime } from "../templateFormatters"
 import { TrackArtwork } from "../shared/TrackArtwork";
 import { DubCard } from "../../organisms/DubCard/DubCard";
 import { DubPackCard, type DubPack } from "../../organisms/DubPackCard/DubPackCard";
+import { DubPackStatistics } from "../../organisms/DubPackCard/DubPackStatistics";
+import { DubStatistics } from "../../organisms/DubStatistics/DubStatistics";
 import { canShareDub } from "../../organisms/ShareDubDialog/ShareDubDialog";
 import { DubSearch, createEmptyDubSearchFilters, getDubSearchFilterCount, type DubSearchFilters } from "../../organisms/DubSearch/DubSearch";
 import { DubSearchToolbar } from "../shared/DubSearchToolbar";
 import { CollectionHeaderContext } from "../shared/CollectionHeaderContext";
 import "../CommunityPageTemplates.css";
 import "./LatestDubsTemplate.css";
+
+const releaseBatchSize = 5;
+const ownedAudiences: DubSearchFilters["distributions"] = ["worldwide", "private", "alist"];
 
 type FeedOrder = "newest" | "liked";
 
@@ -81,6 +87,14 @@ export interface LatestDubsTemplateProps {
   onShareWithFriend?: (dub: Dub) => void;
   onAddToCrate?: (dubId: string) => void;
   onRemoveFromCrate?: (crateId: string, dubId: string) => void;
+  ownedCollection?: {
+    actions: ReactNode;
+    loading: boolean;
+    error: string;
+    onRetry: () => void;
+    onAddToPack?: (dub: Dub) => void;
+    onRevokeGrant?: (dubId: string, userId: string) => void;
+  };
 }
 
 export function LatestDubsTemplate({
@@ -141,24 +155,28 @@ export function LatestDubsTemplate({
   onShareWithFriend,
   onAddToCrate,
   onRemoveFromCrate,
+  ownedCollection,
 }: LatestDubsTemplateProps) {
   const [order, setOrder] = useState<FeedOrder>("newest");
   const supportsPacks = Boolean(!crateId && onPlayPack && onOpenPack);
   const headerTarget = useContext(CollectionHeaderContext);
   const sortExplanationId = useId();
+  const statisticsId = useId();
+  const owned = Boolean(ownedCollection);
+  const defaultDistributions = owned ? ownedAudiences : undefined;
   const showPriority = prioritizeAList && dubs.some((dub) => dub.distribution === "alist");
-  const noun = mediaKind === "vocal" ? "vocals" : mediaKind === "sample" ? "samples" : "dubs";
+  const noun = mediaKind === "vocal" ? "vocals" : mediaKind === "stems-presets" ? "stems-presets-vault" : "dubs";
 
   const visibleDubs = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     const matchingPackDubIds = new Set(!crateId && onPlayPack && onOpenPack && needle ? packs
-      .filter((pack) => pack.status === "published" && `${pack.title} ${pack.description} ${pack.kind === "vocal" ? "Vocal Pack" : pack.kind === "sample" ? "Sample Pack" : "Dub Pack"}`.toLocaleLowerCase().includes(needle))
+      .filter((pack) => pack.status === "published" && `${pack.title} ${pack.description} ${pack.kind === "vocal" ? "Vocal Pack" : pack.kind === "stems-presets" ? "Stems/Presets Bundle" : "Dub Pack"}`.toLocaleLowerCase().includes(needle))
       .flatMap((pack) => pack.items.map(({ dub }) => dub.id)) : []);
     return [...dubs]
       .filter((dub) => !aListOnly || dub.distribution === "alist")
       .filter(
         (dub) =>
-          queryAlreadyFiltered || !needle || matchingPackDubIds.has(dub.id) ||
+          owned || queryAlreadyFiltered || !needle || matchingPackDubIds.has(dub.id) ||
           [dub.title, dub.artist, dub.uploader, dub.genre, ...(dub.tags ?? [])].some((value) =>
             value.toLocaleLowerCase().includes(needle),
           ),
@@ -169,51 +187,54 @@ export function LatestDubsTemplate({
           ? Date.parse(b.uploadedAt) - Date.parse(a.uploadedAt)
           : b.likes - a.likes),
       );
-  }, [dubs, order, query, prioritizeAList, aListOnly, queryAlreadyFiltered, packs, crateId, onPlayPack, onOpenPack]);
+  }, [dubs, order, query, prioritizeAList, aListOnly, queryAlreadyFiltered, packs, crateId, onPlayPack, onOpenPack, owned]);
   const entries = useMemo(() => {
     const collectionFilters = { ...filters, ...(aListOnly ? { distributions: ["alist" as const] } : {}), mediaKind };
-    const eligible = supportsPacks ? packs.filter((pack) => pack.status === "published"
+    const eligible = supportsPacks ? packs.filter((pack) => (pack.status === "published" || (owned && pack.ownerUsername === currentUsername))
       && (!mediaKind || pack.kind === mediaKind) && (!aListOnly || pack.distribution === "alist")) : [];
     return getMediaCollectionEntries(visibleDubs, eligible, {
       order, prioritizeAList,
-      matchesDub: (dub) => matchesOwnedFile(dub, "", collectionFilters),
+      matchesDub: (dub) => matchesOwnedFile(dub, owned ? query : "", collectionFilters),
       matchesPack: (pack) => matchesCollectionPack(pack, query, collectionFilters),
     });
-  }, [visibleDubs, packs, supportsPacks, mediaKind, aListOnly, filters, query, order, prioritizeAList]);
-  const pagination = usePagination(entries, `${query}|${order}|${crateId ?? ""}|${JSON.stringify(filters)}`);
+  }, [visibleDubs, packs, supportsPacks, mediaKind, aListOnly, filters, query, order, prioritizeAList, owned, currentUsername]);
+  const resultsKey = JSON.stringify([query, order, crateId, filters, feedName, mediaKind, aListOnly, prioritizeAList]);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const [limit, setLimit] = useState(releaseBatchSize);
+  const hasMore = !isSearching && limit < entries.length;
+  const loadMore = useCallback(() => {
+    setLimit((current) => current === limit ? current + releaseBatchSize : current);
+  }, [limit]);
+  // The enclosing scrollport differs between desktop and mobile. Intersection
+  // with the browser viewport also respects clipping by either scrollport.
+  useScrollTrigger(triggerRef, hasMore ? loadMore : undefined);
+  useLayoutEffect(() => {
+    setLimit(releaseBatchSize);
+    if (resultsRef.current) resultsRef.current.scrollTop = 0;
+  }, [resultsKey]);
 
   const browseControls = (
     <>
       <DubSearchToolbar query={query} compactVault={supportsPacks}
-        activeCount={getDubSearchFilterCount(filters) + (query.trim() ? 1 : 0)} error={searchError}>
+        activeCount={getDubSearchFilterCount(filters, defaultDistributions) + (query.trim() ? 1 : 0)} error={searchError}>
         {(onSearch) => (
           <>
             {compactHeader && showPriority && (
               <span className="sr-only" id={sortExplanationId}>A-List {noun} appear first. Sort order applies within each distribution.</span>
             )}
-            <div className="feed-toolbar">
-              <div className="feed-toolbar__filters" role="tablist" aria-label={`Sort ${noun}`} aria-describedby={compactHeader && showPriority ? sortExplanationId : undefined}>
+            <DubSearch mediaKind={mediaKind} resultLabel="releases" query={query} onQueryChange={(value) => onQueryChange?.(value)}
+              filters={filters} quickTags={quickTags} onFiltersChange={(value) => onFiltersChange?.(value)} onSearch={onSearch}
+              fileTypes={fileTypes} resultCount={entries.length} isSearching={isSearching} error={searchError} showDistributionFilter={showDistributionFilter}
+              defaultDistributions={defaultDistributions}
+              sortControls={<div className="feed-toolbar feed-toolbar__filters" role="tablist" aria-label={`Sort ${noun}`} aria-describedby={compactHeader && showPriority ? sortExplanationId : undefined}>
                 <FilterTab active={order === "newest"} onClick={() => setOrder("newest")}>
                   Newest
                 </FilterTab>
                 <FilterTab active={order === "liked"} onClick={() => setOrder("liked")}>
                   Most liked
                 </FilterTab>
-              </div>
-              <label className="sort-select">
-                <span className="sr-only">Sort uploads</span>
-                <select
-                  aria-label="Sort uploads"
-                  onChange={(event) => setOrder(event.target.value as FeedOrder)}
-                  value={order}
-                >
-                  <option value="newest">Newest first</option>
-                  <option value="liked">Most liked</option>
-                </select>
-                <ChevronDown aria-hidden="true" />
-              </label>
-            </div>
-            <DubSearch mediaKind={mediaKind} resultLabel="releases" query={query} onQueryChange={(value) => onQueryChange?.(value)} filters={filters} quickTags={quickTags} onFiltersChange={(value) => onFiltersChange?.(value)} onSearch={onSearch} fileTypes={fileTypes} resultCount={entries.length} isSearching={isSearching} error={searchError} showDistributionFilter={showDistributionFilter} />
+              </div>} />
           </>
         )}
       </DubSearchToolbar>
@@ -223,8 +244,8 @@ export function LatestDubsTemplate({
     <>
       {compactHeader ? (
         <div className="vault-collection-heading">
-          <div><VaultLabel>Community archive</VaultLabel><h1>{crateName ?? feedName}</h1></div>
-          <span className="vault-collection-heading__detail">Browse &middot; Play &middot; Collect</span>
+          <div><VaultLabel>{owned ? "Your archive" : "Community archive"}</VaultLabel><h1>{crateName ?? feedName}</h1></div>
+          {ownedCollection?.actions ?? <span className="vault-collection-heading__detail">Browse &middot; Play &middot; Collect</span>}
         </div>
       ) : showIntro ? (
         <section className={brandingImageSrc ? "page-intro latest-dubs-template__intro" : "page-intro"}>
@@ -265,28 +286,37 @@ export function LatestDubsTemplate({
         <div className={`latest-dubs-template collection-header${supportsPacks ? " latest-dubs-template--vault" : ""}`}>{collectionHeader}</div>,
         headerTarget,
       ) : collectionHeader}
-      <div className="latest-dubs-template__results" ref={pagination.listRef}>
-      <section aria-label="Community uploads" className="feed-list">
+      <div className="latest-dubs-template__results" ref={resultsRef} tabIndex={headerTarget ? undefined : 0}
+        role="region" aria-label="Release results">
+      {ownedCollection?.loading && <p role="status">Loading your packs...</p>}
+      {ownedCollection?.error && <div role="alert">
+        <p>Some packs may be missing because the full pack list could not be loaded: {ownedCollection.error}</p>
+        <Button size="small" variant="secondary" onClick={ownedCollection.onRetry}>Retry loading packs</Button>
+      </div>}
+      <section aria-label={owned ? feedName : "Community uploads"} className={owned ? "feed-list vault-pack-grid" : "feed-list"}>
         {isSearching && (
           <div className="latest-dubs-template__loading" role="status">
             <span className="button__spinner" aria-hidden="true" />
             Searching releases…
           </div>
         )}
-        {!isSearching && pagination.items.map((entry) => entry.type === "pack" && onPlayPack && onOpenPack ? (
+        {!isSearching && entries.slice(0, limit).map((entry) => entry.type === "pack" && onPlayPack && onOpenPack ? (
           <DubPackCard key={`pack-${entry.pack.id}`} pack={entry.pack} likedDubIds={likedDubIds}
             activePackId={activePackId} onActivateQueue={onActivateQueue} onPrevious={onPrevious} onNext={onNext}
             shuffle={shuffle} repeat={repeat} onShuffleChange={onShuffleChange} onRepeatChange={onRepeatChange}
             nowPlayingId={nowPlayingId} isPlaying={isPlaying} currentTimeSeconds={currentTimeSeconds}
             durationSeconds={durationSeconds} volume={volume} playbackError={playbackError}
-            onPlay={onPlay} onPlayAll={onPlayPack} onOpenPack={onOpenPack} onDownloadPack={onDownloadPack}
+            onPlay={onPlay} onPlayAll={onPlayPack} onOpenPack={onOpenPack}
+            onDownloadPack={entry.pack.status === "published" ? onDownloadPack : undefined}
             onEditPack={onEditPack} onDeletePack={onDeletePack} currentUsername={currentUsername}
-            onSharePack={entry.pack.distribution !== "private" || entry.pack.ownerUsername === currentUsername ? onSharePack : undefined}
+            onSharePack={entry.pack.status === "published" && (entry.pack.distribution !== "private" || entry.pack.ownerUsername === currentUsername) ? onSharePack : undefined}
+            ownerDetails={owned && <DubPackStatistics pack={entry.pack} />}
             onDownload={onDownload} onOpenProfile={onOpenProfile} onSeek={onSeek} onSeekProgress={onSeekProgress}
             onVolumeChange={onVolumeChange} matchingDubIds={matchingCollectionPackDubIds(entry.pack, query,
               { ...filters, ...(aListOnly ? { distributions: ["alist" as const] } : {}), mediaKind })} />
-        ) : entry.type === "dub" ? (
-          <DubCard
+        ) : entry.type === "dub" ? (() => {
+          const card = <DubCard
+            key={entry.dub.id}
             dub={entry.dub}
             crateId={crateId}
             onAddToCrate={onAddToCrate}
@@ -307,7 +337,6 @@ export function LatestDubsTemplate({
             onVolumeChange={onVolumeChange}
             onShuffleChange={onShuffleChange}
             onRepeatChange={onRepeatChange}
-            key={entry.dub.id}
             onDownload={onDownload}
             onOpenProfile={onOpenProfile}
             onPlay={onPlaySingle ?? onPlay}
@@ -315,10 +344,24 @@ export function LatestDubsTemplate({
             manageable={Boolean(currentUsername && entry.dub.uploader === currentUsername)}
             onEdit={onEditDub}
             onDelete={onDeleteDub}
+            onAddToPack={ownedCollection?.onAddToPack}
+            onManageAccess={owned && entry.dub.distribution === "private" ? () => {
+              const details = document.getElementById(`${statisticsId}-${entry.dub.id}`) as HTMLDetailsElement | null;
+              if (!details) return;
+              details.open = true;
+              details.querySelector<HTMLElement>(".dub-statistics__access")?.focus();
+            } : undefined}
             onShareWithFriend={currentUsername && canShareDub(entry.dub, currentUsername) ? onShareWithFriend : undefined}
-          />
-        ) : null)}
-        {entries.length === 0 && !isSearching && !searchError && (
+          />;
+          return ownedCollection ? <div key={entry.dub.id} className="my-dubs-template__track">
+            {card}
+            <details id={`${statisticsId}-${entry.dub.id}`} className={`my-dubs-template__statistics my-dubs-template__statistics--${entry.dub.distribution ?? "worldwide"}`}>
+              <summary><span>Statistics for {entry.dub.title}</span><ChevronRight aria-hidden="true" /></summary>
+              <DubStatistics dub={entry.dub} onRevokeGrant={ownedCollection.onRevokeGrant} onOpenProfile={onOpenProfile} />
+            </details>
+          </div> : card;
+        })() : null)}
+        {entries.length === 0 && !isSearching && !searchError && !ownedCollection?.loading && !ownedCollection?.error && (
           <div className="empty-state">
             <Search aria-hidden="true" />
             <strong>No {noun} found</strong>
@@ -326,15 +369,12 @@ export function LatestDubsTemplate({
           </div>
         )}
       </section>
-      {!isSearching && <Pagination
-        itemCount={entries.length}
-        label={entries.some((entry) => entry.type === "pack") ? "Releases" : mediaKind === "vocal" ? "Vocals" : mediaKind === "sample" ? "Samples" : "Dubs"}
-        onPageChange={pagination.setPage}
-        onPageSizeChange={pagination.setPageSize}
-        page={pagination.page}
-        pageSize={pagination.pageSize}
-        totalPages={pagination.totalPages}
-      />}
+      {!isSearching && entries.length > releaseBatchSize && (
+        <div className="latest-dubs-template__more">
+          <span role="status">Showing {Math.min(limit, entries.length)} of {entries.length} releases</span>
+          {hasMore && <><ScrollTrigger ref={triggerRef} /><Button size="small" variant="tertiary" onClick={loadMore}>Load more releases</Button></>}
+        </div>
+      )}
       </div>
     </div>
   );

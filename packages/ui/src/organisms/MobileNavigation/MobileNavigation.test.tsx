@@ -11,22 +11,22 @@ afterEach(cleanup);
 describe("MobileNavigation", () => {
   it("keeps personal vaults under media and All Uploads separate, closing More after selection", () => {
     const select = vi.fn((event) => event.preventDefault());
-    render(<MobileNavigation primaryHrefs={[]} activeItem="My Sample Vault" sections={[{
-      label: "Samples", mediaKind: "sample", items: [
-        { label: "My Sample Vault", href: "#my-sample-vault", variant: "vaults", icon: <span /> },
+    render(<MobileNavigation primaryHrefs={[]} activeItem="My Stems/Presets Vault" sections={[{
+      label: "Stems/Presets", mediaKind: "stems-presets", items: [
+        { label: "My Stems/Presets Vault", href: "#my-stems-presets-vault", variant: "vaults", icon: <span /> },
       ],
     }, {
       label: "Your space", items: [{ label: "All Uploads", href: "#all-uploads", icon: <span />, onClick: select }],
     }]} />);
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     expect(screen.getByRole("button", { name: "Samples menu" })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("link", { name: "My Sample Vault", current: "page" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "My Stems/Presets Vault", current: "page" })).toBeVisible();
     fireEvent.click(screen.getByRole("link", { name: "All Uploads" }));
     expect(select).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog", { name: "Navigation" })).not.toBeInTheDocument();
   });
   it("closes the previous submenu when another is opened in More", () => {
-    const sections = (["dub", "sample", "vocal"] as const).map((mediaKind) => ({
+    const sections = (["dub", "stems-presets", "vocal"] as const).map((mediaKind) => ({
       label: `${mediaKind}s`, mediaKind, items: [{ label: `${mediaKind} vault`, href: `#${mediaKind}`, icon: <span /> }],
     }));
     render(<MobileNavigation sections={sections} activeItem="dub vault" primaryHrefs={["#dub"]} />);
@@ -38,6 +38,27 @@ describe("MobileNavigation", () => {
     fireEvent.click(menu.getByRole("button", { name: "vocals menu" }));
     expect(menu.getByRole("link", { name: "vocal vault" })).toBeVisible();
     expect(menu.queryByRole("link", { name: "sample vault" })).not.toBeInTheDocument();
+  });
+  it("opens A List below Vocals in More and dismisses More after selection", () => {
+    const select = vi.fn((event) => event.preventDefault());
+    render(<MobileNavigation primaryHrefs={[]} activeItem="Vocal Vault" sections={[{
+      label: "Vocals", mediaKind: "vocal", items: [{ label: "Vocal Vault", href: "#vocals", icon: <span /> }],
+    }, {
+      label: "A List", variant: "alist", items: [
+        { label: "All A List Releases", href: "#alist", icon: <span />, variant: "alist", onClick: select },
+      ],
+    }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Navigation" }));
+    const vocals = dialog.getByRole("button", { name: "Vocals menu" });
+    const aList = dialog.getByRole("button", { name: "A List menu" });
+    expect(vocals.parentElement?.nextElementSibling).toContainElement(aList);
+    expect(dialog.queryByRole("link", { name: "All A List Releases" })).not.toBeInTheDocument();
+    fireEvent.click(aList);
+    expect(vocals).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(dialog.getByRole("link", { name: "All A List Releases" }));
+    expect(select).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog", { name: "Navigation" })).not.toBeInTheDocument();
   });
   it("shows primary links and opens the complete menu with badges and active state", () => {
     const openProfile = vi.fn();

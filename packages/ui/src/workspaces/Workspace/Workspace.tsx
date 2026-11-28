@@ -366,7 +366,7 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
       const name = members.length > 1 ? layer?.groupTitle(first) ?? saved.find((entry) => entry.id === first)?.groupTitle ?? "Window group"
         : window?.title ?? saved.find((entry) => entry.id === first)?.title ?? dependencies.find((entry) => entry.id === first)?.title ?? first;
       const kinds = members.map((entry) => layer?.windows.find((item) => item.id === entry)?.kind);
-      const kind = kinds.every((entry) => entry === "vocal") ? "vocal" : kinds.every((entry) => entry === "sample") ? "sample" : kinds.every((entry) => entry === "dub") ? "dub" : "other";
+      const kind = kinds.every((entry) => entry === "vocal") ? "vocal" : kinds.every((entry) => entry === "stems-presets") ? "stems-presets" : kinds.every((entry) => entry === "dub") ? "dub" : "other";
       return { id, members, title: name, kind };
     });
   }
@@ -572,7 +572,7 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
   }
   function openSingleTrack() {
     const dependency = dependencies.find((entry) => entry.id === choice && entry.id.startsWith("track:"));
-    if (!dependency) { setMessage("Choose a dub, sample or vocal to open."); return; }
+    if (!dependency) { setMessage("Choose a dub, stem or vocal to open."); return; }
     const owner = owners[dependency.id] ?? "";
     if (owner !== workspaceId && !transfer(dependency.id, workspaceId)) return;
     if (owner === workspaceId && !layoutFor(workspaceId).windows.some((entry) => entry.id === dependency.id)
@@ -591,10 +591,10 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
     setChoice(""); setMessage(""); setBrowserOpen(false); setManagerOpen(!mobile);
   }
   const singleTrackPicker = <details className="workspace-editor-section">
-    <summary>Open dub, sample or vocal</summary>
-    <form className="workspace-toolbar" aria-label="Open dub, sample or vocal" onSubmit={(event) => { event.preventDefault(); openSingleTrack(); }}>
-      <label>Dub, sample or vocal<select value={choice} onChange={(event) => setChoice(event.currentTarget.value)}>
-        <option value="">Choose a dub, sample or vocal</option>
+    <summary>Open dub, stem or vocal</summary>
+    <form className="workspace-toolbar" aria-label="Open dub, stem or vocal" onSubmit={(event) => { event.preventDefault(); openSingleTrack(); }}>
+      <label>Dub, stem or vocal<select value={choice} onChange={(event) => setChoice(event.currentTarget.value)}>
+        <option value="">Choose a dub, stem or vocal</option>
         {dependencies.filter((entry) => entry.id.startsWith("track:")).map((entry) => <option key={entry.id} value={entry.id}>{entry.title}</option>)}
       </select></label>
       <Button size="small" type="submit">Open in workspace</Button>
@@ -705,7 +705,7 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
               : entries.length && entries.every((entry) => entry.minimized) ? "Minimized" : "Hidden";
             return <li key={group.id} className={`workspace-dependency-tile workspace-card workspace-card--${group.kind}${active ? " workspace-card--open" : ""}`}>
               <div className="workspace-explorer__dependency">
-                <WindowVisibility state={state} /><span className="workspace-explorer__dependency-copy"><strong>{group.title}</strong><span className="workspace-description">{group.members.length > 1 ? `${group.members.length} tabs` : group.kind === "other" ? "Window" : group.kind === "dub" ? "Dub" : group.kind === "vocal" ? "Vocal" : "Sample"}</span></span></div>
+                <WindowVisibility state={state} /><span className="workspace-explorer__dependency-copy"><strong>{group.title}</strong><span className="workspace-description">{group.members.length > 1 ? `${group.members.length} tabs` : group.kind === "other" ? "Window" : group.kind === "dub" ? "Dub" : group.kind === "vocal" ? "Vocal" : "Stems/Presets"}</span></span></div>
               {group.members.length > 1 && <details className="workspace-directory"><summary>Preview tabs</summary><ul>{group.members.map((id) => <li key={id}>{layers[workspaceId]?.windows.find((entry) => entry.id === id)?.title ?? layoutFor(workspaceId).windows.find((entry) => entry.id === id)?.title ?? id}</li>)}</ul></details>}
             </li>;
           })}
@@ -739,12 +739,12 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
   const layer = running === null ? undefined : layers[running];
   const runtimeGroups = [...new Set(visibleEntries.map((entry) => layer?.groups[entry.id] ?? entry.id))].map((id) => {
     const members = visibleEntries.filter((entry) => (layer?.groups[entry.id] ?? entry.id) === id);
-    const kind = members.every((entry) => entry.kind === "vocal") ? "vocal" : members.every((entry) => entry.kind === "sample") ? "sample" : members.every((entry) => entry.kind === "dub") ? "dub" : "other";
+    const kind = members.every((entry) => entry.kind === "vocal") ? "vocal" : members.every((entry) => entry.kind === "stems-presets") ? "stems-presets" : members.every((entry) => entry.kind === "dub") ? "dub" : "other";
     return { id, members, kind };
   });
   const runtimeSections = [
     { kind: "dub", label: "Dubs" },
-    { kind: "sample", label: "Samples" },
+    { kind: "stems-presets", label: "Stems/Presets" },
     { kind: "vocal", label: "Vocals" },
     { kind: "other", label: "Mixed & other windows" },
   ].map((section) => ({ ...section, groups: runtimeGroups.filter((group) => group.kind === section.kind) }))

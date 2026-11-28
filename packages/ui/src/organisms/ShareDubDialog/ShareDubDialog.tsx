@@ -45,7 +45,7 @@ export interface ShareDubDialogProps {
 
 export function ShareDubDialog({ dub, buddies, friends = buddies, onClose, onFindFriends, onOpenChat, onOpenProfile, onPlay, onSeekProgress, isCurrentTrack = false, isPlaying = false, currentTimeSeconds = 0, durationSeconds, playbackError, onSendMessage, initialBuddyIds = [], initiallySentIds = [], initialFailure = false, externalShareUrl, onUpdatePreview }: ShareDubDialogProps) {
   const formId = useId();
-  const noun = dub.mediaKind === "vocal" ? "vocal" : dub.mediaKind === "sample" ? "sample" : "dub";
+  const noun = dub.mediaKind === "vocal" ? "vocal" : dub.mediaKind === "stems-presets" ? "stems-presets" : "dub";
   const [recipients] = useState(() => buddies.filter((buddy) => dub.distribution !== "alist" || buddy.aListApproved === true));
   const restrictedAList = dub.distribution === "alist";
   const [buddyIds, setBuddyIds] = useState<string[]>(initialBuddyIds);

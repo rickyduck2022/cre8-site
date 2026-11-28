@@ -47,7 +47,7 @@ it.each([false, true])("uses grouped feature windows with retained drafts, guard
       <button onClick={() => setOpen((current) => [...current, "Profile"])}>Open profile</button>
       <button onClick={() => setOpen((current) => [...current, "Share"])}>Open share</button>
       <button onClick={() => setOpen((current) => [...current, "Confirm"])}>Open confirmation</button>
-      <FloatingWindow windowId="pack:one" title="Pack" kind="sample" active={stack.at(-1) === "pack:one"}
+      <FloatingWindow windowId="pack:one" title="Pack" kind="stems-presets" active={stack.at(-1) === "pack:one"}
         order={Math.max(0, stack.indexOf("pack:one"))} onActivate={() => activate("pack:one")} onClose={vi.fn()}>Tracks</FloatingWindow>
       {open.map((title) => <Modal key={title} isOpen title={title} onClose={close}
         closeDisabled={title === "Share"} presentation={title === "Confirm" ? "modal" : "feature"}>

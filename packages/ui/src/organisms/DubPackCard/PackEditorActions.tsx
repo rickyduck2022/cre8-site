@@ -20,7 +20,7 @@ export function PackEditorActions({ title, onEdit, onDelete, disabled = false }:
         aria-expanded={confirming} onClick={() => setConfirming(!confirming)}>Delete pack</Button>}
     </CardActions>
     {confirming && onDelete && <div role="group" aria-label="Confirm pack deletion">
-      <p>Delete {title}? Its files remain in Your Dubs, Your Samples or Your Vocals based on their remaining published pack memberships. Pack-only access will be removed; downloaded files cannot be recalled.</p>
+      <p>Delete {title}? Its files remain in Your Dubs, Your Stems/Presets or Your Vocals based on their remaining published pack memberships. Pack-only access will be removed; downloaded files cannot be recalled.</p>
       <CardActions title={`${title} deletion`} layout="grid">
         <Button size="small" disabled={disabled || deletion.pending} loading={deletion.pending}
           onClick={() => void deletion.run(onDelete).then((deleted) => { if (deleted) setConfirming(false); })}>Confirm delete pack</Button>

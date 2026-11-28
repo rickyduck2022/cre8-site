@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
+  AudioLines,
   Disc3,
   Download,
   Link,
@@ -47,12 +48,12 @@ function groupStatus(group: GroupConversation) {
   return group.archived ? "Archived" : `${group.members.length} joined${group.invitations.length ? ` · ${group.invitations.length} invited` : ""}`;
 }
 
-function GroupInvitationCard({ invite, onRespond }: { invite: GroupInvitation; onRespond?: MessengerTemplateProps["onRespondGroupInvitation"] }) {
+export function GroupInvitationCard({ invite, onRespond, compact = false }: { invite: GroupInvitation; onRespond?: MessengerTemplateProps["onRespondGroupInvitation"]; compact?: boolean }) {
   const submission = useAsyncSubmission("The invitation could not be updated. Try again.");
   return <article className="messenger__invitation">
     <Avatar name={invite.name} size="small" />
     <div><strong>{invite.name}</strong><p>Invited by {invite.inviter}</p></div>
-    <p>Accept to join and read the conversation history. Joining does not unlock other private media.</p>
+    {!compact && <p>Accept to join and read the conversation history. Joining does not unlock other private media.</p>}
     <div className="messenger__invitation-actions">
       <Button size="small" loading={submission.pending} disabled={submission.pending || !onRespond} aria-label={`Accept invitation to ${invite.name}`}
         onClick={() => void submission.run(() => onRespond?.(invite, true) ?? false)}>Accept</Button>
@@ -80,6 +81,8 @@ export interface MessengerTemplateProps extends PackQueueControls {
   onOpenPack?: (pack: DubPack) => void;
   onDownloadPack?: (pack: DubPack) => Promise<void>;
   onSendPack?: (buddyId: string, pack: DubPack, confirmAccess: boolean) => Promise<boolean>;
+  onUploadStemBundle?: (buddyId: string) => void;
+  shareableStemBundles?: DubPack[];
   initialBuddyId: string;
   conversationOnly?: boolean;
   onOpenConversationWindow?: (buddyId: string) => void;
@@ -136,6 +139,8 @@ export function MessengerTemplate({
   onOpenPack,
   onDownloadPack,
   onSendPack,
+  onUploadStemBundle,
+  shareableStemBundles = [],
   onActivateQueue,
   activePackId,
   initialBuddyId,
@@ -189,7 +194,7 @@ export function MessengerTemplate({
   const [visibleDubCount, setVisibleDubCount] = useState(20);
   const [isShareMenuOpen, setIsShareMenuOpen] = useState(false);
   const [shareQuery, setShareQuery] = useState("");
-  const [shareCategory, setShareCategory] = useState<"dubs" | "packs">("dubs");
+  const [shareCategory, setShareCategory] = useState<"dubs" | "vocals" | "stems">("dubs");
   const [sharingPack, setSharingPack] = useState<{ pack: DubPack; buddy: Buddy } | null>(null);
   const [groupSharingPack, setGroupSharingPack] = useState<DubPack | null>(null);
   const [confirmGroupAccess, setConfirmGroupAccess] = useState(false);
@@ -198,7 +203,7 @@ export function MessengerTemplate({
   const [shareFailed, setShareFailed] = useState(false);
   const mobile = useMobileLayout();
   const shareMenuRef = useRef<HTMLDivElement>(null);
-  const shareMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  const shareMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const conversationProfileRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -227,12 +232,15 @@ export function MessengerTemplate({
   const [sendingTo, setSendingTo] = useState<{ id: string; name: string } | null>(null);
   const visibleBuddies = buddies.slice(0, visibleBuddyCount);
   const visibleConversations = conversationBuddies.slice(0, visibleConversationCount);
-  const filteredDubs = shareableDubs.filter((dub) =>
+  const shareKind = shareCategory === "vocals" ? "vocal" : "dub";
+  const shareNoun = shareCategory === "vocals" ? "vocals" : "dubs";
+  const categoryTracks = shareableDubs.filter((dub) => (dub.mediaKind ?? "dub") === shareKind);
+  const filteredDubs = categoryTracks.filter((dub) =>
     (dub.distribution !== "alist" || selectedBuddy?.aListApproved === true)
     && [dub.title, dub.artist].some((value) => value.toLocaleLowerCase().includes(shareQuery.trim().toLocaleLowerCase())),
   );
   const visibleDubs = filteredDubs.slice(0, visibleDubCount);
-  const filteredPacks = shareablePacks.filter((pack) => pack.status === "published"
+  const filteredPacks = (shareCategory === "stems" ? shareableStemBundles : shareablePacks.filter((pack) => pack.kind === shareKind)).filter((pack) => pack.status === "published"
     && (pack.distribution !== "alist" || selectedBuddy?.aListApproved)
     && [pack.title, pack.description].some((value) => value.toLocaleLowerCase().includes(shareQuery.trim().toLocaleLowerCase())));
 
@@ -542,7 +550,9 @@ export function MessengerTemplate({
                           <p className="chat-message__unsent">This message was unsent.</p>
                         ) : chatMessage.packId ? (
                           sharedPack && onPlayPack && onOpenPack ? <div className="shared-pack-message">
-                            {chatMessage.text !== `Shared a ${packTypeLabel(sharedPack.kind)}: ${sharedPack.title}` && <p>{chatMessage.text}</p>}
+                            {![`Shared a ${packTypeLabel(sharedPack.kind)}: ${sharedPack.title}`,
+                              ...(sharedPack.kind === "stems-presets" ? [`Shared a Stems/Presets Pack: ${sharedPack.title}`, `Shared a Stems/Presets bundle: ${sharedPack.title}`] : [])
+                            ].includes(chatMessage.text) && <p>{chatMessage.text}</p>}
                             <DubPackCard pack={sharedPack} likedDubIds={likedDubIds}
                               nowPlayingId={nowPlayingId} isPlaying={isPlaying} onPlay={onPlay} onDownload={onDownload}
                               onPlayAll={onPlayPack} onOpenPack={onOpenSharedPack ? (pack) => onOpenSharedPack(selectedBuddy.id, pack) : onOpenPack} onDownloadPack={onDownloadPack}
@@ -558,7 +568,7 @@ export function MessengerTemplate({
                             {onOpenSharedDub && <Button variant="secondary" size="small"
                               leadingIcon={<WindowMaximize aria-hidden="true" />}
                               onClick={() => onOpenSharedDub(selectedBuddy.id, sharedDub)}>
-                              Open {sharedDub.mediaKind === "vocal" ? "vocal" : sharedDub.mediaKind === "sample" ? "sample" : "track"}
+                              Open {sharedDub.mediaKind === "vocal" ? "vocal" : sharedDub.mediaKind === "stems-presets" ? "stems-presets" : "track"}
                             </Button>}
                             {chatMessage.text !== `Shared a dub: ${sharedDub.title}` && <p>{chatMessage.text}</p>}
                             <AudioPlayer
@@ -651,61 +661,78 @@ export function MessengerTemplate({
                 disabled={selectedGroup?.archived}
                 aria-label="Share one of My Dubs"
                 aria-controls={shareMenuId}
-                aria-expanded={isShareMenuOpen}
+                aria-expanded={isShareMenuOpen && shareCategory === "dubs"}
                 aria-haspopup={mobile ? "dialog" : undefined}
-                className="share-a-dub__trigger"
+                className="share-a-dub__trigger media-kind--dub"
                 leadingIcon={<Disc3 />}
-                onClick={() => { setShareCategory("dubs"); setIsShareMenuOpen((open) => !open); }}
-                ref={shareMenuTriggerRef}
+                onClick={(event) => {
+                  shareMenuTriggerRef.current = event.currentTarget;
+                  setShareCategory("dubs"); setShareQuery(""); setVisibleDubCount(20); setIsShareMenuOpen(!isShareMenuOpen || shareCategory !== "dubs");
+                }}
                 size="small"
-                variant="primary"
+                variant="audio"
               >
                 <span className="share-a-dub__label">Share one of My Dubs</span>
                 <span aria-hidden="true" className="share-a-dub__label-compact">Share dub</span>
               </Button>
-              {onSendPack && <Button aria-label="Share a pack" aria-expanded={isShareMenuOpen && shareCategory === "packs"}
+              
+              <Button aria-expanded={isShareMenuOpen && shareCategory === "vocals"}
                 disabled={selectedGroup?.archived}
-                aria-controls={shareMenuId} size="small" variant="secondary" leadingIcon={<Disc3 aria-hidden="true" />}
-                onClick={() => { setShareCategory("packs"); setIsShareMenuOpen(true); }}>Share pack</Button>}
+                aria-controls={shareMenuId} size="small" variant="audio" className="media-kind--vocal" leadingIcon={<Disc3 aria-hidden="true" />}
+                onClick={(event) => {
+                  shareMenuTriggerRef.current = event.currentTarget;
+                  setShareCategory("vocals"); setShareQuery(""); setVisibleDubCount(20); setIsShareMenuOpen(!isShareMenuOpen || shareCategory !== "vocals");
+                }}>Share Vocal</Button>
+                {(onUploadStemBundle || shareableStemBundles.length > 0) && <Button size="small" variant="audio-muted" className="media-kind--stems-presets"
+                disabled={selectedGroup?.archived} aria-controls={shareMenuId} aria-expanded={isShareMenuOpen && shareCategory === "stems"}
+                leadingIcon={<AudioLines />} onClick={(event) => {
+                  shareMenuTriggerRef.current = event.currentTarget;
+                  setShareQuery(""); setShareCategory("stems"); setIsShareMenuOpen(!isShareMenuOpen || shareCategory !== "stems");
+                }}>Share Stems/Presets</Button>}
               {isShareMenuOpen && (
-                <SharePickerContainer id={shareMenuId} mobile={mobile} label={shareCategory === "packs" ? "Packs available to share" : "My Dubs available to share"} onClose={() => setIsShareMenuOpen(false)}>
-                  {onSendPack && <div className="share-a-dub__categories" role="group" aria-label="Share type">
+                <SharePickerContainer id={shareMenuId} mobile={mobile} label={shareCategory === "stems" ? "Share Stems/Presets" : shareCategory === "vocals" ? "Vocals available to share" : "My Dubs available to share"} onClose={() => setIsShareMenuOpen(false)}>
+                  {shareCategory === "stems" && onUploadStemBundle && <div className="share-a-dub__categories" role="group" aria-label="Bundle source">
+                    <Button size="small" variant="audio-muted" className="media-kind--stems-presets" leadingIcon={<Upload />}
+                      onClick={() => { setIsShareMenuOpen(false); onUploadStemBundle(selectedBuddy.id); }}>Upload new</Button>
+                  </div>}
+                  {shareCategory !== "stems" && <div className="share-a-dub__categories" role="group" aria-label="Share type">
                     <Button size="small" variant={shareCategory === "dubs" ? "primary" : "secondary"} aria-pressed={shareCategory === "dubs"}
-                      onClick={() => setShareCategory("dubs")}>Dubs</Button>
-                    <Button size="small" variant={shareCategory === "packs" ? "primary" : "secondary"} aria-pressed={shareCategory === "packs"}
-                      onClick={() => setShareCategory("packs")}>Dub, Sample &amp; Vocal Packs</Button>
+                      onClick={() => { setShareCategory("dubs"); setVisibleDubCount(20); }}>Dubs</Button>
+                    <Button size="small" variant={shareCategory === "vocals" ? "primary" : "secondary"} aria-pressed={shareCategory === "vocals"}
+                      onClick={() => { setShareCategory("vocals"); setVisibleDubCount(20); }}>Vocals</Button>
                   </div>}
                   <div className="share-a-dub__popover-header">
                     <SearchField
-                      aria-label={shareCategory === "packs" ? "Search packs to share" : "Search My Dubs to share"}
+                      aria-label={shareCategory === "stems" ? "Search bundles to share" : shareCategory === "vocals" ? "Search vocals to share" : "Search My Dubs to share"}
                       className="share-a-dub__search"
                       onChange={(event) => { setShareQuery(event.currentTarget.value); setVisibleDubCount(20); }}
-                      placeholder={shareCategory === "packs" ? "Search packs" : "Search My Dubs"}
+                      placeholder={shareCategory === "stems" ? "Search bundles" : shareCategory === "vocals" ? "Search vocals" : "Search My Dubs"}
                       value={shareQuery}
                     />
                   </div>
-                  {shareFailed && <p className="share-a-dub__empty" role="alert">Could not send this dub. Check the notification and try again.</p>}
-                  {shareCategory === "packs" ? <div className="share-a-dub__pack-results">
+                  {shareFailed && <p className="share-a-dub__empty" role="alert">Could not send this {shareKind}. Check the notification and try again.</p>}
+                  {onSendPack && filteredPacks.length > 0 && <div className="share-a-dub__pack-results">
                     {filteredPacks.map((pack) => <div key={pack.id} className="share-a-dub__pack">
                       <DubPackIdentity pack={pack} compact />
                       <Button size="small" variant="secondary" aria-label={`Share ${pack.title}`} onClick={() => {
                         if (selectedGroup) { setGroupSharingPack(pack); setConfirmGroupAccess(false); }
                         else if (selectedDirect) setSharingPack({ pack, buddy: selectedDirect });
                         setIsShareMenuOpen(false);
-                      }}>Share pack</Button>
+                      }}>{shareCategory === "stems" ? "Share bundle" : "Share pack"}</Button>
                     </div>)}
-                    {!filteredPacks.length && <p className="share-a-dub__empty">No published packs match. Publish a Dub, Sample or Vocal Pack in your collection first.</p>}
-                  </div> : <InfiniteScroll
+                  </div>}
+                  {shareCategory === "stems" && !filteredPacks.length && <p className="share-a-dub__empty">No saved bundles match.</p>}
+                  {shareCategory !== "stems" && <InfiniteScroll
                     className="share-a-dub__list"
                     contentClassName="share-a-dub__results"
                     hasMore={visibleDubs.length < filteredDubs.length}
                     itemCount={visibleDubs.length}
-                    label="Dubs"
+                    label={shareCategory === "vocals" ? "Vocals" : "Dubs"}
                     loadDirection="end"
                     loading={false}
                     onLoadMore={() => setVisibleDubCount((count) => Math.min(count + 20, filteredDubs.length))}
                   >
-                    {onCreateAndShareDub && (
+                    {shareCategory === "dubs" && onCreateAndShareDub && (
                       <div className="share-a-dub__create">
                         <span>Have a new dub?</span>
                         <Button
@@ -740,11 +767,11 @@ export function MessengerTemplate({
                         />
                       );
                     })}
-                    {shareableDubs.length === 0 && (
+                    {shareCategory === "dubs" && categoryTracks.length === 0 && filteredPacks.length === 0 && !shareQuery.trim() && (
                       <p className="share-a-dub__empty">You have not shared a dub yet. Upload one to send it here.</p>
                     )}
-                    {shareableDubs.length > 0 && filteredDubs.length === 0 && (
-                      <p className="share-a-dub__empty">No dubs match your search.</p>
+                    {(shareCategory === "vocals" || categoryTracks.length > 0 || shareQuery.trim()) && filteredDubs.length === 0 && filteredPacks.length === 0 && (
+                      <p className="share-a-dub__empty">{shareCategory === "dubs" ? "No dubs match your search." : `No ${shareNoun} or Vocal Packs match.`}</p>
                     )}
                   </InfiniteScroll>}
                 </SharePickerContainer>
@@ -766,18 +793,18 @@ export function MessengerTemplate({
           if (sent) onOpenSharedPack?.(buddyId, pack);
           return sent;
         }} />}
-      {groupSharingPack && selectedGroup && onSendPack && <Modal isOpen className="group-conversation-dialog" title="Share pack with group" onClose={() => groupSubmission.requestClose(() => setGroupSharingPack(null))}>
+      {groupSharingPack && selectedGroup && onSendPack && <Modal isOpen className="group-conversation-dialog" title={`Share ${groupSharingPack.kind === "stems-presets" ? "bundle" : "pack"} with group`} onClose={() => groupSubmission.requestClose(() => setGroupSharingPack(null))}>
         <DubPackIdentity pack={groupSharingPack} compact />
         <p>Send to all {selectedGroup.members.length} current members of {selectedGroup.name}. Pending invitees are not recipients.</p>
         {groupSharingPack.distribution === "private" && <label><input type="checkbox" checked={confirmGroupAccess} disabled={groupSubmission.pending}
-          onChange={(event) => setConfirmGroupAccess(event.currentTarget.checked)} />Grant all current group members access to all current files in this private pack.</label>}
+          onChange={(event) => setConfirmGroupAccess(event.currentTarget.checked)} />Grant all current group members access to all current files in this private {groupSharingPack.kind === "stems-presets" ? "bundle" : "pack"}.</label>}
         {groupSubmission.error && <p role="alert">{groupSubmission.error}</p>}
         <Button disabled={groupSubmission.pending} variant="secondary" onClick={() => setGroupSharingPack(null)}>Cancel</Button>
         <Button disabled={groupSubmission.pending || (groupSharingPack.distribution === "private" && !confirmGroupAccess)} onClick={() => void groupSubmission.run(async () => {
           const sent = await onSendPack(`group:${selectedGroup.id}`, groupSharingPack, confirmGroupAccess);
           if (sent) { onOpenSharedPack?.(`group:${selectedGroup.id}`, groupSharingPack); setGroupSharingPack(null); }
           return sent;
-        })}>Send pack to group</Button>
+        })}>Send {groupSharingPack.kind === "stems-presets" ? "bundle" : "pack"} to group</Button>
       </Modal>}
     </div>
   );

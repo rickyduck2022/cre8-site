@@ -729,14 +729,14 @@
   accent-color: var(--audio-active);
 }
 
-.audio-player--controller.media-kind--sample .transport-controls__button.is-active,
+.audio-player--controller.media-kind--stems-presets .transport-controls__button.is-active,
 .audio-player--controller.media-kind--vocal .transport-controls__button.is-active,
 .audio-player--controller.media-kind--vocal .now-playing__artwork--fallback,
-.audio-player--controller.media-kind--sample .now-playing__artwork--fallback {
+.audio-player--controller.media-kind--stems-presets .now-playing__artwork--fallback {
   color: var(--media-accent);
 }
 
-.organism-card.audio-player--controller.media-kind--sample,
+.organism-card.audio-player--controller.media-kind--stems-presets,
 .organism-card.audio-player--controller.media-kind--vocal {
   --shadow-control-audio: 0 0.125rem 0.375rem rgb(0 0 0 / 25%), 0 0 0.5rem color-mix(in srgb, var(--media-accent) 25%, transparent);
   --shadow-control-audio-hover: 0 0.125rem 0.375rem rgb(0 0 0 / 25%), 0 0 0.75rem color-mix(in srgb, var(--media-accent) 25%, transparent);

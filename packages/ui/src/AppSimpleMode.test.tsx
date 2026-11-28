@@ -81,15 +81,15 @@ it("starts without workspace UI and presents an ordinary upload dialog", () => {
   expect(upload).not.toHaveClass("floating-window");
   expect(screen.queryByRole("button", { name: /Minimize Upload/ })).not.toBeInTheDocument();
 });
-it.each(["dub", "sample", "vocal"] as const)("opens a %s in a normal detail dialog without autoplay or membership changes", async (kind) => {
+it.each(["dub", "stems-presets", "vocal"] as const)("opens a %s in a normal detail dialog without autoplay or membership changes", async (kind) => {
   const data = community();
   data.state.dubs = [{ ...dub, mediaKind: kind }];
   data.state.packs = [];
   mocks.community.mockReturnValue(data);
-  window.history.replaceState(null, "", `/#${kind === "vocal" ? "vocals" : kind === "sample" ? "samples" : "dubs"}`);
+  window.history.replaceState(null, "", `/#${kind === "vocal" ? "vocals" : kind === "stems-presets" ? "stems-presets-vault" : "dubs"}`);
   render(<App />);
   fireEvent.click(screen.getByRole("button", { name: `Open ${kind}: ${dub.title}`, exact: true }));
-  const detail = screen.getByRole("dialog", { name: `${kind === "dub" ? "Track" : kind === "sample" ? "Sample" : "Vocal"}: ${dub.title}` });
+  const detail = screen.getByRole("dialog", { name: `${kind === "dub" ? "Track" : kind === "stems-presets" ? "Stems/Presets" : "Vocal"}: ${dub.title}` });
   expect(detail).toHaveClass("modal");
   expect(data.togglePlayback).not.toHaveBeenCalled();
   expect(data.toggleSinglePlayback).not.toHaveBeenCalled();

@@ -11,9 +11,16 @@ const meta = { title: "Molecules/Private delivery", component: PrivateDeliveryFi
 } satisfies Meta<typeof PrivateDeliveryField>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Choices: Story = { render: function Choices(args) {
+const interactive: Story["render"] = function Interactive(args) {
   const [value, setValue] = useState<PrivateDeliverySelection>(args.value);
-  return <PrivateDeliveryField {...args} value={value} onChange={setValue} />;
+  const [selected, onSelect] = useState<string | null | undefined>(args.bundleGroups?.selected ?? null);
+  return <PrivateDeliveryField {...args} value={value} onChange={setValue}
+    bundleGroups={args.bundleGroups && { ...args.bundleGroups, selected, onSelect }} />;
+};
+export const Choices: Story = { render: interactive };
+export const SingleTrack: Story = { render: interactive, args: { pack: false, value: { mode: "individual", buddyIds: ["one"] } } };
+export const StemBundle: Story = { render: interactive, args: {
+  bundleGroups: { options: [{ id: "studio", name: "Studio friends" }], selected: "", onSelect: () => {} },
 } };
 export const RetryDelivery: Story = { render: () => <PrivateDeliveryResult title="Studio sessions" pending={false} sent={1} failed={1}
   onRetry={() => {}} onDismiss={() => {}} /> };

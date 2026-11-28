@@ -48,12 +48,12 @@
   --workspace-card-text: var(--window-manager-selection-text);
   --workspace-card-open: var(--window-manager-selection-surface);
 }
-.workspace-card--sample {
-  --workspace-card-accent: var(--audio-sample-active);
-  --workspace-card-muted: var(--window-manager-sample-muted);
+.workspace-card--stems-presets {
+  --workspace-card-accent: var(--audio-stems-presets-active);
+  --workspace-card-muted: var(--window-manager-stems-presets-muted);
   --workspace-card-hover: var(--audio-highlight);
   --workspace-card-text: var(--window-manager-media-text);
-  --workspace-card-open: var(--window-manager-sample-open);
+  --workspace-card-open: var(--window-manager-stems-presets-open);
 }
 .workspace-card--vocal {
   --workspace-card-accent: var(--audio-vocal-active);
@@ -93,7 +93,7 @@
 .workspace-card--open .badge--audio { --audio-active: var(--workspace-card-text); }
 .window-layer__visibility[data-selected] { color: var(--action-primary); }
 .floating-window[data-window-kind] { --window-focus: var(--window-manager-text); }
-.floating-window[data-window-kind="sample"] { --window-focus: var(--audio-sample-active); }
+.floating-window[data-window-kind="stems-presets"] { --window-focus: var(--audio-stems-presets-active); }
 .floating-window[data-window-kind="vocal"] { --window-focus: var(--audio-vocal-active); }
 .floating-window[data-window-kind="dub"] { --window-focus: var(--audio-dub-active); }
 .floating-window.floating-window--active[data-window-kind] { --window-focus: var(--action-primary); }
@@ -104,9 +104,9 @@
   --window-restore-focused-surface: color-mix(in srgb, var(--window-restore-accent) 18%, var(--color-neutral-950));
   --window-restore-hover-surface: color-mix(in srgb, var(--window-restore-accent) 28%, var(--color-neutral-950));
 }
-.window-layer__restore[data-window-kind="sample"] {
-  --window-restore-accent: var(--audio-sample-active);
-  --window-restore-focus-border: var(--audio-sample-active);
+.window-layer__restore[data-window-kind="stems-presets"] {
+  --window-restore-accent: var(--audio-stems-presets-active);
+  --window-restore-focus-border: var(--audio-stems-presets-active);
 }
 .window-layer__restore[data-window-kind="vocal"] {
   --window-restore-accent: var(--audio-vocal-active);

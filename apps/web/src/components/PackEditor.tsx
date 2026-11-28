@@ -62,8 +62,10 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
   const nextRow = useRef(0);
   const uploadIds = useRef(new Map<number, string>());
   const allDubs = new Map([...pack.items.map(({ dub }) => dub), ...dubs].map((dub) => [dub.id, dub]));
-  const label = details.kind === "vocal" ? "vocals" : details.kind === "sample" ? "samples" : "tracks";
+  const label = details.kind === "vocal" ? "vocals" : details.kind === "stems-presets" ? "stems-presets-vault" : "tracks";
   const published = pack.status === "published";
+  const stemsPresetsAudienceLocked = (published && pack.distribution !== "private")
+    || (!published && pack.items.length > 0 && pack.distribution !== "private");
   const addedMembers = selectedIds.some((id) => !pack.items.some(({ dub }) => dub.id === id));
   const needsConfirmation = published && pack.distribution === "private" && Boolean(pack.grants?.length) && addedMembers;
   const pendingRows = rows.filter((row) => row.state !== "done");
@@ -107,7 +109,9 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
   }
 
   function change<K extends keyof PackDetails>(key: K, value: PackDetails[K]) {
-    setDetails((current) => ({ ...current, [key]: value }));
+    setDetails((current) => key === "kind" && value === "stems-presets"
+      ? { ...current, kind: "stems-presets", distribution: "private", aListPublic: false }
+      : { ...current, [key]: value });
     setSaved("");
   }
   async function run(action: () => Promise<void>) {
@@ -125,7 +129,9 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
     if (needsConfirmation && !confirmed) throw new Error("Confirm access for existing recipients before adding files.");
     for (const id of nextIds) {
       const dub = allDubs.get(id);
-      if (dub && !canAddDubToPack(details, dub)) throw new Error(`"${dub.title}" has an incompatible media type or audience. Dub Packs accept dubs; Sample Packs accept samples and vocals; Vocal Packs accept only vocals.`);
+      const retainedVocal = details.kind === "stems-presets" && pack.kind === "stems-presets"
+        && pack.items.some((item) => item.dub.id === id && item.dub.mediaKind === "vocal" && item.dub.distribution !== "private");
+      if (dub && !retainedVocal && !canAddDubToPack(details, dub)) throw new Error(`"${dub.title}" has an incompatible media type or audience. Dub Packs accept dubs; Stems/Presets bundles accept stems and vocals; Vocal Packs accept only vocals.`);
     }
     let artworkUploadId: string | undefined;
     if (artwork) {
@@ -273,7 +279,7 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
   }
   return (
     <section className="pack-editor" aria-label="Pack editor" aria-busy={pending}>
-      <header className="pack-toolbar"><div><span className="eyebrow">{packTypeLabel(details.kind)}</span><h1 ref={heading} tabIndex={-1}>{creating ? "Create pack" : "Edit pack"}</h1>
+      <header className="pack-toolbar"><div><span className="eyebrow">{packTypeLabel(details.kind)}</span><h1 ref={heading} tabIndex={-1}>{creating ? "Create" : "Edit"} {details.kind === "stems-presets" ? "bundle" : "pack"}</h1>
         <p className="pack-muted">{hasChanges ? "Unsaved changes" : published ? "Published release" : "Private draft"} · {packFileCount(details.kind, selectedIds.length)}</p></div>
         <Button onClick={close} disabled={pending} variant="tertiary">Close editor</Button></header>
       {published && <p className="pack-notice">You are editing <strong>{pack.title}</strong>. Saved changes are immediately visible to members who can access this release. Its audience stays unchanged.</p>}
@@ -287,23 +293,25 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
           <header className="pack-editor__section-heading">
             <span className="pack-editor__section-number" aria-hidden="true">{String(step + 1).padStart(2, "0")}</span>
             <div><h2 ref={stepHeading} tabIndex={-1} id={stepTitleId}>{["Release details", "Select your files", "Arrange & review"][step]}</h2>
-              <p>{["Name your release, choose its audience and set sample/vocal usage terms.", "Choose existing uploads or add new audio. Next uploads queued files before review.", "Check the running order and file details before saving or publishing."][step]}</p></div>
+              <p>{["Name your release, choose its audience and set usage terms for Stems/Presets or Vocal Packs.", "Choose existing uploads or add new audio. Next uploads queued files before review.", "Check the running order and file details before saving or publishing."][step]}</p></div>
           </header>
         <fieldset disabled={pending || Boolean(refreshNeeded)} className="pack-fields">
           {step === 0 && <>
             <div className="pack-field-grid">
-            <label>Pack type<select value={details.kind} onChange={(event) => change("kind", event.currentTarget.value === "vocal" ? "vocal" : event.currentTarget.value === "sample" ? "sample" : "dub")}>
-              <option value="dub">Dub Pack</option><option value="sample">Sample Pack</option><option value="vocal">Vocal Pack</option></select></label>
-            <p className="pack-muted">Dub Packs accept dubs. Sample Packs accept samples and vocals. Vocal Packs accept only vocals. New uploads use the selected pack type.</p>
+            <label>Pack type<select value={details.kind} onChange={(event) => change("kind", event.currentTarget.value === "vocal" ? "vocal" : event.currentTarget.value === "stems-presets" ? "stems-presets" : "dub")}>
+              <option value="dub">Dub Pack</option><option value="stems-presets" disabled={stemsPresetsAudienceLocked}>Stems/Presets</option><option value="vocal">Vocal Pack</option></select></label>
+            <p className="pack-muted">Dub Packs accept dubs. Stems/Presets bundles accept stems and vocals and are Private only. Vocal Packs accept only vocals.</p>
             <label>Pack title<input ref={titleInput} required maxLength={100} value={details.title} onChange={(event) => change("title", event.currentTarget.value)} /></label>
             </div>
             <label>Description<textarea maxLength={2000} value={details.description} onChange={(event) => change("description", event.currentTarget.value)} /></label>
             <label>Pack artwork (optional)<input type="file" accept=".jpg,.jpeg,.png,.webp" onChange={(event) => { setArtwork(event.currentTarget.files?.[0] ?? null); setSaved(""); }} /></label>
             {pack.artworkUrl && !artwork && <p className="pack-muted">Current artwork will be kept unless you choose a replacement.</p>}
             <p className="pack-muted">Without custom artwork, the first file's artwork is used.</p>
-            <ReleaseAudienceField disabled={published || pack.items.length > 0} value={details.distribution}
-              onChange={(value) => change("distribution", value)} />
-            <p className="pack-muted">{published ? "The audience is fixed for this published pack." : pack.items.length ? "Remove all saved files before changing the audience." : "Choose the audience before adding files. Existing dubs must match it."} Publishing never broadens a dub's permissions.</p>
+            {details.kind === "stems-presets"
+              ? <p className="pack-notice"><strong>Audience: Private only.</strong> Only you and people you explicitly share with can access this pack.</p>
+              : <><ReleaseAudienceField disabled={published || pack.items.length > 0} value={details.distribution}
+                onChange={(value) => change("distribution", value)} />
+                <p className="pack-muted">{published ? "The audience is fixed for this published pack." : pack.items.length ? "Remove all saved files before changing the audience." : "Choose the audience before adding files. Existing dubs must match it."} Publishing never broadens a dub's permissions.</p></>}
             {!published && details.distribution === "private" && onPrivatePublished && <PrivateDeliveryField value={delivery} onChange={setDelivery}
               buddies={buddies} title={details.title} pack disabled={pending} />}
             {details.kind !== "dub" && <label>Usage licence<textarea ref={licenceInput} aria-label="Usage licence" aria-invalid={Boolean(error && !details.licence.trim())} maxLength={4000} value={details.licence} onChange={(event) => change("licence", event.currentTarget.value)}
@@ -387,7 +395,7 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
           {published && <Button variant="tertiary" disabled={pending} onClick={close}>Cancel</Button>}
           {step > 0 && <Button variant="tertiary" disabled={pending} onClick={() => goToStep(step - 1)}>Previous</Button>}
           {step < 2 ? <Button type="submit" disabled={pending || Boolean(refreshNeeded)} loading={pending}>Next</Button>
-            : !published && <Button type="submit" disabled={pending || Boolean(refreshNeeded) || (needsConfirmation && !confirmed) || (details.distribution === "private" && !privateDeliveryValid(delivery))} loading={pending}>Publish pack</Button>}
+            : !published && <Button type="submit" disabled={pending || Boolean(refreshNeeded) || (needsConfirmation && !confirmed) || (details.distribution === "private" && !privateDeliveryValid(delivery))} loading={pending}>Publish {details.kind === "stems-presets" ? "bundle" : "pack"}</Button>}
         </footer>
       </form>
     </section>

@@ -35,8 +35,8 @@ export function DubManagementDialogs({
   uploadError = "",
   uploadProgress = null,
 }: DubManagementDialogsProps) {
-  const deletingNoun = deletingDub?.mediaKind === "vocal" ? "vocal" : deletingDub?.mediaKind === "sample" ? "sample" : "dub";
-  const editingNoun = editingDub?.mediaKind === "vocal" ? "vocal" : editingDub?.mediaKind === "sample" ? "sample" : "dub";
+  const deletingNoun = deletingDub?.mediaKind === "vocal" ? "vocal" : deletingDub?.mediaKind === "stems-presets" ? "stems-presets" : "dub";
+  const editingNoun = editingDub?.mediaKind === "vocal" ? "vocal" : editingDub?.mediaKind === "stems-presets" ? "stems-presets" : "dub";
   const saving = useAsyncSubmission(`The ${editingNoun} could not be saved. Check the notification and try again.`, editingDub?.id);
   const deleting = useAsyncSubmission(`The ${deletingNoun} could not be deleted. Check the notification and try again.`, deletingDub?.id);
   const closeEdit = () => saving.requestClose(onCloseEdit);

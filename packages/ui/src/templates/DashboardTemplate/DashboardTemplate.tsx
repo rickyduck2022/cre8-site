@@ -80,6 +80,12 @@ export function DashboardTemplate({
       : hasCustomContent
         ? null
         : <CommunityPanel variant="sidebar" />;
+  const splitScroll = scrollContent && !isMobile && Boolean(communityContent);
+  const communityAside = communityContent && (
+    <aside aria-label="Community activity" className="dashboard-template__community">
+      {communityContent}
+    </aside>
+  );
 
   return (
     <FilterHostContext.Provider value={{ host: filterHost, viewport }}>
@@ -106,11 +112,12 @@ export function DashboardTemplate({
         </div>
         {contentOverlay && <div className="dashboard-template__content-overlay">{contentOverlay}</div>}
         <div className="dashboard-template__filter-host" ref={setFilterHost} />
+        <div className={splitScroll ? "dashboard-template__body dashboard-template__body--split" : "dashboard-template__viewport-shell"}>
         <ScrollViewport
           aria-label={scrollContent ? "Page content" : undefined}
           className={[
-            "dashboard-template__body",
-            !communityContent && "dashboard-template__body--single",
+            splitScroll ? "dashboard-template__page-viewport" : "dashboard-template__body",
+            !splitScroll && !communityContent && "dashboard-template__body--single",
             !scrollContent && "dashboard-template__body--unconstrained",
           ].filter(Boolean).join(" ")}
           role={scrollContent ? "region" : undefined}
@@ -150,15 +157,10 @@ export function DashboardTemplate({
               <Feed posts={posts} userName={userName} variant="embedded" />
             )}
           </div>
-          {communityContent && (
-            <aside
-              aria-label="Community activity"
-              className="dashboard-template__community"
-            >
-              {communityContent}
-            </aside>
-          )}
+          {!splitScroll && communityAside}
         </ScrollViewport>
+        {splitScroll && communityAside}
+        </div>
         {audioPlayer}
         {footer}
       </div>

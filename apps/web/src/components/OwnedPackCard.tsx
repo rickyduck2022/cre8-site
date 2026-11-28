@@ -19,6 +19,7 @@ export interface OwnedPackCardProps extends PackQueueControls {
 
 export function OwnedPackCard(props: OwnedPackCardProps) {
   const { pack } = props;
+  const noun = pack.kind === "stems-presets" ? "bundle" : "pack";
   const tracks = pack.items.map(({ dub }) => dub);
   const alreadyAdded = Boolean(props.pendingDub && pack.items.some(({ dub }) => dub.id === props.pendingDub?.id));
   const compatible = !props.pendingDub || canAddDubToPack(pack, props.pendingDub);
@@ -26,7 +27,7 @@ export function OwnedPackCard(props: OwnedPackCardProps) {
     ? tracks.find((dub) => dub.id === props.playback.nowPlayingId)
     : undefined;
   return <DubCard variant="collection" className="pack-card" mediaKind={pack.kind} distribution={pack.distribution}
-    label={`${pack.kind === "vocal" ? "Vocal Pack" : pack.kind === "sample" ? "Sample Pack" : "Dub Pack"}: ${pack.title}`}
+    label={`${pack.kind === "vocal" ? "Vocal Pack" : pack.kind === "stems-presets" ? "Stems/Presets Bundle" : "Dub Pack"}: ${pack.title}`}
     header={<DubPackIdentity pack={pack} compact />}
     playbackLabel={`${pack.title} playback controls`}
     actions={<><PackPlaybackButton kind={pack.kind} fullWidth
@@ -41,14 +42,14 @@ export function OwnedPackCard(props: OwnedPackCardProps) {
         {props.pendingDub && pack.ownerUsername === props.username && <Button variant="secondary"
           disabled={props.pending || alreadyAdded || !compatible}
           onClick={() => props.pendingDub && void props.onAddPendingDub?.(pack, props.pendingDub)}>
-          {alreadyAdded ? "Already in pack" : "Add selected dub"}
+          {alreadyAdded ? `Already in ${noun}` : "Add selected dub"}
         </Button>}
-        <Button aria-label="Open pack" variant="primary" leadingIcon={<Folder aria-hidden="true" />} onClick={() => props.onOpenPack(pack)}>Open pack</Button>
+        <Button variant="primary" leadingIcon={<Folder aria-hidden="true" />} onClick={() => props.onOpenPack(pack)}>Open {noun}</Button>
       </CardActions></>}>
     {pack.ownerUsername === props.username && <PackEditorActions title={pack.title}
       disabled={props.pending} onEdit={() => props.onEditPack(pack)} onDelete={() => props.onDeletePack(pack)} />}
     {props.pendingDub && pack.ownerUsername === props.username && !compatible
-      && <p className="pack-muted">This pack has an incompatible media type or audience.</p>}
+      && <p className="pack-muted">This {noun} has an incompatible media type or audience.</p>}
     {pack.ownerUsername === props.username && <DubPackStatistics pack={pack} />}
   </DubCard>;
 }

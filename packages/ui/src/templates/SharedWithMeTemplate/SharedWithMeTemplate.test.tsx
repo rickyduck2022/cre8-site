@@ -32,7 +32,7 @@ describe("SharedWithMeTemplate", () => {
     expect(screen.getByText("1 shared release")).toBeVisible();
     expect(screen.getByRole("article", { name: "Dub Pack: Shared release" })).toBeVisible();
   });
-  it.each(["dub", "sample", "vocal"] as const)("shows received %s packs as playable releases without duplicate standalone members", (kind) => {
+  it.each(["dub", "stems-presets", "vocal"] as const)("shows received %s packs as playable releases without duplicate standalone members", (kind) => {
     const pack: DubPack = { id: "received", title: "Shared release", description: "", kind: "dub", status: "published",
       distribution: "private", aListPublic: false, licence: "Original works", ownerUsername: "amber", ownerDisplayName: "Amber",
       items: [{ dub }], totalBytes: 1200, createdAt: dub.uploadedAt, updatedAt: dub.uploadedAt };
@@ -40,7 +40,7 @@ describe("SharedWithMeTemplate", () => {
     const onOpenPack = vi.fn();
     const { container } = render(<SharedWithMeTemplate dubs={[dub]} packs={[{ ...pack, kind }]} mediaKind={kind}
       currentUsername="receiver" onPlay={vi.fn()} onDownload={vi.fn()} onPlayPack={onPlayPack} onOpenPack={onOpenPack} onSharePack={vi.fn()} />);
-    const label = kind === "vocal" ? "Vocal" : kind === "sample" ? "Sample" : "Dub";
+    const label = kind === "vocal" ? "Vocal" : kind === "stems-presets" ? "Stems/Presets" : "Dub";
     expect(screen.getByRole("article", { name: `${label} Pack: Shared release` })).toBeVisible();
     expect(container.querySelectorAll("article.dub-card")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Share pack" })).not.toBeInTheDocument();

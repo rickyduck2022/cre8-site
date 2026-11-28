@@ -470,7 +470,7 @@ exclusive, one-shot reservation, not a resumable protocol. Use a new reservation
 after a failed upload. POST publish/archive use JSON `{}`. Published-pack additions
 with recipients require `confirmNewAccess: true`; granting new private pack access
 through a message requires `confirmPackAccess: true`. Direct dub grants remain
-independent when pack access is revoked. Draft Sample Pack membership does not
+independent when pack access is revoked. Draft Stems/Presets Pack membership does not
 classify a sample; published membership does.
 
 ### Security and failure guarantees demonstrated
@@ -659,15 +659,39 @@ the sharing dialog, including when there are no friends to send to. Links use
 `/#share?dub=<id>` and open a standalone player without the community navigation
 or Messenger. Logged-out listeners hear only a preview from the beginning.
 
-## Dub, sample and vocal packs
+## Dub, Stems/Presets and Vocal packs
 
-Authenticated artists can keep Dub Packs, Sample Packs and Vocal Packs as private drafts,
-publish them to one audience (Worldwide, Private, or A-List), and share
-published private packs with existing friends. Pack access is checked from
+The **Stems/Presets** upload modal stages audio with `POST /api/uploads?type=stem`
+and preset ZIPs with `POST /api/uploads?type=preset`. Finalize one private bundle
+with `POST /api/stems-presets` and `{ title, note?, requestId, files: [{ uploadId, durationSeconds? }] }`.
+The same request can be retried without creating a duplicate. Limits are 50
+files, 100 MB each and 500 MB combined. Preset ZIPs are never extracted: authorized
+members can download the original ZIPs individually or in the bundle archive.
+The former `POST /api/stem-bundles` endpoint remains a compatibility alias.
+Both direct and group Messenger delivery use the existing private pack attachment
+and access-grant flow.
+
+Authenticated artists can keep packs as private drafts. Dub and Vocal Packs
+can publish to Worldwide, Private, or A-List. **Stems/Presets** packs can
+publish only to Private (`kind: "stems-presets"`, `distribution: "private"`). Artists can
+share published private packs with selected friends. Pack access is checked from
 current pack membership; removing a pack recipient does not remove independent
 track grants. Deleting a pack retains its tracks, and tracks created for a
-discarded draft are kept private. Sample and Vocal packs require the owner's usage-terms
+discarded draft are kept private. Stems/Presets and Vocal packs require the owner's usage-terms
 text before publishing; that text is included as `LICENCE.txt` in downloads.
+
+Schema v11 makes existing Worldwide and A-List Stems/Presets packs and their
+sample files private, and updates existing drafts. Separately released vocals
+in those packs retain their own audiences, including any A-List restriction.
+Existing explicit grants are preserved; public links and A-List membership
+alone no longer grant pack access. JSON upgrades at startup. PostgreSQL
+requires `pnpm.cmd --filter @craft/api db:migrate` before starting the new API.
+
+Schema v12 renames stored pack and track kinds to `stems-presets`, preserving
+IDs, message attachments, and grants. JSON upgrades at startup; run the same
+explicit PostgreSQL migration command before deploying against an existing store.
+The legacy `sample` kind is still accepted as an API input; responses use the
+canonical kind.
 
 Community snapshots include accessible published `packs` for compact release
 cards in the Dub Vault; drafts are excluded. Dub search also matches titles
@@ -772,7 +796,7 @@ before that message. Responses include `hasMoreMessages` so clients can stop
 requesting history when they reach the beginning of the conversation.
 
 `POST /api/conversations/:buddyId/messages` accepts `{text, packId}` to attach a
-published Dub Pack or Sample Pack. `dubId` and `packId` are mutually exclusive.
+published Dub Pack or Stems/Presets Pack. `dubId` and `packId` are mutually exclusive.
 The sender must have pack access; private packs can only be sent by their owner.
 Adding a private recipient requires `confirmPackAccess: true` (otherwise 409)
 and preserves existing grants. Restricted A-List recipients must be approved.
@@ -811,23 +835,51 @@ and repeat remain inside that pack. The active queue's pack identity is separate
 from its track membership so overlapping releases retain the correct playlist
 and share/download context.
 
-Dub responses include effective `mediaKind: "dub" | "sample" | "vocal"`.
+The authenticated `GET /api/community-rail` endpoint returns viewer-scoped
+presence, mutual-friend usernames, invite status and recently played history.
+Online IDs are the viewer's buddy snapshot IDs and include only mutual friends
+with an active authenticated WebSocket and presence sharing enabled. Sharing is
+on by default; `PATCH /api/community-rail/presence` with `{ "visible": false }`
+opts out. Presence changes and first-connect/last-disconnect transitions send
+the WebSocket invalidation `{ "type": "community.rail-changed" }` to the
+account's connected devices and mutual friends' connected devices.
+
+`POST /api/community-rail/invite` issues a seven-day signup invite and returns
+the raw token only in that response; storage retains its digest. To reuse an
+active invite, send its previously issued token in `{ "token": "..." }`.
+Issuing without that token replaces the active link; deleting the route revokes
+it. `GET /api/community-rail/invite-status?token=...` is public and no-store.
+Registration accepts optional `inviteToken`, but invalid, expired or revoked
+tokens return a descriptive error without preventing ordinary signup. Attribution
+is saved at registration and counted once when the account first verifies its
+email, even if the inviter subsequently revokes or the invite expires.
+
+Recently played is private per account and bounded to 50 entries. `POST
+/api/community-rail/history` accepts a dub, optional pack ID and current
+`revision` clear epoch; the server timestamps playback and deduplicates entries
+without changing that epoch, allowing overlapping starts. `DELETE
+/api/community-rail/history` clears entries and advances the epoch so an older
+device cannot restore cleared history; starts carrying the previous epoch
+receive 409. History reads recheck current dub and pack access and omit deleted
+or inaccessible entries.
+
+Dub responses include effective `mediaKind: "dub" | "stems-presets" | "vocal"`.
 Individual `POST /api/dubs` and `PATCH /api/dubs/:id` accept optional
 `mediaKind: "dub" | "vocal"`; omitting it preserves the explicit type on edits.
 Explicit Vocal uploads or published Vocal Pack membership take priority over
-published Sample Pack membership. Otherwise files are dubs. Drafts never
+published Stems/Presets Pack membership. Otherwise files are dubs. Drafts never
 reclassify existing releases. Removing pack membership recomputes classification
 without clearing an explicit Vocal type. Pack item responses carry that pack's kind
 for playback context. Existing access checks still apply independently.
-Pack create/edit accept `kind: "dub" | "sample" | "vocal"`. Both Sample and Vocal
+Pack create/edit accept `kind: "dub" | "stems-presets" | "vocal"`. Both Sample and Vocal
 Packs require a nonempty licence on publication or published edits, and include
 `LICENCE.txt` in ZIP downloads. Individual download access does not confer reuse rights.
 Existing membership edits and publication enforce typed content: Dub Packs
-accept dubs only, Sample Packs accept samples or vocals, and Vocal Packs accept
+accept dubs only, Stems/Presets Packs accept samples or vocals, and Vocal Packs accept
 vocals only. Incompatible members return 409 without persisting partial changes.
 New files uploaded through a pack use its kind; samples remain classified by
 published membership. Individual type edits cannot invalidate a published pack.
-`GET /api/dubs/search` accepts optional `mediaKind=dub|sample|vocal`; omitting it keeps
+`GET /api/dubs/search` accepts optional `mediaKind=dub|stems-presets|vocal`; omitting it keeps
 the mixed-media behavior for existing clients. Pack title matching respects the
 selected kind. The three vaults use this scope for search and the same classification
 for their default feeds, available formats and navigation counts.

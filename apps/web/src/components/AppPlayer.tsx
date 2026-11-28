@@ -113,11 +113,11 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
           }}
           variant="full"
           endAction={(onShare || onDownload) && <div className="app-player__actions" role="group" aria-label="Share and download">
-            {onShare && <Button aria-label={`Share ${pack ? packTypeLabel(pack.kind) : track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "sample" ? "sample" : "dub"}: ${pack?.title ?? track.title}`}
-              title={pack ? "Share pack in Messenger" : `Share ${track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "sample" ? "sample" : "dub"} in Messenger`} leadingIcon={<MessageCircle aria-hidden="true" />}
+            {onShare && <Button aria-label={`Share ${pack ? packTypeLabel(pack.kind) : track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"}: ${pack?.title ?? track.title}`}
+              title={pack ? `Share ${pack.kind === "stems-presets" ? "bundle" : "pack"} in Messenger` : `Share ${track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"} in Messenger`} leadingIcon={<MessageCircle aria-hidden="true" />}
               size="small" variant="tertiary" onClick={onShare} />}
-            {onDownload && <Button aria-label={`Download ${pack ? packTypeLabel(pack.kind) : track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "sample" ? "sample" : "dub"}: ${pack?.title ?? track.title}`}
-              title={pack ? "Download Pack" : `Download ${track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "sample" ? "sample" : "dub"}`} leadingIcon={<Download aria-hidden="true" />}
+            {onDownload && <Button aria-label={`Download ${pack ? packTypeLabel(pack.kind) : track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"}: ${pack?.title ?? track.title}`}
+              title={pack ? (pack.kind === "stems-presets" ? "Download Bundle" : "Download Pack") : `Download ${track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"}`} leadingIcon={<Download aria-hidden="true" />}
               size="small" variant="tertiary" disabled={download.pending} loading={download.pending}
               onClick={() => void download.run(onDownload)} />}
           </div>}

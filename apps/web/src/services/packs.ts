@@ -16,7 +16,7 @@ export interface PackDetails {
 
 export function canAddDubToPack(pack: Pick<Pack, "kind" | "distribution" | "aListPublic">, dub: Dub) {
   const kind = dub.mediaKind ?? "dub";
-  return (pack.kind === "sample" ? kind === "sample" || kind === "vocal" : kind === pack.kind)
+  return (pack.kind === "stems-presets" ? kind === "stems-presets" || kind === "vocal" : kind === pack.kind)
     && (dub.distribution ?? "worldwide") === pack.distribution
     && (pack.distribution !== "alist" || (dub.aListPublic === true) === pack.aListPublic);
 }

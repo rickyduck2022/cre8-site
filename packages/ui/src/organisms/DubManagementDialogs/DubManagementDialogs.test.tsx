@@ -57,7 +57,7 @@ describe("DubManagementDialogs", () => {
     expect(close).not.toHaveBeenCalled();
   });
 
-  it.each(["dub", "sample", "vocal"] as const)("guards %s deletion, shows failure inline, and permits retry", async (mediaKind) => {
+  it.each(["dub", "stems-presets", "vocal"] as const)("guards %s deletion, shows failure inline, and permits retry", async (mediaKind) => {
     let finish!: (value: boolean) => void;
     const remove = vi.fn()
       .mockImplementationOnce(() => new Promise<boolean>((resolve) => { finish = resolve; }))

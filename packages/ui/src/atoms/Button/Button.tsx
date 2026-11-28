@@ -3,7 +3,7 @@ import { cn } from "../../utils/cn";
 import "../../foundations/MediaPalette.css";
 import "./Button.css";
 
-export type ButtonVariant = "primary" | "secondary" | "tertiary" | "audio";
+export type ButtonVariant = "primary" | "secondary" | "tertiary" | "audio" | "audio-muted";
 export type ButtonSize = "small" | "medium" | "large";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

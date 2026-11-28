@@ -66,7 +66,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Dub: Story = {};
-export const Sample: Story = { args: { pack: { ...pack, kind: "sample", title: "Break Toolkit" } } };
+export const Sample: Story = { args: { pack: { ...pack, kind: "stems-presets", title: "Break Toolkit" } } };
 export const Vocal: Story = { args: { pack: { ...pack, kind: "vocal", title: "Vocal Sessions" } } };
 export const AList: Story = { args: { pack: { ...pack, distribution: "alist", aListPublic: true } } };
 export const Private: Story = {

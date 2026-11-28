@@ -47,6 +47,7 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
   const busy = useRef(false);
   const publicPack = pack.distribution === "worldwide";
   const title = packTypeLabel(pack.kind);
+  const noun = pack.kind === "stems-presets" ? "bundle" : "pack";
   const current = queueControls.activePackId === undefined || queueControls.activePackId === pack.id
     ? pack.items.find(({ dub }) => dub.id === playback.nowPlayingId)?.dub : undefined;
   const published = pack.status === "published";
@@ -106,18 +107,18 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
       {!published && <p className="pack-notice">Only you can see this draft. Add your files and review the pack before publishing.</p>}
       <div className="pack-actions">
         {playable && <div className="pack-actions__primary">
-          <PackPlaybackButton kind={pack.kind} playing={Boolean(current && playback.isPlaying)} preview={!authenticated}
+          {(!pack.presets || pack.items.length > 0) && <PackPlaybackButton kind={pack.kind} playing={Boolean(current && playback.isPlaying)} preview={!authenticated}
             disabled={!pack.items.length} onClick={() => {
               const tracks = pack.items.map(({ dub }) => dub);
               if (queueControls.onActivateQueue?.(tracks, pack.id) === false) return;
               if (current) onPlay(current);
               else onPlayAll(tracks, pack.id);
-            }} />
-          {published && <Button variant="primary" leadingIcon={<Download aria-hidden="true" />} disabled={pending || !pack.items.length} loading={downloading} onClick={download}>{authenticated ? "Download Pack" : "Sign in to download pack"}</Button>}
+            }} />}
+          {published && <Button variant="primary" leadingIcon={<Download aria-hidden="true" />} disabled={pending || (!pack.items.length && !pack.presets?.length)} loading={downloading} onClick={download}>{authenticated ? (noun === "bundle" ? "Download Bundle" : "Download Pack") : `Sign in to download ${noun}`}</Button>}
         </div>}
         <div className="pack-actions__secondary">
-        {published && (owner || publicPack) && <Button variant="primary" onClick={() => setSharing(!sharing)} aria-expanded={sharing}>Share pack</Button>}
-        {owner && <Button variant={published ? "tertiary" : "primary"} onClick={onEdit}>{published ? "Edit pack" : "Continue editing"}</Button>}
+        {published && (owner || publicPack) && <Button variant="primary" onClick={() => setSharing(!sharing)} aria-expanded={sharing}>Share {noun}</Button>}
+        {owner && !pack.presets && <Button variant={published ? "tertiary" : "primary"} onClick={onEdit}>{published ? `Edit ${noun}` : "Continue editing"}</Button>}
         {owner && pack.distribution === "private" && published && <Button variant="tertiary" onClick={() => { setSharing(true); setSection("friends"); }}>
           Manage access · {pack.grants?.length ?? 0}</Button>}
         </div>
@@ -127,10 +128,10 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
       {!authenticated && <Button onClick={() => signInForPack(pack.id)}>Sign in to listen in full</Button>}
       {current && !standalone && <p role="status">{playback.isPlaying ? "Now playing from this pack" : "Pack playback paused"}</p>}
       {standalone && current && <label className="pack-volume">Volume<input aria-label="Volume" type="range" min={0} max={100} value={Math.round(playback.volume * 100)} onChange={(event) => onVolume(Number(event.currentTarget.value) / 100)} /></label>}
-      <section className="pack-playlist" aria-label="Playlist">
-      <h2>{pack.kind === "vocal" ? "Vocals" : pack.kind === "sample" ? "Samples" : "Tracks"} <span className="pack-muted">({pack.items.length})</span></h2>
+      {(!pack.presets || pack.items.length > 0) && <section className="pack-playlist" aria-label="Playlist">
+      <h2>{pack.kind === "vocal" ? "Vocals" : pack.kind === "stems-presets" ? "Stems/Presets" : "Tracks"} <span className="pack-muted">({pack.items.length})</span></h2>
       {!pack.items.length && <p className="pack-empty">No files in this pack yet. Continue editing to add uploads.</p>}
-      <PackPlaylist {...queueControls} pack={pack} label={pack.kind === "vocal" ? "Pack vocals" : pack.kind === "sample" ? "Pack samples" : "Pack tracks"}
+      <PackPlaylist {...queueControls} pack={pack} label={pack.kind === "vocal" ? "Pack vocals" : pack.kind === "stems-presets" ? "Bundle files" : "Pack tracks"}
         preview={!authenticated}
         showControls={!showPlayer}
         nowPlayingId={playback.nowPlayingId} isPlaying={playback.isPlaying}
@@ -142,14 +143,18 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
               if (!authenticated) signInForPack(pack.id);
               else void run(async () => { await onDownloadDub(dub); await onRefresh(); setMessage(`${dub.title} downloaded.`); });
         }} />
-      </section>
-      {published && <details className="pack-help"><summary>About downloads{pack.kind !== "dub" ? " and usage rights" : ""}</summary>
+      </section>}
+      {authenticated && Boolean(pack.presets?.length) && <section className="pack-playlist" aria-label="Preset downloads">
+        <h2>Preset ZIPs</h2>
+        <ul>{pack.presets?.map((preset) => <li key={preset.id}><a href={preset.downloadUrl} download>{preset.name}</a></li>)}</ul>
+      </section>}
+      {published && !pack.presets && <details className="pack-help"><summary>About downloads{pack.kind !== "dub" ? " and usage rights" : ""}</summary>
         <p>Downloads count as likes on the individual dubs. Repeat downloads keep one copy of each in My Library.</p>
         <p>The ZIP contains all {pack.items.length} files ({pack.kind !== "dub" ? "including usage licence terms" : "in pack order"}). Downloaded files cannot be recalled.</p>
       </details>}
-      {pack.kind !== "dub" && <section className="pack-notice"><h2>Usage licence</h2><p className="pack-licence">{pack.licence || "No reuse licence has been provided."}</p><p>Download access does not grant reuse rights. Follow the creator's licence.</p></section>}
-      {sharing && <section className="pack-share" aria-label="Share pack">
-        <div className="pack-toolbar"><h2>{owner ? "Share pack" : "External link"}</h2><Button variant="tertiary" onClick={() => setSharing(false)}>Close sharing</Button></div>
+      {pack.kind !== "dub" && <section className="pack-notice"><h2>{pack.presets ? "Usage note" : "Usage licence"}</h2><p className="pack-licence">{pack.licence || (pack.presets ? "No usage note was provided." : "No reuse licence has been provided.")}</p><p>Download access does not grant reuse rights.</p></section>}
+      {sharing && <section className="pack-share" aria-label={`Share ${noun}`}>
+        <div className="pack-toolbar"><h2>{owner ? `Share ${noun}` : "External link"}</h2><Button variant="tertiary" onClick={() => setSharing(false)}>Close sharing</Button></div>
         {publicPack && owner && <div className="pack-toolbar" role="group" aria-label="Pack sharing options">
           <Button variant={section === "friends" ? "primary" : "secondary"} onClick={() => setSection("friends")} aria-pressed={section === "friends"}>Friends</Button>
           <Button variant={section === "external" ? "primary" : "secondary"} onClick={() => setSection("external")} aria-pressed={section === "external"}>External link</Button>
@@ -195,7 +200,7 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
         </> : <p>Use External link to share this public pack. Private sharing is managed by its uploader.</p>}
       </section>}
       {owner && onDelete && <footer className="pack-danger"><Button variant="tertiary" disabled={pending} onClick={() => setConfirmDelete(!confirmDelete)}>Delete pack</Button>
-        {confirmDelete && <div role="group" aria-label="Confirm pack deletion"><p>Delete this pack? Its files remain in Your Dubs, Your Samples or Your Vocals based on their remaining published pack memberships. Pack-only access will be removed; downloaded files cannot be recalled.</p>
+        {confirmDelete && <div role="group" aria-label="Confirm pack deletion"><p>Delete this pack? Its files remain in Your Dubs, Your Stems/Presets or Your Vocals based on their remaining published pack memberships. Pack-only access will be removed; downloaded files cannot be recalled.</p>
           <Button disabled={pending} onClick={() => void run(async () => { await packRequest(`/api/packs/${pack.id}`, "DELETE"); await onRefresh(); onDelete(); })}>Confirm delete pack</Button>
           <Button variant="secondary" onClick={() => setConfirmDelete(false)}>Cancel</Button></div>}</footer>}
     </article>

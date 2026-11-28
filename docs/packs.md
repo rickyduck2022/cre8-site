@@ -9,8 +9,12 @@ shares a collection.
 ## Private publishing and conversations
 
 When first publishing a private track or pack, choose **Keep private**,
-**Create group conversation**, or **Send individually**. Saving a draft or
-uploading pack files never sends messages or invitations. Group delivery
+**Create group conversation**, or **Send individually**. The choice cards show
+only the settings for the selected option, with recipient counts and limits
+next to **Choose friends**. In the bundle form, **Group conversation** lets you
+create a group or choose an existing one. Opening the form from a group in
+Messenger preselects that conversation. Saving a pack draft or uploading
+pack files never sends messages or invitations. Group delivery
 explicitly grants the selected friends access to this release, including all
 current pack files, but they must accept the invitation to read its conversation.
 The release result stays open with **Open conversation** and retryable delivery
@@ -91,18 +95,47 @@ Switching between mobile and desktop resets the active walkthrough to that
 platform's checklist without merging completion.
 See [interactive onboarding](onboarding.md) for action contracts and improvement ideas.
 
+### Your Circle on desktop
+
+The right rail stays in view as you scroll signed-in desktop pages and scrolls
+independently below its heading. When the desktop vault has enough vertical space,
+the release list scrolls beneath the vault heading and search controls. On
+desktops with a mouse or trackpad, both
+scrollbars are visually hidden until you hover over or focus their column,
+without resizing the content. Contrast preferences keep the usual scrollbar
+styling. Messenger keeps its own conversation and
+invitation views. **Group Invitations** uses the same
+Accept and Decline actions as Messenger. **On Your Frequency** suggests members
+you have not added. **In The Studio** shows connected mutual friends, not profile
+status; **Show me online to mutual friends** controls your visibility.
+
+The rail uses primary orange buttons for adding a suggested friend and
+inviting someone. **Invite a friend** creates a reusable signup link that expires after seven days.
+Each account has one active link. Replacing or revoking it blocks new signups
+through the old link; eligible signups already pending verification still count
+after verification. A link does not grant friendship, group access or A-List
+approval. If the original link is unavailable on another device, replace it to
+get a new one without losing your verified signup total.
+
+The rail's **Music** panel has **Recently Played** and **New From Your Circle**
+tabs. Both use the same compact player and playback session as the rest of the
+app. **Recently Played** syncs private playback history between signed-in devices.
+Clearing it does not change saved music or stop playback. **New From Your Circle**
+lists Worldwide and authorized A-List releases from mutual friends; it does not
+replay Private deliveries or repeat pack tracks as standalone releases.
+
 ## Browse the vaults
 
-**Dub Vault** contains dubs and Dub Packs. **Sample Vault** is a separate
+**Dub Vault** contains dubs and Dub Packs. **Stems/Presets Vault** is a separate
 navigation destination (`#samples`; available in More on mobile) containing
-Sample Packs and their samples. **Vocal Vault** (`#vocals`, also in More)
+Stems/Presets Packs and their samples. **Vocal Vault** (`#vocals`, also in More)
 contains vocals and Vocal Packs. All three reuse the same release cards, ordered
 playlists, sorting and search components, with independent distribution filters.
 Navigation counts include files in the matching public feed, not pack cards.
 
 Individual uploads offer **Dub** or **Vocal**, including when sharing privately
 or to A-List. Published Vocal Pack membership also classifies a file as a vocal.
-Vocal classification takes priority over published Sample Pack membership,
+Vocal classification takes priority over published Stems/Presets Pack membership,
 which otherwise classifies a file as a sample. Files with neither classification
 are dubs. Draft membership never reclassifies a file. Removing published membership
 recomputes classification; explicit Vocal uploads remain vocals. Ordinary metadata
@@ -122,10 +155,14 @@ Personal-vault entries use blue. Their accessible names retain the full
 media-specific destinations.
 
 **All Uploads** (`#all-uploads`, retained for existing links) sits under
-**Your space**. Approved A-List members also see a dedicated **A List** navigation
-section with **All A List Releases**, **A List Dubs**, **A List Samples** and
-**A List Vocals**, on desktop and in mobile **More**. These discovery links are
-hidden before approval. There are no separate My Vaults or My Uploads parent menus.
+**Your space**. Approved A-List members see **A List Dubs** under **Dubs** and
+**A List Vocals** under **Vocals**, on desktop and in mobile **More**.
+**All A List Releases** (`#alist`) and **A List Stems/Presets** (`#alist-stems-presets`) are
+available by direct link only. There are no separate A List, My Vaults or
+My Uploads parent menus.
+The **Dubs** and **Vocals** submenus each end with an **Upload** shortcut that
+preselects the corresponding media type. The standalone **Samples** menu is
+hidden, but existing Sample routes remain available.
 It contains only the signed-in member's files and packs, including draft packs.
 One list interleaves standalone singles and packs, including draft packs,
 newest first. There are no All, Singles, Dubs, Samples, Vocals or Packs view tabs.
@@ -139,6 +176,13 @@ throughout the combined list, and counts reflect visible releases, not nested fi
 Files inside eligible packs, including drafts, stay inside their pack cards
 rather than appearing again as standalone singles. Draft grouping never changes
 file classification or publishes music.
+Owned upload pages show standalone uploads and available published packs while
+the full pack list loads. If that request fails, the page keeps showing those
+releases and offers a retry to restore the full list, including drafts.
+**My Uploaded Dubs** and **My Uploaded Vocals** use the same release cards,
+search, sorting, and incremental loading as their Vaults, scoped to your
+uploads. All audiences are included by default. Draft packs and owner controls
+remain available in these views.
 **Start an upload** opens the media-type and Single file / Pack chooser.
 **Open pack** opens the regular pack window rather than its editor. Owners can
 play nonempty drafts there or from the pack card; draft downloads and sharing
@@ -149,15 +193,15 @@ community snapshot across Dubs, Samples and Vocals, including owned and shared
 private tracks. It provides media-type, audience and metadata filters without
 inventing download dates or granting additional access. Personal vaults combine
 downloaded and liked tracks, deduplicated against current accessible music:
-`#my-dub-vault`, `#my-sample-vault`, and `#my-vocal-vault`. Liked-only entries
+`#my-dub-vault`, `#my-stems-presets-vault`, and `#my-vocal-vault`. Liked-only entries
 never claim a download date. Unliking removes liked-only entries; downloaded
 entries remain. Access loss removes unavailable files. Legacy `#library` links
 open My Dub Vault.
 
-The direct `#alist` feed mixes media. Direct `#alist-dubs`, `#alist-samples` and `#alist-vocals` routes scope
+The direct `#alist` feed mixes media. Direct `#alist-dubs`, `#alist-stems-presets` and `#alist-vocals` routes scope
 both files and packs to A-List distribution and the selected media kind.
-Pack kind is independent of member-file
-classification: an A-List Sample Pack containing vocals remains a Sample Pack.
+Pack kind is independent of member-file classification. Stems/Presets packs
+are Private only, so the existing `#alist-stems-presets` route no longer lists them.
 Before approval, these direct views show an application
 CTA instead of a feed. Worldwide discovery never mixes in A-List releases,
 even for approved members. Artist approval badges do not determine a release's
@@ -168,15 +212,18 @@ catalog, available to the player and Full Library but excluded from vault
 discovery and other accounts. Removing them from a subsequent snapshot stops
 their playback; pack queue membership remains exact.
 
-Each owned-media page offers exactly **Add Dub / Sample / Vocal** and **Add Pack**
+Each owned-media page offers **Add Dub**, **Add Vocal**, or **Add Stems/Presets** alongside **Add Pack**
 above the file/pack views. Add Dub and Add Vocal open a dedicated form locked to
-that type, without upload-mode tabs. Add Sample starts a Sample Pack: sample
-classification remains pack-derived and requires publishing with usage terms.
+that type, without upload-mode tabs. Add Stems/Presets starts a private-only pack:
+sample classification remains pack-derived and requires publishing with usage terms.
 Add Pack starts a pack of the current section's type. The same two actions stay
 available on the Packs view; no duplicate create-pack control is shown there.
 The global header's **Upload** action instead opens a chooser for media type
-and Single file / Pack. Choosing Sample starts a Sample Pack; samples cannot
-be uploaded independently. Changing choices or closing the dialog confirms
+and Single file / Pack. Choosing **Stems/Presets** starts a private-only pack;
+there is no single-file, Worldwide or A-List option. Only the owner and
+explicitly selected recipients can access the pack. Existing Worldwide and
+A-List packs of this type become private; separately released vocals keep
+their original audiences. Changing choices or closing the dialog confirms
 before discarding unsaved form or pack details. Busy submissions disable
 switching. Owned-page actions keep their contextual type locked.
 
@@ -188,13 +235,13 @@ external shares, search, single-file workspace windows and pack queues all retai
 the media identity. Vocal navigation uses a microphone; media controls, selected
 tabs and workspace borders use the shared violet palette. A-List gold still wins.
 
-Vocal Packs, like Sample Packs, require explicit usage licence terms before
+Vocal Packs, like Stems/Presets Packs, require explicit usage licence terms before
 publishing or saving published edits. Their ZIP downloads include `LICENCE.txt`.
 Individual download access alone does not grant permission to reuse a vocal:
 check the creator's terms. Pack playback keeps exact ordered membership and queue
 identity, even when a file belongs to several releases.
 
-Dub Packs accept only dubs; Sample Packs accept samples and vocals; Vocal Packs
+Dub Packs accept only dubs; Stems/Presets Packs accept samples and vocals; Vocal Packs
 accept only vocals. New audio added inside a pack uses that pack's type.
 Existing-file pickers disable incompatible types or audiences and explain why.
 Already selected incompatible files can be removed after a type change.
@@ -228,7 +275,7 @@ A-List releases use dark card backgrounds, gold borders and explicit
 audience labels across individual files, pack cards and pack detail headers.
 Players use a dark background with light text and gold waveforms and transport
 controls, plus an A-List release label where space allows. All media accents
-inside A-List releases and packs use gold, including Sample Pack actions.
+inside A-List releases and packs use gold, including Stems/Presets Pack actions.
 This identifies release distribution, not just an approved artist:
 worldwide releases by approved artists retain their normal card styling.
 Non-A-List Dub/Sample/Vocal playback controls retain turquoise/green/violet palettes.
@@ -238,7 +285,7 @@ tabs. Docked pack-window tabs remain available for arranging open windows,
 with Left/Right wrapping and Home/End selection and roving keyboard focus.
 Vocal window tabs use `--audio-vocal-active`.
 Sample pack-window tabs use the green
-`--audio-sample-active` token for their selected indicator and keyboard focus;
+`--audio-stems-presets-active` token for their selected indicator and keyboard focus;
 Dub tabs use `--audio-dub-active`. The strip behind the tabs stays transparent
 in both themes; individual tabs retain their raised, hover and selected states.
 Shared palette contract tests enforce these
@@ -247,8 +294,10 @@ arranging windows. Only standalone files appear as single cards; pack members
 remain inside their eligible pack cards, using full-width responsive release rows.
 Search can match a release title or a member file; file-detail criteria must
 match the same member. Search, audience filters and sorting stay applied when
-searching. One count and pagination control describe the resulting releases;
-pack tracks are never split into separate top-level pages.
+searching. In the discovery vaults, more results appear as you scroll to the
+end of the list. **Load more releases** is also available for keyboard or manual
+use. New results append without replacing existing cards or splitting pack tracks
+into separate entries. Applying filters or changing the sort starts the list over.
 Personal vaults include accessible packs containing any downloaded or liked
 track and mark saved versus unsaved members. Viewing a pack does not save its
 other files or grant access. A pack outside the current access/media scope
@@ -337,7 +386,7 @@ retain matching files inside the playlist, with a matching count and an
 replace playback. Each pack retains its full ordered playlist, playback, download
 and owner controls. New pack opens automatically snap onto the most recently
 active window or group made purely of the same type (a pure Dub Pack or pure
-Sample Pack group), retaining that window's position, size and placement
+Stems/Presets Pack group), retaining that window's position, size and placement
 (floating, docked or full screen). Mixed groups are allowed through explicit
 drags or **Window options > Move to group**, but a mixed group never captures newly opened packs. A minimized
 pure target is restored when a newly opened pack automatically joins it. Reopening the same pack selects
@@ -362,7 +411,7 @@ Minimizing, maximizing or closing affects only the selected
 pack; remaining tabs stay docked, and a single remaining pack no longer needs a
 tab bar. Reopening an already docked pack selects its existing tab.
 Drag a window's **Move** handle over another window's title bar or tab strip to
-group any mix of Dub Packs and Sample Packs; the highlighted
+group any mix of Dub Packs and Stems/Presets Packs; the highlighted
 preview confirms the target before release. This
 works for floating windows and existing docked groups. Dragging a floating
 group's Move handle moves the group, and resizing keeps every member the same
@@ -796,10 +845,12 @@ filters, while **Clear search** resets both. Invalid or inverted BPM/bitrate
 ranges are explained inline before applying. Mobile filters use a scrollable
 full-height dialog with persistent footer actions and a minimal header.
 
-Dubs, Samples and Vocals vaults also show **Quick styles · match any** above
-search while full Filters is closed. Chips such as **JUNGLE** reuse style tags,
-not the separate genre field: toggle several to immediately match any of them,
-or deselect all to remove the tag criteria. Query and other filters are retained.
+Dubs, Samples and Vocals vaults show **Newest**, **Most liked**, and quick style
+chips together below search while full Filters is closed. Chips such as **JUNGLE** reuse style tags,
+not the separate genre field: toggle several to immediately match any of them.
+A selected style uses the active-filter appearance and can be removed from
+the same chip, without a duplicate in Active filters. Query and other filters
+are retained.
 Available styles come from the accessible vault collection and published pack
 members before search/filter narrowing, so choices remain stable while filtering.
 The quick strip and full Filters share applied selections; cancelling draft
@@ -836,12 +887,12 @@ media interaction states and release surfaces. Change those roles to theme the
 experience consistently. Release-card Open pack uses the shared secondary Button
 variant; workspace Open pack retains the primary variant.
 
-In **Your Dubs** and **Your Samples**, the **Dubs/Samples** tab shows individual
+In **Your Dubs** and **Your Stems/Presets**, the **Dubs/Samples** tab shows individual
 files and their statistics only; packs live exclusively in the **Packs** tab.
 Published packs also appear on the uploader's profile. Owners see their private
 releases; other members' profiles show Worldwide releases and A-List releases
 their account is authorized to access. Drafts remain
-available in the matching **Your Dubs > Packs** or **Your Samples > Packs** view.
+available in the matching **Your Dubs > Packs** or **Your Stems/Presets > Packs** view.
 
 Each owned pack card in that tab shows download statistics underneath its
 actions: whole-pack ZIP requests, total downloads of its current files, and
@@ -856,12 +907,12 @@ schema migration is required for this optional pack JSON field.
 
 ## Create and edit
 
-Open **Your Dubs > Packs > Create pack** or **Your Samples > Create Sample Pack**, or choose **Dub / Sample Pack** in the
+Open **Your Dubs > Packs > Create pack** or **Your Stems/Presets > Create Stems/Presets Pack**, or choose **Dub / Stems/Presets Pack** in the
 upload dialog. Existing owned dubs also offer **Add to pack** in their actions.
 
-1. Choose **Dub Pack** or **Sample Pack**, enter a title, optional description
+1. Choose **Dub Pack** or **Stems/Presets Pack**, enter a title, optional description
    and artwork, and choose the audience before adding files. **Next** validates
-   the title and requires non-blank usage licence terms for Sample Packs.
+   the title and requires non-blank usage licence terms for Stems/Presets Packs.
 2. Select existing uploads or upload multiple audio files. Each file has its own
    title, artist, optional BPM and tags. Sample uploads can include a musical key.
    **Next** checks queued file metadata, starts uploads automatically and advances
@@ -880,7 +931,7 @@ dub disables packs with a different audience and packs already containing it.
 Upload and saved-file metadata forms share the same fields and validation.
 
 Pack type can be changed without re-uploading audio or changing access rights.
-A Sample Pack requires uploader-supplied usage licence terms before continuing
+A Stems/Presets Pack requires uploader-supplied usage licence terms before continuing
 past Details (also checked when using the step navigation), saving published
 changes or publishing. Incomplete drafts can still be saved for later.
 Those terms appear on its page and in the downloaded ZIP; access to a file alone
@@ -957,22 +1008,32 @@ use Manage access to revoke a private grant.
 
 Navigation groups discovery, received music, blue personal
 vaults and uploaded music under **Dubs**, **Samples**, and **Vocals**. The uploaded
-destinations are **My Uploaded Dubs**, **My Uploaded Samples**, and
+destinations are **My Uploaded Dubs**, **My Uploaded Stems/Presets**, and
 **My Uploaded Vocals**, on desktop and in mobile More.
-The existing `#my-dubs` route remains valid; `#my-samples` opens sample
+The existing `#my-dubs` route remains valid; `#my-stems-presets` opens sample
 management directly. `#my-vocals` opens vocal management. All management pages reuse the same searchable, paginated
 cards, statistics, access controls and pack workspace, scoped to the current
 owner and media kind. Their Packs tabs include drafts of that type.
-Your Samples starts **Add Sample** through a Sample Pack, so samples receive
+Your Stems/Presets starts **Add Sample** through a Stems/Presets Pack, so samples receive
 usage terms and become samples when the pack is published. Draft membership
 alone does not reclassify a file. Pack editors can still select any compatible
 owned upload and change pack type; on returning to the list the saved type
 determines which management page contains the pack.
 
-Each domain also has its own received-file page: **Dubs shared with you** under Dubs
-(`#shared-with-me`, preserving the existing route) and **Samples shared with you** under
-Samples (`#shared-samples`), plus **Vocals shared with you** under Vocals
-(`#shared-vocals`). All reuse SharedWithMeTemplate with separate
+Each domain has a received-file page: **Dubs shared with you** under Dubs
+(`#shared-with-me`), **Vocals shared with you** under Vocals (`#shared-vocals`),
+and the direct **Stems/Presets** link (`#stems-presets`) below **Vocals**
+on desktop and in the mobile More menu. Artists can upload audio stems, preset
+ZIPs, or both in one private bundle, with an optional usage note. The same modal
+opens from Messenger with the active conversation selected. Keep the bundle
+private, send it to individual friends or an existing group, or create a group
+and invite friends. Failed deliveries can be retried without uploading the
+files again. Use **Share Stems/Presets** in Messenger to upload new files or
+choose an existing bundle, including legacy private packs. The **Shared With
+You** tab lists received bundles, and **Your Bundles** lists your own. The
+previous collaboration bookmark still works. The limits are 50 files,
+100 MB per file and 500 MB total. ZIPs download separately from playable stems.
+All received collections reuse SharedWithMeTemplate with separate
 counts, search, filters, pagination and media palettes. Only received files
 with current access appear; changing classification moves a file to the
 matching domain without changing grants or share history.
@@ -986,9 +1047,9 @@ Ordinary nested entries use subdued media selection states: turquoise for dubs,
 green for samples and violet for vocals. Blue personal-vault links retain their
 own variant within each group. Focus outlines
 and selected/hover states follow the same shared palettes in mobile More.
-Mobile primary navigation shows Dub Vault and Sample Vault alongside My Profile
+Mobile primary navigation shows Dub Vault and Stems/Presets Vault alongside My Profile
 and Messenger; all personal vaults remain available in the grouped More menu.
-Received Dub Packs, Sample Packs and Vocal Packs also appear as expandable DubPackCards in
+Received Dub Packs, Stems/Presets Packs and Vocal Packs also appear as expandable DubPackCards in
 their matching shared domain, with scoped playback, Open pack and ZIP download.
 Members of a displayed pack are not duplicated as standalone cards. Search
 matches pack titles and member metadata, and packs and standalone files share
@@ -1011,7 +1072,7 @@ remain available while the playlist is collapsed. Expanding adds the ordered
 track rows without duplicating the pack transport controls.
 
 Pack Play all uses the type's media palette (turquoise for Dub Packs, green for
-Sample Packs), with a play/pause icon and Pause pack label while playing. Pausing
+Stems/Presets Packs), with a play/pause icon and Pause pack label while playing. Pausing
 and resuming keeps the current file and position rather than restarting the pack.
 The explicit active pack identity prevents overlapping releases from displaying
 the wrong pause state. Standalone Next/Previous and shuffle stay within the
@@ -1070,5 +1131,5 @@ the existing per-dub download and unique-like accounting. Each personal vault ke
 entry per dub, even after repeat pack downloads.
 
 The [journey guide library](guides/videos/index.html) includes desktop/mobile
-Dub Pack and Sample Pack creation journeys. Templates are maintained in
+Dub Pack and Stems/Presets Pack creation journeys. Templates are maintained in
 [`scripts/video-guides/templates`](../scripts/video-guides/templates).

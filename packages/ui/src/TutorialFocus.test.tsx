@@ -55,7 +55,7 @@ it("keeps the guide and contextual components clear without cutting holes for un
   expect(view.baseElement.querySelector(".tutorial-focus")).toBeNull();
   expect(view.baseElement.querySelector(".tutorial-focus-outlines")).toBeNull();
 });
-it.each(["dub", "sample", "vocal"])("uses the same rainbow outline for %s contextual UI", (kind) => {
+it.each(["dub", "stems-presets", "vocal"])("uses the same rainbow outline for %s contextual UI", (kind) => {
   const view = render(<section className={`media-kind--${kind}`}>
     <div className="context" data-x="100" data-y="100" data-width="200" data-height="100" />
     <TutorialFocus step={step} />
@@ -160,7 +160,7 @@ it.each([false, true])("targets real collection navigation without requiring rem
   const view = render(<div className={mobile ? "collection-header" : "latest-dubs-template"}>
     <nav className="navigation">
       <a className="navigation__item" href="#dubs" data-x="200" data-y="100" data-width="100" data-height="40">Dub Vault</a>
-      <a className="navigation__item" href="#samples" data-x="100" data-y="100" data-width="100" data-height="40">Sample Vault</a>
+      <a className="navigation__item" href="#samples" data-x="100" data-y="100" data-width="100" data-height="40">Stems/Presets Vault</a>
     </nav>
     <TutorialFocus step={{ ...step, focusTargets: onboardingLessons[0].steps[0].requirements![0].focusTargets }} />
   </div>);

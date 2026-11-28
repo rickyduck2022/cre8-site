@@ -4,17 +4,19 @@ import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { createApiServer, initializeData } from "../src/server.mjs";
+import { storedZip } from "../src/zipStore.mjs";
 import { createTestAccountEmail, attachTestMailbox, detachTestMailbox, verifyTestAccount } from "./helpers/accountMail.mjs";
 
-async function startServer({ approveOwner = false, approveViewer = false } = {}) {
+async function startServer({ approveOwner = false, approveViewer = false, seed } = {}) {
   const mailbox = createTestAccountEmail();
   const directory = resolve("apps/api/data", `.pack-test-${randomUUID()}`);
   mkdirSync(directory, { recursive: true });
-  if (approveOwner || approveViewer) {
+  if (approveOwner || approveViewer || seed) {
     const dataPath = join(directory, "community.json");
     const data = initializeData(dataPath, join(directory, "audio"));
     if (approveOwner) data.users.find((user) => user.username === "meladee").aListApproved = true;
     if (approveViewer) data.users.find((user) => user.username === "holik").aListApproved = true;
+    seed?.(data, join(directory, "audio"));
     writeFileSync(dataPath, JSON.stringify(data));
   }
   const server = createApiServer({
@@ -98,7 +100,125 @@ async function uploadArtwork(baseUrl, cookie) {
   return (await response.json()).uploadId;
 }
 
-test("unapproved artists publish all A-List pack kinds without granting outsiders access", async () => {
+test("private stem bundles accept mixed or preset-only files and authorize Messenger downloads", async () => {
+  const context = await startServer();
+  try {
+    const url = context.baseUrl;
+    const owner = await login(url, "meladee", "meladee");
+    const viewer = await login(url, "holik", "holik");
+    const stage = (type, name, body) => fetch(`${url}/api/uploads?type=${type}`, {
+      method: "POST", headers: { cookie: owner, "x-file-name": encodeURIComponent(name) }, body,
+    });
+    const chunks = [];
+    for await (const chunk of storedZip([{ name: "preset.txt", content: "preset" }])) chunks.push(chunk);
+    const zip = Buffer.concat(chunks);
+    assert.equal((await stage("preset", "invalid.zip", "not a ZIP")).status, 400);
+    const presetResponse = await stage("preset", "Synth.zip", zip);
+    assert.equal(presetResponse.status, 201);
+    const { uploadId: preset } = await presetResponse.json();
+    const stemResponse = await stage("stem", "Stem.wav", "fixture audio");
+    assert.equal(stemResponse.status, 201);
+    const { uploadId: stem } = await stemResponse.json();
+    const body = { title: "Mixed bundle", requestId: "mixed", files: [{ uploadId: preset }, { uploadId: stem, durationSeconds: 12 }] };
+    const created = await api(url, owner, "/api/stems-presets", "POST", body);
+    assert.equal(created.status, 201);
+    const { pack } = await created.json();
+    assert.equal(pack.distribution, "private");
+    assert.equal(pack.items.length, 1);
+    assert.equal(pack.presets.length, 1);
+    assert.equal(pack.licence, "");
+    const retry = await api(url, owner, "/api/stems-presets", "POST", body);
+    assert.equal(retry.status, 200);
+    assert.equal((await retry.json()).pack.id, pack.id);
+    assert.equal((await api(url, owner, "/api/stems-presets", "POST", { ...body, requestId: "duplicate" })).status, 400);
+    assert.equal((await api(url, viewer, pack.presets[0].downloadUrl)).status, 404);
+    assert.equal((await api(url, viewer, pack.items[0].dub.audioUrl)).status, 404);
+    const { buddies } = await (await api(url, owner, "/api/buddies", "POST", { username: "holik" })).json();
+    const buddy = buddies.find((entry) => entry.username === "holik");
+    const send = { text: "One bundle", packId: pack.id, confirmPackAccess: true, requestId: "bundle-send" };
+    assert.equal((await api(url, owner, `/api/conversations/${buddy.id}/messages`, "POST", send)).status, 201);
+    const download = await api(url, viewer, pack.presets[0].downloadUrl);
+    assert.equal(download.headers.get("content-type"), "application/zip");
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), zip);
+    const archive = await api(url, viewer, `/api/packs/${pack.id}/archive`);
+    assert.equal(archive.status, 200);
+    assert.ok(Buffer.from(await archive.arrayBuffer()).includes(zip));
+    assert.equal((await api(url, owner, `/api/packs/${pack.id}/grants/user-holik`, "DELETE")).status, 200);
+    assert.equal((await api(url, viewer, pack.presets[0].downloadUrl)).status, 404);
+    const lateViewer = await register(url, `bundle-friend-${randomUUID().slice(0, 8)}`);
+    const { member: lateMember } = await (await api(url, lateViewer, "/api/community")).json();
+    assert.equal((await api(url, owner, "/api/buddies", "POST", { username: lateMember.username })).status, 200);
+    const group = await api(url, owner, "/api/group-conversations", "POST", { name: "Preset exchange", userIds: ["user-holik", lateMember.id] });
+    assert.equal(group.status, 201);
+    const groupPath = `/api/group-conversations/${(await group.json()).groupId}`;
+    async function joinGroup(cookie) {
+      const { groupInvitations } = await (await api(url, cookie, "/api/community")).json();
+      assert.equal((await api(url, cookie, `${groupPath}/accept`, "POST", { invitationId: groupInvitations[0].id })).status, 200);
+    }
+    await joinGroup(viewer);
+    assert.equal((await api(url, owner, `${groupPath}/messages`, "POST", send)).status, 201);
+    assert.equal((await api(url, viewer, pack.presets[0].downloadUrl)).status, 200);
+    await joinGroup(lateViewer);
+    assert.equal((await api(url, lateViewer, pack.presets[0].downloadUrl)).status, 404);
+    const standalone = await stage("preset", "Another.zip", zip);
+    const onlyZip = await api(url, owner, "/api/stems-presets", "POST", { title: "Preset bundle", requestId: "preset-only",
+      files: [{ uploadId: (await standalone.json()).uploadId }] });
+    assert.equal(onlyZip.status, 201);
+    const { pack: presetPack } = await onlyZip.json();
+    assert.deepEqual(presetPack.items, []);
+    assert.equal((await api(url, owner, `/api/packs/${presetPack.id}/archive`)).status, 200);
+  } finally {
+    await context.close();
+    rmSync(context.directory, { recursive: true, force: true });
+  }
+});
+
+test("v10 migration makes published Worldwide and A-List sample packs private without changing standalone vocals", async () => {
+  const context = await startServer({ approveViewer: true, seed(data, mediaDirectory) {
+    data.schemaVersion = 10;
+    const artist = data.artists.find((item) => item.id === "artist-meladee");
+    const makeTrack = (id, distribution, fields = {}) => ({
+      id, title: id, artistId: artist.id, uploaderId: artist.userId, distribution,
+      audioSource: "upload", audioFileName: "stem.wav", storedAudioName: "stem.wav", duration: "0:12", ...fields,
+    });
+    const makePack = (id, status, distribution, dubIds) => ({
+      id, kind: "sample", title: id, status, distribution, dubIds, ownerId: artist.userId,
+      grants: [], licence: "Original works only",
+    });
+    mkdirSync(mediaDirectory, { recursive: true });
+    writeFileSync(join(mediaDirectory, "stem.wav"), Buffer.from("test audio"));
+    data.dubs.push(makeTrack("world-stem", "worldwide"), makeTrack("alist-stem", "alist"),
+      makeTrack("world-vocal", "worldwide", { mediaKind: "vocal" }),
+      makeTrack("draft-stem", "private", { draftPackId: "draft", draftAudience: { distribution: "alist", aListPublic: false } }));
+    data.packs.push(makePack("world", "published", "worldwide", ["world-stem", "world-vocal"]),
+      makePack("exclusive", "published", "alist", ["alist-stem"]), makePack("draft", "draft", "alist", ["draft-stem"]));
+  } });
+  try {
+    const owner = await login(context.baseUrl, "meladee", "meladee");
+    const viewer = await login(context.baseUrl, "holik", "holik");
+    for (const [id, track] of [["world", "world-stem"], ["exclusive", "alist-stem"]]) {
+      assert.equal((await api(context.baseUrl, null, `/api/public/packs/${id}`)).status, 404);
+      assert.equal((await api(context.baseUrl, viewer, `/api/packs/${id}`)).status, 404);
+      assert.equal((await api(context.baseUrl, viewer, `/api/dubs/${track}/audio`)).status, 404);
+      const { pack } = await (await api(context.baseUrl, owner, `/api/packs/${id}`)).json();
+      assert.equal(pack.distribution, "private");
+      assert.equal(pack.kind, "stems-presets");
+      assert.equal(pack.items[0].dub.distribution, "private");
+    }
+    assert.equal((await api(context.baseUrl, viewer, "/api/dubs/world-vocal/audio")).status, 200);
+    assert.equal((await api(context.baseUrl, owner, "/api/packs/world", "PATCH", { title: "Keep both tracks" })).status, 200);
+    assert.equal((await api(context.baseUrl, owner, "/api/packs/draft/publish", "POST", {})).status, 200);
+    assert.equal((await api(context.baseUrl, viewer, "/api/dubs/draft-stem/audio")).status, 404);
+    const stored = JSON.parse(readFileSync(join(context.directory, "community.json"), "utf8"));
+    assert.equal(stored.schemaVersion, 12);
+    assert.equal(stored.dubs.find((dub) => dub.id === "world-vocal").distribution, "worldwide");
+  } finally {
+    await context.close();
+    rmSync(context.directory, { recursive: true, force: true });
+  }
+});
+
+test("unapproved artists publish A-List Dub and Vocal packs without granting outsiders access", async () => {
   const context = await startServer({ approveViewer: true });
   try {
     const owner = await login(context.baseUrl, "meladee", "meladee");
@@ -108,7 +228,7 @@ test("unapproved artists publish all A-List pack kinds without granting outsider
     const owned = await snapshot(owner);
     assert.equal(owned.member.aListApproved, false);
     const artistId = owned.artists[0].id;
-    for (const kind of ["dub", "sample", "vocal"]) {
+    for (const kind of ["dub", "vocal"]) {
       assert.equal((await api(context.baseUrl, owner, "/api/packs", "POST", {
         kind, distribution: "alist", aListPublic: true,
       })).status, 400);
@@ -210,11 +330,16 @@ test("Messenger shares all three pack types without replacing private grants and
     const thirdBuddyId = await addFriend(owner, thirdUser.username);
     const forwardBuddyId = await addFriend(recipient, thirdUser.username);
     const artistId = (await snapshot(owner)).artists[0].id;
-    for (const kind of ["dub", "sample", "vocal"]) {
+    for (const kind of ["dub", "stems-presets", "vocal"]) {
       for (const distribution of ["private", "worldwide", "alist"]) {
         const created = await api(context.baseUrl, owner, "/api/packs", "POST", {
           title: `${kind} Messenger ${distribution}`, kind, distribution, licence: "Original productions only.",
         });
+        if (kind === "stems-presets" && distribution !== "private") {
+          assert.equal(created.status, 400);
+          assert.match((await created.json()).error, /Private only/);
+          continue;
+        }
         assert.equal(created.status, 201);
         const pack = (await created.json()).pack;
         const messagePath = `/api/conversations/${buddyId}/messages`;
@@ -257,7 +382,7 @@ test("Messenger shares all three pack types without replacing private grants and
           assert.equal((await snapshot(owner)).sharedDubIds.includes(dub.id), false, "Sending a pack does not mark its files as received by the sender");
         }
         assert.ok(received.conversations.some((item) => item.messages.some((message) => message.packId === pack.id)));
-        if (kind === "sample" && distribution === "worldwide") {
+        if (kind === "stems-presets") {
           for (let index = 0; index < 55; index++) {
             assert.equal((await api(context.baseUrl, owner, messagePath, "POST", { text: `Later message ${index}` })).status, 201);
           }
@@ -277,7 +402,7 @@ test("Messenger shares all three pack types without replacing private grants and
         assert.equal((await api(context.baseUrl, owner, messagePath, "POST", { text: "Invalid", packId: pack.id, dubId: "other" })).status, 400);
         assert.equal((await api(context.baseUrl, owner, `${messagePath}/${senderMessage.id}`, "DELETE")).status, 200);
         const unsent = (await snapshot(recipient)).conversations.flatMap((item) => item.messages).find((message) => message.id === senderMessage.id);
-        if (kind === "sample" && distribution === "worldwide") {
+        if (kind === "stems-presets") {
           assert.equal(unsent, undefined, "Older messages remain outside the loaded page");
         } else {
           assert.equal(unsent.unsent, true);
@@ -312,22 +437,22 @@ test("vocal uploads and pack classification persist independently of audience wi
     const recipient = await register(context.baseUrl, `vocal-vault-${randomUUID().slice(0, 8)}`);
     const snapshot = async (cookie) => (await (await api(context.baseUrl, cookie, "/api/community")).json());
     const artistId = (await snapshot(owner)).artists[0].id;
-    const metadata = { title: "Vocal take", artistId, mediaKind: "vocal", tags: ["Vocal"], durationSeconds: 12, message: "Original vocal" };
+    const metadata = { title: "Vocal take", artistId, mediaKind: "vocal", distribution: "private", tags: ["Vocal"], durationSeconds: 12, message: "Original vocal" };
     const created = await api(context.baseUrl, owner, "/api/dubs", "POST", {
       ...metadata, uploadId: await uploadAudio(context.baseUrl, owner, "vocal.mp3"),
     });
     assert.equal(created.status, 201);
     const vocal = await created.json();
     assert.equal(vocal.mediaKind, "vocal");
-    assert.equal((await snapshot(recipient)).dubs.find((item) => item.id === vocal.id).mediaKind, "vocal");
+    assert.equal((await snapshot(recipient)).dubs.some((item) => item.id === vocal.id), false);
     assert.equal((await api(context.baseUrl, owner, "/api/dubs", "POST", { mediaKind: "invalid" })).status, 400);
     assert.equal((await api(context.baseUrl, owner, `/api/dubs/${vocal.id}`, "PATCH", { ...metadata, mediaKind: "invalid" })).status, 400);
     const makePack = async (kind) => {
-      const response = await api(context.baseUrl, owner, "/api/packs", "POST", { title: `${kind} release`, kind, distribution: "worldwide" });
+      const response = await api(context.baseUrl, owner, "/api/packs", "POST", { title: `${kind} release`, kind, distribution: "private" });
       assert.equal(response.status, 201);
       return (await response.json()).pack.id;
     };
-    const samplePack = await makePack("sample");
+    const samplePack = await makePack("stems-presets");
     const vocalPack = await makePack("vocal");
     for (const id of [samplePack, vocalPack]) {
       assert.equal((await api(context.baseUrl, owner, `/api/packs/${id}`, "PATCH", { dubIds: [vocal.id] })).status, 200);
@@ -338,16 +463,15 @@ test("vocal uploads and pack classification persist independently of audience wi
     assert.equal((await snapshot(owner)).dubs.find((item) => item.id === vocal.id).mediaKind, "vocal");
     const edit = await api(context.baseUrl, owner, `/api/dubs/${vocal.id}`, "PATCH", { ...metadata, mediaKind: "dub" });
     assert.equal(edit.status, 200);
-    assert.equal((await edit.json()).mediaKind, "sample", "Unpublished Vocal Pack does not classify");
+    assert.equal((await edit.json()).mediaKind, "stems-presets", "Unpublished Vocal Pack does not classify");
     assert.equal((await api(context.baseUrl, owner, `/api/packs/${vocalPack}/publish`, "POST", {})).status, 409);
     assert.equal((await api(context.baseUrl, owner, `/api/dubs/${vocal.id}`, "PATCH", metadata)).status, 200);
     assert.equal((await api(context.baseUrl, owner, `/api/packs/${vocalPack}/publish`, "POST", {})).status, 200);
     assert.equal((await snapshot(owner)).dubs.find((item) => item.id === vocal.id).mediaKind, "vocal");
-    const search = await api(context.baseUrl, recipient, "/api/dubs/search?mediaKind=vocal&q=vocal%20release");
+    const search = await api(context.baseUrl, owner, "/api/dubs/search?distribution=feed&distributionType=private&mediaKind=vocal&q=vocal%20release");
     assert.equal(search.status, 200);
     assert.deepEqual((await search.json()).dubs.map((item) => item.id), [vocal.id]);
-    const guest = await (await api(context.baseUrl, null, `/api/public/dubs/${vocal.id}`)).json();
-    assert.equal(guest.dub.mediaKind, "vocal");
+    assert.equal((await api(context.baseUrl, null, `/api/public/dubs/${vocal.id}`)).status, 404);
     assert.equal((await api(context.baseUrl, owner, `/api/packs/${vocalPack}`, "PATCH", { licence: "" })).status, 400);
     const download = await (await api(context.baseUrl, owner, `/api/packs/${vocalPack}/download`, "POST", {})).json();
     const zip = await api(context.baseUrl, owner, download.downloadUrl);
@@ -379,7 +503,7 @@ test("sample membership remains pack-derived and typed packs reject incompatible
     const artistId = (await snapshot(owner)).artists[0].id;
     async function createPack(kind, distribution = "worldwide") {
       const response = await api(context.baseUrl, owner, "/api/packs", "POST", {
-        kind, distribution, title: `${kind} vault release`, licence: "Original works only.",
+        kind, distribution, title: `${kind === "stems-presets" ? "Stems/Presets" : kind} vault release`, licence: "Original works only.",
       });
       assert.equal(response.status, 201);
       return (await response.json()).pack.id;
@@ -394,32 +518,33 @@ test("sample membership remains pack-derived and typed packs reject incompatible
     const dubPack = await createPack("dub");
     const dubId = await addTrack(dubPack, "Full release");
     assert.equal((await api(context.baseUrl, owner, `/api/packs/${dubPack}/publish`, "POST", {})).status, 200);
-    const samplePack = await createPack("sample");
+    assert.equal((await api(context.baseUrl, owner, `/api/packs/${dubPack}`, "PATCH", { kind: "stems-presets" })).status, 400);
+    const samplePack = await createPack("stems-presets", "private");
+    assert.equal((await api(context.baseUrl, owner, `/api/packs/${samplePack}`, "PATCH", { distribution: "alist" })).status, 400);
     assert.equal((await api(context.baseUrl, owner, `/api/packs/${samplePack}`, "PATCH", { dubIds: [dubId] })).status, 409);
     const overlappingId = await addTrack(samplePack, "Sample texture");
     assert.equal((await snapshot(recipient)).dubs.some((dub) => dub.id === overlappingId), false, "Draft files remain private");
     assert.equal((await api(context.baseUrl, owner, `/api/packs/${samplePack}/publish`, "POST", {})).status, 200);
     const search = async (cookie, kind, query = "") => {
-      const response = await api(context.baseUrl, cookie, `/api/dubs/search?distribution=feed&mediaKind=${kind}&q=${encodeURIComponent(query)}`);
+      const response = await api(context.baseUrl, cookie, `/api/dubs/search?distribution=feed&distributionType=worldwide&distributionType=private&mediaKind=${kind}&q=${encodeURIComponent(query)}`);
       assert.equal(response.status, 200);
       return (await response.json()).dubs;
     };
-    assert.deepEqual((await search(owner, "sample")).map((dub) => dub.id), [overlappingId]);
+    assert.deepEqual((await search(owner, "stems-presets")).map((dub) => dub.id), [overlappingId]);
     assert.deepEqual((await search(owner, "dub")).map((dub) => dub.id), [dubId]);
-    assert.deepEqual((await search(owner, "sample", "sample vault release")).map((dub) => dub.id), [overlappingId]);
-    assert.deepEqual((await search(owner, "dub", "sample vault release")).map((dub) => dub.id), []);
-    assert.equal((await snapshot(recipient)).dubs.find((dub) => dub.id === overlappingId).mediaKind, "sample");
-    const guest = await (await api(context.baseUrl, null, `/api/public/dubs/${overlappingId}`)).json();
-    assert.equal(guest.dub.mediaKind, "sample");
+    assert.deepEqual((await search(owner, "stems-presets", "stems/presets vault release")).map((dub) => dub.id), [overlappingId]);
+    assert.deepEqual((await search(owner, "dub", "stems/presets vault release")).map((dub) => dub.id), []);
+    assert.equal((await snapshot(recipient)).dubs.some((dub) => dub.id === overlappingId), false);
+    assert.equal((await api(context.baseUrl, null, `/api/public/dubs/${overlappingId}`)).status, 404);
     assert.equal((await api(context.baseUrl, owner, "/api/dubs/search?mediaKind=other")).status, 400);
-    const privatePack = await createPack("sample", "private");
+    const privatePack = await createPack("stems-presets", "private");
     const privateId = await addTrack(privatePack, "Private texture");
     assert.equal((await api(context.baseUrl, owner, `/api/packs/${privatePack}/publish`, "POST", {})).status, 200);
-    assert.equal((await search(recipient, "sample")).some((dub) => dub.id === privateId), false);
+    assert.equal((await search(recipient, "stems-presets")).some((dub) => dub.id === privateId), false);
     const privateSearch = await api(context.baseUrl, owner, "/api/dubs/search?distribution=feed&distributionType=private&mediaKind=sample");
-    assert.deepEqual((await privateSearch.json()).dubs.map((dub) => dub.id), [privateId]);
+    assert.deepEqual(new Set((await privateSearch.json()).dubs.map((dub) => dub.id)), new Set([privateId, overlappingId]));
     assert.equal((await api(context.baseUrl, owner, `/api/packs/${samplePack}`, "PATCH", { kind: "dub" })).status, 409);
-    const vocalPack = await createPack("vocal");
+    const vocalPack = await createPack("vocal", "private");
     assert.equal((await api(context.baseUrl, owner, `/api/packs/${vocalPack}`, "PATCH", { dubIds: [overlappingId] })).status, 409);
     assert.equal((await api(context.baseUrl, owner, `/api/packs/${vocalPack}`, "PATCH", { dubIds: [dubId] })).status, 409);
     assert.deepEqual((await (await api(context.baseUrl, owner, `/api/packs/${vocalPack}`)).json()).pack.items, [], "Rejected membership leaves the draft unchanged");
@@ -456,7 +581,7 @@ test("packs publish, authorize members, retain independent dub grants and stream
 
     const createdResponse = await api(context.baseUrl, ownerCookie, "/api/packs", "POST", {
       title: "Night Loops",
-      kind: "sample",
+      kind: "stems-presets",
       distribution: "private",
     });
     assert.equal(createdResponse.status, 201);
@@ -598,9 +723,9 @@ test("ZIP downloads count once per request independently of member count for all
     const owner = await login(context.baseUrl, "meladee", "meladee");
     const recipient = await register(context.baseUrl, `zip-count-${randomUUID().slice(0, 8)}`);
     const snapshot = await (await api(context.baseUrl, owner, "/api/community")).json();
-    for (const kind of ["dub", "sample", "vocal"]) {
+    for (const kind of ["dub", "stems-presets", "vocal"]) {
       const { pack } = await (await api(context.baseUrl, owner, "/api/packs", "POST", {
-        title: `ZIP ${kind}`, kind, distribution: "worldwide", licence: "Original productions.",
+        title: `ZIP ${kind}`, kind, distribution: kind === "stems-presets" ? "private" : "worldwide", licence: "Original productions.",
       })).json();
       assert.equal((await api(context.baseUrl, owner, `/api/packs/${pack.id}/download`, "POST", {})).status, 404);
       for (const title of ["First", "Second"]) {
@@ -609,12 +734,20 @@ test("ZIP downloads count once per request independently of member count for all
         })).status, 201);
       }
       assert.equal((await api(context.baseUrl, owner, `/api/packs/${pack.id}/publish`, "POST", {})).status, 200);
+      if (kind === "stems-presets") {
+        assert.equal((await api(context.baseUrl, recipient, `/api/packs/${pack.id}/download`, "POST", {})).status, 404);
+        const viewer = await (await api(context.baseUrl, recipient, "/api/community")).json();
+        const friend = await (await api(context.baseUrl, owner, "/api/buddies", "POST", { username: viewer.member.username })).json();
+        assert.equal((await api(context.baseUrl, owner, `/api/packs/${pack.id}/share`, "POST", { buddyIds: [friend.buddies[0].id] })).status, 200);
+      }
       for (let count = 1; count <= 2; count++) {
         assert.equal((await api(context.baseUrl, recipient, `/api/packs/${pack.id}/download`, "POST", {})).status, 200);
         const counted = (await (await api(context.baseUrl, owner, `/api/packs/${pack.id}`)).json()).pack;
         assert.equal(counted.zipDownloads, count);
         assert.deepEqual(counted.items.map(({ dub }) => dub.downloads), [count, count]);
-        assert.equal("zipDownloads" in (await (await api(context.baseUrl, null, `/api/public/packs/${pack.id}`)).json()).pack, false);
+        const guest = await api(context.baseUrl, null, `/api/public/packs/${pack.id}`);
+        if (kind === "stems-presets") assert.equal(guest.status, 404);
+        else assert.equal("zipDownloads" in (await guest.json()).pack, false);
       }
       assert.equal(initializeData(join(context.directory, "community.json"), join(context.directory, "audio"))
         .packs.find((item) => item.id === pack.id).zipDownloads, 2);

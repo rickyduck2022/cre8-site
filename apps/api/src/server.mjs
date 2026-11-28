@@ -1,4 +1,4 @@
-import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createHash, randomBytes, scryptSync, timingSafeEqual, randomUUID } from "node:crypto";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
@@ -13,6 +13,8 @@ import { parseWindowWorkspace } from "./windowWorkspace.mjs";
 import { afterCommit, afterRollback, commitContext, respondAfterCommit } from "./commitEffects.mjs";
 import { prepareGroup, changeGroup, groupMember, groupSummary } from "./groupConversations.mjs";
 import { accountDetails, createAccountEmailService, normalizeEmail } from "./accountEmail.mjs";
+import { migratePrivateSamples } from "./privateSamplesMigration.mjs";
+import { canonicalMediaKind, migrateStemsPresets } from "./stemsPresetsMigration.mjs";
 
 const apiDirectory = fileURLToPath(new URL(".", import.meta.url));
 const defaultDataPath = resolve(process.env.COMMUNITY_DATA_PATH ?? resolve(apiDirectory, "../data/community.json"));
@@ -35,8 +37,10 @@ function onboardingProgress(user) {
   return { version: 1, desktop: platform("desktop"), mobile: platform("mobile") };
 }
 const sessionLifetimeSeconds = 60 * 60 * 24 * 7;
-const dataSchemaVersion = 10;
+const dataSchemaVersion = 12;
 const conversationPageSize = 30;
+const communityRailInviteLifetimeMs = 7 * 24 * 60 * 60 * 1000;
+const communityRailHistoryLimit = 50;
 const dubTags = new Set(["Jump Up", "Rollers", "Dancefloor", "Jungle", "Liquid", "Neurofunk", "Vocal", "Deep", "Minimal", "Techstep", "Atmospheric", "Old School"]);
 function normalizeDubTags(tags) {
   return Array.isArray(tags)
@@ -211,6 +215,11 @@ export function normalizeCommunityData(data, mediaDirectory = defaultMediaDirect
     }
     data.schemaVersion = 10;
   }
+  if (data.schemaVersion === 10) {
+    migratePrivateSamples(data);
+    data.schemaVersion = 11;
+  }
+  if (data.schemaVersion === 11) migrateStemsPresets(data);
   if (data.schemaVersion !== dataSchemaVersion) {
     throw new Error(`Unsupported community data schema version: ${data.schemaVersion}.`);
   }
@@ -408,6 +417,7 @@ function streamAudio(request, response, filePath, downloadName) {
       ".ogg": "audio/ogg",
       ".m4a": "audio/mp4",
       ".aac": "audio/aac",
+      ".zip": "application/zip",
       ".jpg": "image/jpeg",
       ".jpeg": "image/jpeg",
       ".png": "image/png",
@@ -618,22 +628,43 @@ function canAccessPack(pack, user) {
     && (pack.grants ?? []).some((grant) => (grant.userId ?? grant.id) === user.id);
 }
 
+function visibleCommunityRailHistory(data, user) {
+  const history = user.communityRailHistory ?? { revision: 0, entries: [] };
+  const entries = (Array.isArray(history.entries) ? history.entries : []).filter((entry) => {
+    const dub = data.dubs.find((item) => item.id === entry.dubId);
+    if (!dub || dub.draftPackId || !canAccessDub(data, dub, user)) return false;
+    if (!entry.packId) return true;
+    const pack = data.packs.find((item) => item.id === entry.packId);
+    return Boolean(pack && pack.dubIds?.includes(dub.id) && canAccessPack(pack, user));
+  }).slice(0, communityRailHistoryLimit).map(({ dubId, packId, playedAt }) => ({
+    dubId, ...(packId ? { packId } : {}), playedAt,
+  }));
+  return { revision: Number.isSafeInteger(history.revision) && history.revision >= 0 ? history.revision : 0, entries };
+}
+
 function dubMediaKind(data, dub) {
   if (dub.mediaKind === "vocal" || data.packs.some((pack) => pack.status === "published" && pack.kind === "vocal" && pack.dubIds.includes(dub.id))) return "vocal";
-  return data.packs.some((pack) => pack.status === "published" && pack.kind === "sample" && pack.dubIds.includes(dub.id))
-    ? "sample" : "dub";
+  return data.packs.some((pack) => pack.status === "published" && pack.kind === "stems-presets" && pack.dubIds.includes(dub.id))
+    ? "stems-presets" : "dub";
 }
 
 function canIncludePackKind(kind, mediaKind) {
-  return kind === "sample" ? mediaKind === "sample" || mediaKind === "vocal" : kind === mediaKind;
+  return kind === "stems-presets" ? mediaKind === "stems-presets" || mediaKind === "vocal" : kind === mediaKind;
 }
 
 function packMemberKind(data, pack, dub) {
   return dub.draftPackId === pack.id ? dub.mediaKind === "vocal" ? "vocal" : pack.kind : dubMediaKind(data, dub);
 }
 
+function isRetainedPackVocal(data, pack, kind, dub) {
+  return kind === "stems-presets" && pack.kind === "stems-presets" && pack.distribution === "private"
+    && pack.dubIds.includes(dub.id) && !dub.draftPackId && dub.distribution !== "private"
+    && dubMediaKind(data, dub) === "vocal";
+}
+
 function packResponse(data, pack, user, { includeOwnerGrants = false } = {}) {
   const owner = data.users.find((item) => item.id === pack.ownerId);
+  const presets = bundlePresets(data, pack);
   const response = {
     id: pack.id,
     title: pack.title,
@@ -651,11 +682,15 @@ function packResponse(data, pack, user, { includeOwnerGrants = false } = {}) {
     canManage: Boolean(user && pack.ownerId === user.id),
     ...(user?.id === pack.ownerId ? { zipDownloads: pack.zipDownloads ?? 0 } : {}),
     createdAt: pack.createdAt,
+    publishedAt: pack.publishedAt,
     updatedAt: pack.updatedAt,
+    ...(pack.bundleRequest ? { presets: presets.map(({ id, audioFileName, bytes }) => ({
+      id, name: audioFileName, bytes, downloadUrl: `/api/packs/${encodeURIComponent(pack.id)}/presets/${encodeURIComponent(id)}`,
+    })) } : {}),
     totalBytes: pack.dubIds.reduce((total, dubId) => {
       const dub = data.dubs.find((item) => item.id === dubId);
       return total + (dub?.audioBytes ?? 0);
-    }, 0),
+    }, presets.reduce((total, upload) => total + upload.bytes, 0)),
     items: pack.dubIds.map((dubId) => {
       const dub = data.dubs.find((item) => item.id === dubId);
       const key = pack.keys?.[dubId] ?? dub?.key;
@@ -673,9 +708,33 @@ function packResponse(data, pack, user, { includeOwnerGrants = false } = {}) {
   return response;
 }
 
+function bundlePresets(data, pack) {
+  return (pack.presetIds ?? []).map((id) => data.uploads.find((upload) =>
+    upload.id === id && upload.userId === pack.ownerId && upload.type === "preset")).filter(Boolean);
+}
+
+function isPresetZip(filePath, size) {
+  if (size < 22) return false;
+  const tail = Buffer.alloc(Math.min(size, 65557));
+  const fd = openSync(filePath, "r");
+  try {
+    readSync(fd, tail, 0, tail.length, size - tail.length);
+    for (let i = tail.length - 22; i >= 0; i--) {
+      if (tail.readUInt32LE(i) !== 0x06054b50 || i + 22 + tail.readUInt16LE(i + 20) !== tail.length) continue;
+      const entries = tail.readUInt16LE(i + 10);
+      const length = tail.readUInt32LE(i + 12);
+      const offset = tail.readUInt32LE(i + 16);
+      if (tail.readUInt32LE(i + 4) !== 0 || !entries || entries !== tail.readUInt16LE(i + 8)
+        || length < entries * 46 || offset + length !== size - tail.length + i) return false;
+      const header = Buffer.alloc(4);
+      return readSync(fd, header, 0, 4, offset) === 4 && header.readUInt32LE() === 0x02014b50;
+    }
+    return false;
+  } finally { closeSync(fd); }
+}
 function packDubResponse(data, pack, dub, user) {
   const response = publicDub(data, dub, user?.id);
-  response.mediaKind = pack.kind;
+  response.mediaKind = isRetainedPackVocal(data, pack, pack.kind, dub) ? "vocal" : pack.kind;
   if (pack.status === "draft" && dub.draftPackId === pack.id) {
     response.distribution = pack.distribution;
     response.aListPublic = false;
@@ -710,6 +769,12 @@ function canShareDubExternally(dub) {
 function validateExclusiveAudience(input) {
   if (input.aListPublic !== undefined && input.aListPublic !== false) {
     throw Object.assign(new Error("A-List releases are exclusive. Public A-List access is not available."), { status: 400 });
+  }
+}
+
+function validateStemsPresetsAudience(kind, distribution) {
+  if (kind === "stems-presets" && distribution !== "private") {
+    throw Object.assign(new Error("Stems/Presets packs are Private only."), { status: 400 });
   }
 }
 
@@ -1304,6 +1369,7 @@ export function createApiServer({
     if (!accountEmail) throw Object.assign(new Error("Account email is unavailable. Please try again later."), { status: 503 });
   };
   const mailLimits = new Map();
+  const communityRailInviteLimits = new Map();
   function limitMail(request, identifier, purpose) {
     const now = accountClock();
     for (const [key, entry] of mailLimits) if (entry.until <= now) mailLimits.delete(key);
@@ -1317,6 +1383,24 @@ export function createApiServer({
       if (entry.count >= maximum) throw Object.assign(new Error("Too many account requests. Please try again later."), { status: 429 });
       entry.count++;
       mailLimits.set(key, entry);
+    }
+  }
+  function limitCommunityRailInvite(request, userId) {
+    const now = accountClock();
+    for (const [key, entry] of communityRailInviteLimits) if (entry.until <= now) communityRailInviteLimits.delete(key);
+    if (communityRailInviteLimits.size >= 10000) {
+      throw Object.assign(new Error("Too many invite requests. Please try again later."), { status: 429 });
+    }
+    for (const [key, maximum] of [
+      [`user:${userId}`, 5],
+      [`source:${request.socket.remoteAddress}`, 20],
+    ]) {
+      const entry = communityRailInviteLimits.get(key) ?? { count: 0, until: now + 60 * 60 * 1000 };
+      if (entry.count >= maximum) {
+        throw Object.assign(new Error("Too many invite requests. Please try again later."), { status: 429 });
+      }
+      entry.count++;
+      communityRailInviteLimits.set(key, entry);
     }
   }
   function emailTaken(email, exceptId) {
@@ -1500,6 +1584,15 @@ export function createApiServer({
         });
         return;
       }
+      if (request.method === "GET" && route === "/api/community-rail/invite-status") {
+        const token = url.searchParams.get("token");
+        const hash = typeof token === "string" && /^[a-f0-9]{64}$/.test(token) ? tokenHash(token) : null;
+        const valid = Boolean(hash && data.users.some((person) =>
+          person.communityRailInvite?.tokenHash === hash
+          && Date.parse(person.communityRailInvite.expiresAt) > accountClock()));
+        json(response, 200, { valid }, { "cache-control": "no-store" });
+        return;
+      }
       if (request.method === "POST" && route === "/api/register") {
         const input = await readAccountInput(request);
         const email = input.email === undefined || (typeof input.email === "string" && !input.email.trim())
@@ -1507,6 +1600,21 @@ export function createApiServer({
         if (email === null || (input.isArtist !== undefined && typeof input.isArtist !== "boolean")) {
           json(response, 400, { error: "Enter a valid email address and artist choice." });
           return;
+        }
+        let signupInviteOwner;
+        if (input.inviteToken !== undefined) {
+          if (typeof input.inviteToken !== "string" || !/^[a-f0-9]{64}$/.test(input.inviteToken)) {
+            json(response, 400, { error: "This invite link is invalid, expired or revoked. You can still sign up without it." });
+            return;
+          }
+          const inviteHash = tokenHash(input.inviteToken);
+          signupInviteOwner = data.users.find((person) =>
+            person.communityRailInvite?.tokenHash === inviteHash
+            && Date.parse(person.communityRailInvite.expiresAt) > accountClock());
+          if (!signupInviteOwner) {
+            json(response, 400, { error: "This invite link is invalid, expired or revoked. You can still sign up without it." });
+            return;
+          }
         }
         if (email) requireMail();
         limitMail(request, email, "verification");
@@ -1562,6 +1670,7 @@ export function createApiServer({
           passwordHash: credentials.hash,
           ...(email ? { email } : {}),
           isArtist: input.isArtist === true, legacyUploadAccess: false, credentialVersion: 0,
+          ...(signupInviteOwner ? { signupInviteOwnerId: signupInviteOwner.id } : {}),
           presence: "online",
           genre: genres.join(", ") || "Drum & Bass",
           role: input.isArtist === true ? "DJ / Producer" : "Member",
@@ -1635,8 +1744,17 @@ export function createApiServer({
           json(response, 409, { error: "This email is no longer available. Choose another in Account settings." });
           return;
         }
+        const firstEmailVerification = !person.emailVerifiedAt;
         person.email = challenge.email;
         person.emailVerifiedAt = new Date(accountClock()).toISOString();
+        if (firstEmailVerification && person.signupInviteOwnerId && !person.signupInviteCreditedAt) {
+          const inviter = data.users.find((account) => account.id === person.signupInviteOwnerId);
+          if (inviter) {
+            inviter.communityRailVerifiedSignups = (inviter.communityRailVerifiedSignups ?? 0) + 1;
+            broadcastCommunityRailChanged([inviter.id]);
+          }
+          person.signupInviteCreditedAt = person.emailVerifiedAt;
+        }
         delete person.pendingEmail;
         delete person.verificationChallenge;
         delete person.resetChallenge;
@@ -1753,7 +1871,7 @@ export function createApiServer({
         json(response, 200, accountDetails(data, user));
         return;
       }
-      const artistWrite = (request.method === "POST" && ["/api/dubs", "/api/packs"].includes(route))
+      const artistWrite = (request.method === "POST" && ["/api/dubs", "/api/packs", "/api/stems-presets", "/api/stem-bundles"].includes(route))
         || (route === "/api/uploads" && request.method === "POST" && !["avatar", "banner"].includes(url.searchParams.get("type")))
         || (packRouteMatch && ["POST", "PATCH"].includes(request.method) && (!packRouteMatch[2]
           || /^(tracks(?:\/[^/]+)?|publish)$/.test(packRouteMatch[2])))
@@ -1888,15 +2006,77 @@ export function createApiServer({
         json(response, 200, { packs });
         return;
       }
+      if (request.method === "POST" && (route === "/api/stems-presets" || route === "/api/stem-bundles")) {
+        const input = packInput(await readJson(request));
+        const title = validatePackText(input.title, "bundle name", 100);
+        const licence = validatePackText(input.note, "usage note", 4000);
+        const files = input.files;
+        if (!title || !Array.isArray(files) || files.length < 1 || files.length > maxPackItems
+          || files.some((file) => !file || typeof file.uploadId !== "string")
+          || new Set(files.map((file) => file.uploadId)).size !== files.length || !input.requestId) {
+          json(response, 400, { error: "Provide a bundle name, a request ID and 1–50 unique files." });
+          return;
+        }
+        const replay = deliveryRequest(input.requestId, { title, licence, files });
+        if (replay.error) { json(response, replay.status, { error: replay.error }); return; }
+        const existing = data.packs.find((pack) => pack.ownerId === user.id && pack.bundleRequest?.id === replay.id);
+        if (existing) {
+          if (existing.bundleRequest.signature !== replay.signature) json(response, 409, { error: "This bundle request was already used." });
+          else json(response, 200, { pack: packResponse(data, existing, user, { includeOwnerGrants: true }) });
+          return;
+        }
+        const uploads = files.map(({ uploadId }) => data.uploads.find((upload) => upload.id === uploadId && upload.userId === user.id
+          && (upload.type === "stem" || (upload.type === "preset" && !data.packs.some((pack) => pack.presetIds?.includes(upload.id))))));
+        if (uploads.some((upload) => !upload || !existsSync(join(mediaDirectory, basename(upload.storedName))))) {
+          json(response, 400, { error: "One or more uploaded files are unavailable." }); return;
+        }
+        if (uploads.reduce((sum, upload) => sum + upload.bytes, 0) > maxPackBytes) {
+          json(response, 413, { error: "Bundles cannot exceed 500 MB." }); return;
+        }
+        const artist = data.artists.find((item) => item.userId === user.id);
+        if (!artist && uploads.some((upload) => upload.type === "stem")) {
+          json(response, 409, { error: "Set up an artist profile before uploading stems." }); return;
+        }
+        const now = new Date().toISOString();
+        const pack = {
+          id: randomUUID(), kind: "stems-presets", status: "published", distribution: "private", aListPublic: false,
+          ownerId: user.id, title, description: "", licence, bundleRequest: replay, dubIds: [], presetIds: [],
+          keys: {}, grants: [], zipDownloads: 0, createdAt: now, updatedAt: now, publishedAt: now,
+        };
+        const consumed = new Set();
+        for (const [index, upload] of uploads.entries()) {
+          if (upload.type === "preset") { pack.presetIds.push(upload.id); continue; }
+          const id = randomUUID();
+          const duration = audioDurationSeconds(Number(files[index].durationSeconds));
+          data.dubs.unshift({
+            id, title: upload.audioFileName.slice(0, 100), artist: artist.name, artistId: artist.id,
+            uploaderId: user.id, uploader: user.username, uploaderDisplayName: user.displayName,
+            distribution: "private", uploadedAt: now, version: 1, bpm: 0, tags: [], genre: "Uncategorized",
+            duration: formatAudioDuration(duration), audioFormat: audioFormat(upload.audioFileName),
+            audioBytes: upload.bytes, bitrateKbps: averageBitrateKbps(upload.bytes, duration), artwork: "whitelabel",
+            message: "", audioUrl: `/api/dubs/${id}/audio`, audioFileName: upload.audioFileName,
+            storedAudioName: upload.storedName, audioSource: "upload",
+          });
+          pack.dubIds.push(id);
+          consumed.add(upload.id);
+        }
+        data.uploads = data.uploads.filter((upload) => !consumed.has(upload.id));
+        data.packs.push(pack);
+        persist();
+        broadcastCommunity(user.id);
+        json(response, 201, { pack: packResponse(data, pack, user, { includeOwnerGrants: true }) });
+        return;
+      }
       if (request.method === "POST" && route === "/api/packs") {
         const input = packInput(await readJson(request));
         validateExclusiveAudience(input);
         const title = validatePackText(input?.title, "pack title", 100, "Untitled pack") || "Untitled pack";
         const description = validatePackText(input?.description, "pack description", 2000);
-        const kind = input?.kind ?? "dub";
+        const kind = canonicalMediaKind(input?.kind ?? "dub");
         const distribution = input?.distribution ?? "private";
+        validateStemsPresetsAudience(kind, distribution);
         const aListPublic = false;
-        if (!["dub", "sample", "vocal"].includes(kind) || !["worldwide", "private", "alist"].includes(distribution)
+        if (!["dub", "stems-presets", "vocal"].includes(kind) || !["worldwide", "private", "alist"].includes(distribution)
           || typeof aListPublic !== "boolean" || (distribution !== "alist" && aListPublic)) {
           json(response, 400, { error: "Provide a valid pack kind and audience." });
           return;
@@ -1935,7 +2115,7 @@ export function createApiServer({
           ? resolve(mediaDirectory, basename(dub.storedAudioName ?? ""))
           : dub ? getAudioPath(dub, mediaDirectory, publicAudioDirectory) : undefined;
         const validatePackFiles = () => {
-          if (!pack || pack.status !== "published" || pack.dubIds.length === 0) {
+          if (!pack || pack.status !== "published" || (!pack.dubIds.length && !pack.presetIds?.length)) {
             throw Object.assign(new Error("This pack is not available for download."), { status: 404 });
           }
           const entries = [];
@@ -1954,6 +2134,15 @@ export function createApiServer({
             const extension = extname(dub.audioFileName ?? filePath).toLowerCase().replace(/[^.a-z0-9]/g, "") || ".bin";
             const title = String(dub.title ?? "Track").replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").trim().slice(0, 80) || "Track";
             entries.push({ name: `${String(index + 1).padStart(2, "0")} - ${title}${extension}`, path: filePath });
+          }
+          const presets = bundlePresets(data, pack);
+          if (presets.length !== (pack.presetIds?.length ?? 0)) throw Object.assign(new Error("A preset is unavailable."), { status: 404 });
+          for (const [index, preset] of presets.entries()) {
+            const path = resolve(mediaDirectory, basename(preset.storedName));
+            if (!existsSync(path) || !statSync(path).isFile()) throw Object.assign(new Error("A preset is unavailable."), { status: 404 });
+            total += statSync(path).size;
+            const name = preset.audioFileName.replace(/[<>:"/\\|?*\x00-\x1f]/g, "-");
+            entries.push({ name: `Preset ${index + 1} - ${name}`, path });
           }
           if (total > maxPackBytes) {
             throw Object.assign(new Error("Pack exceeds the 500 MB download limit."), { status: 413 });
@@ -1980,6 +2169,16 @@ export function createApiServer({
             return;
           }
           json(response, 200, { pack: currentPack(), authenticated: true });
+          return;
+        }
+        if (request.method === "GET" && action.startsWith("presets/")) {
+          const preset = packForUser() && pack.status === "published"
+            && bundlePresets(data, pack).find((file) => file.id === action.slice(8));
+          const path = preset && resolve(mediaDirectory, basename(preset.storedName));
+          if (!path || !existsSync(path) || !statSync(path).isFile()) {
+            json(response, 404, { error: "Preset not found." }); return;
+          }
+          streamAudio(request, response, path, preset.audioFileName);
           return;
         }
         if (request.method === "GET" && action === "artwork") {
@@ -2047,16 +2246,21 @@ export function createApiServer({
           json(response, 404, { error: "Pack not found." });
           return;
         }
+        if (pack.bundleRequest && ((request.method === "PATCH" && !action)
+          || ((request.method === "POST" || request.method === "PATCH") && (action === "publish" || /^tracks(?:\/|$)/.test(action))))) {
+          json(response, 409, { error: "Stems/Presets bundles cannot be edited in the pack editor." }); return;
+        }
         if (request.method === "PATCH" && !action) {
           const input = packInput(await readJson(request));
           const title = input.title === undefined ? pack.title : validatePackText(input.title, "pack title", 100, "Untitled pack");
           const description = input.description === undefined ? pack.description : validatePackText(input.description, "pack description", 2000);
-          const kind = input.kind === undefined ? pack.kind : input.kind;
+          const kind = canonicalMediaKind(input.kind === undefined ? pack.kind : input.kind);
           const distribution = input.distribution === undefined ? pack.distribution : input.distribution;
+          validateStemsPresetsAudience(kind, distribution);
           validateExclusiveAudience(input);
           const aListPublic = false;
           const licence = input.licence === undefined ? pack.licence : validatePackText(input.licence, "licence text", 5000);
-          if (!title || !["dub", "sample", "vocal"].includes(kind) || !["worldwide", "private", "alist"].includes(distribution)) {
+          if (!title || !["dub", "stems-presets", "vocal"].includes(kind) || !["worldwide", "private", "alist"].includes(distribution)) {
             json(response, 400, { error: "Provide a title, pack kind, and valid distribution." });
             return;
           }
@@ -2069,7 +2273,7 @@ export function createApiServer({
             return;
           }
           if (pack.status === "published" && kind !== "dub" && !licence?.trim()) {
-            json(response, 400, { error: "Sample and Vocal packs require user-written usage terms before publishing." });
+            json(response, 400, { error: "Stems/Presets and Vocal Packs require user-written usage terms before publishing." });
             return;
           }
           let dubIds = pack.dubIds;
@@ -2089,7 +2293,7 @@ export function createApiServer({
             }
             const audience = packAudience(dub);
             if (!canIncludePackKind(kind, packMemberKind(data, pack, dub))) {
-              json(response, 409, { error: `Track "${dub.title}" has an incompatible media type. Dub Packs accept dubs; Sample Packs accept samples and vocals; Vocal Packs accept only vocals.` });
+              json(response, 409, { error: `Track "${dub.title}" has an incompatible media type. Dub Packs accept dubs; Stems/Presets Packs accept stems and vocals; Vocal Packs accept only vocals.` });
               return;
             }
             if (dub.draftPackId && dub.draftPackId !== pack.id) {
@@ -2097,6 +2301,7 @@ export function createApiServer({
               return;
             }
             if (!(pack.status === "draft" && dub.draftPackId === pack.id)
+              && !isRetainedPackVocal(data, pack, kind, dub)
               && (audience.distribution !== distribution || audience.aListPublic !== aListPublic)) {
               json(response, 409, { error: `Track "${dub.title}" has an incompatible audience (${audience.distribution}${audience.distribution === "alist" ? `, public=${audience.aListPublic}` : ""}).` });
               return;
@@ -2154,6 +2359,7 @@ export function createApiServer({
           return;
         }
         if (request.method === "POST" && action === "tracks") {
+          validateStemsPresetsAudience(pack.kind, pack.distribution);
           const input = packInput(await readJson(request));
           const requestId = input.requestId === undefined ? undefined : validatePackText(input.requestId, "request ID", 100);
           const requestedDubId = requestId && pack.trackRequests?.[requestId];
@@ -2287,12 +2493,13 @@ export function createApiServer({
           return;
         }
         if (request.method === "POST" && action === "publish") {
-          if (!["dub", "sample", "vocal"].includes(pack.kind) || pack.dubIds.length === 0 || pack.dubIds.length > maxPackItems) {
+          validateStemsPresetsAudience(pack.kind, pack.distribution);
+          if (!["dub", "stems-presets", "vocal"].includes(pack.kind) || pack.dubIds.length === 0 || pack.dubIds.length > maxPackItems) {
             json(response, 400, { error: "A pack must contain between 1 and 50 tracks before publishing." });
             return;
           }
           if (pack.kind !== "dub" && !pack.licence?.trim()) {
-            json(response, 400, { error: "Sample and Vocal packs require user-written usage terms before publishing." });
+            json(response, 400, { error: "Stems/Presets and Vocal Packs require user-written usage terms before publishing." });
             return;
           }
           for (const dubId of pack.dubIds) {
@@ -2302,7 +2509,8 @@ export function createApiServer({
               json(response, 409, { error: `Track "${dub.title}" has an incompatible media type for this pack.` });
               return;
             }
-            if (!dub || audience.distribution !== pack.distribution || audience.aListPublic !== (pack.aListPublic === true)) {
+            if (!dub || (!isRetainedPackVocal(data, pack, pack.kind, dub)
+              && (audience.distribution !== pack.distribution || audience.aListPublic !== (pack.aListPublic === true)))) {
               json(response, 409, { error: `Track "${dub?.title ?? dubId}" has an incompatible audience and cannot be published in this pack.` });
               return;
             }
@@ -2318,10 +2526,11 @@ export function createApiServer({
             return;
           }
           pack.status = "published";
+          pack.publishedAt = new Date().toISOString();
           for (const dubId of pack.dubIds) {
             const dub = data.dubs.find((item) => item.id === dubId);
-            if (dub) delete dub.draftPackId;
-            if (dub) {
+            if (dub?.draftPackId === pack.id) {
+              delete dub.draftPackId;
               dub.distribution = pack.distribution;
               dub.aListPublic = false;
               delete dub.draftAudience;
@@ -2338,6 +2547,12 @@ export function createApiServer({
           return;
         }
         if (request.method === "DELETE" && !action) {
+          const presets = bundlePresets(data, pack);
+          data.uploads = data.uploads.filter((upload) => !presets.includes(upload));
+          for (const preset of presets) {
+            const path = resolve(mediaDirectory, basename(preset.storedName));
+            afterCommit(() => { if (existsSync(path)) unlinkSync(path); });
+          }
           for (const dub of data.dubs.filter((item) => item.draftPackId === pack.id)) {
             dub.distribution = "private";
             dub.aListPublic = false;
@@ -2670,6 +2885,109 @@ export function createApiServer({
         json(response, 200, communitySnapshot(data, user));
         return;
       }
+      if (request.method === "GET" && route === "/api/community-rail") {
+        json(response, 200, communityRailSnapshot(user), { "cache-control": "no-store" });
+        return;
+      }
+      if (request.method === "PATCH" && route === "/api/community-rail/presence") {
+        const input = await readJson(request);
+        if (typeof input?.visible !== "boolean") {
+          json(response, 400, { error: "Provide a boolean presence visibility choice." });
+          return;
+        }
+        user.communityRailPresenceVisible = input.visible;
+        persist();
+        broadcastCommunityRailChangedForUser(user.id);
+        json(response, 200, { sharePresence: user.communityRailPresenceVisible });
+        return;
+      }
+      if (request.method === "POST" && route === "/api/community-rail/invite") {
+        const input = await readJson(request) ?? {};
+        if (!input || typeof input !== "object" || Array.isArray(input)) {
+          json(response, 400, { error: "Provide a valid invite request." });
+          return;
+        }
+        const currentInvite = user.communityRailInvite;
+        const active = currentInvite && Date.parse(currentInvite.expiresAt) > accountClock();
+        if (active && typeof input.token === "string" && /^[a-f0-9]{64}$/.test(input.token)
+          && tokenHash(input.token) === currentInvite.tokenHash) {
+          json(response, 200, {
+            token: input.token,
+            expiresAt: currentInvite.expiresAt,
+            verifiedSignups: user.communityRailVerifiedSignups ?? 0,
+          });
+          return;
+        }
+        limitCommunityRailInvite(request, user.id);
+        const token = randomBytes(32).toString("hex");
+        const expiresAt = new Date(accountClock() + communityRailInviteLifetimeMs).toISOString();
+        user.communityRailInvite = { tokenHash: tokenHash(token), expiresAt };
+        persist();
+        broadcastCommunityRailChanged([user.id]);
+        json(response, 201, {
+          token,
+          expiresAt,
+          verifiedSignups: user.communityRailVerifiedSignups ?? 0,
+        });
+        return;
+      }
+      if (request.method === "DELETE" && route === "/api/community-rail/invite") {
+        delete user.communityRailInvite;
+        persist();
+        broadcastCommunityRailChanged([user.id]);
+        json(response, 200, { status: "ok" });
+        return;
+      }
+      if (request.method === "POST" && route === "/api/community-rail/history") {
+        const input = await readJson(request);
+        if (!input || typeof input.dubId !== "string" || !input.dubId
+          || (input.packId !== undefined && (typeof input.packId !== "string" || !input.packId))
+          || !Number.isSafeInteger(input.revision) || input.revision < 0) {
+          json(response, 400, { error: "Provide a dub, optional pack and current history revision." });
+          return;
+        }
+        const historyRevision = Number.isSafeInteger(user.communityRailHistory?.revision)
+          && user.communityRailHistory.revision >= 0 ? user.communityRailHistory.revision : 0;
+        if (input.revision !== historyRevision) {
+          json(response, 409, {
+            error: "Recently played changed on another device. Reload before saving.",
+            history: visibleCommunityRailHistory(data, user),
+          });
+          return;
+        }
+        const dub = data.dubs.find((item) => item.id === input.dubId);
+        if (!dub || dub.draftPackId || !canAccessDub(data, dub, user)) {
+          json(response, 404, { error: "Dub not found." });
+          return;
+        }
+        if (input.packId !== undefined) {
+          const pack = data.packs.find((item) => item.id === input.packId);
+          if (!pack || !pack.dubIds?.includes(dub.id) || !canAccessPack(pack, user)) {
+            json(response, 404, { error: "Pack not found or unavailable." });
+            return;
+          }
+        }
+        const history = user.communityRailHistory ?? { revision: 0, entries: [] };
+        const identity = `${input.dubId}\u0000${input.packId ?? ""}`;
+        const entries = [
+          { dubId: input.dubId, ...(input.packId ? { packId: input.packId } : {}), playedAt: new Date(accountClock()).toISOString() },
+          ...(Array.isArray(history.entries) ? history.entries : []).filter((entry) =>
+            `${entry.dubId}\u0000${entry.packId ?? ""}` !== identity),
+        ].slice(0, communityRailHistoryLimit);
+        user.communityRailHistory = { revision: historyRevision, entries };
+        persist();
+        broadcastCommunityRailChanged([user.id]);
+        json(response, 200, { history: visibleCommunityRailHistory(data, user) });
+        return;
+      }
+      if (request.method === "DELETE" && route === "/api/community-rail/history") {
+        const history = user.communityRailHistory ?? { revision: 0, entries: [] };
+        user.communityRailHistory = { revision: history.revision + 1, entries: [] };
+        persist();
+        broadcastCommunityRailChanged([user.id]);
+        json(response, 200, { history: visibleCommunityRailHistory(data, user) });
+        return;
+      }
       if (request.method === "GET" && route === "/api/workspace") {
         json(response, 200, visibleWindowWorkspace(data, user), { "cache-control": "private, no-store" });
         return;
@@ -2737,8 +3055,8 @@ export function createApiServer({
         return;
       }
       if (request.method === "GET" && route === "/api/dubs/search") {
-        const mediaKind = url.searchParams.get("mediaKind");
-        if (mediaKind !== null && !["dub", "sample", "vocal"].includes(mediaKind)) {
+        const mediaKind = canonicalMediaKind(url.searchParams.get("mediaKind"));
+        if (mediaKind !== null && !["dub", "stems-presets", "vocal"].includes(mediaKind)) {
           json(response, 400, { error: "Choose a valid media kind." });
           return;
         }
@@ -2776,7 +3094,7 @@ export function createApiServer({
         const matchingPackDubIds = new Set(query ? data.packs
           .filter((pack) => pack.status === "published" && canAccessPack(pack, user)
             && (!mediaKind || pack.kind === mediaKind)
-            && `${pack.title} ${pack.description} ${pack.kind === "vocal" ? "Vocal Pack" : pack.kind === "sample" ? "Sample Pack" : "Dub Pack"}`.toLocaleLowerCase().includes(query))
+            && `${pack.title} ${pack.description} ${pack.kind === "vocal" ? "Vocal Pack" : pack.kind === "stems-presets" ? "Stems/Presets Pack" : "Dub Pack"}`.toLocaleLowerCase().includes(query))
           .flatMap((pack) => pack.dubIds) : []);
         const filtered = data.dubs.filter((dub) => {
           if (dub.draftPackId) return false;
@@ -2851,13 +3169,13 @@ export function createApiServer({
         const audioFileName = basename(decodeURIComponent(request.headers["x-file-name"] ?? ""));
         const extension = extname(audioFileName).toLowerCase();
         const requestedType = url.searchParams.get("type");
-        const type = ["artwork", "avatar", "banner"].includes(requestedType) ? requestedType : "audio";
-        const isImage = type !== "audio";
-        const allowedExtensions = isImage
+        const type = ["artwork", "avatar", "banner", "preset", "stem"].includes(requestedType) ? requestedType : "audio";
+        const isImage = ["artwork", "avatar", "banner"].includes(type);
+        const allowedExtensions = type === "preset" ? [".zip"] : isImage
           ? [".jpg", ".jpeg", ".png", ".webp"]
           : [".wav", ".mp3", ".ogg", ".m4a", ".aac", ".flac", ".webm"];
         if (!audioFileName || !allowedExtensions.includes(extension)) {
-          json(response, 400, { error: isImage ? "Choose a JPG, PNG, or WebP image." : "Choose a supported audio file." });
+          json(response, 400, { error: type === "preset" ? "Choose a preset ZIP." : isImage ? "Choose a JPG, PNG, or WebP image." : "Choose a supported audio file." });
           return;
         }
         const uploadId = randomUUID();
@@ -2867,11 +3185,19 @@ export function createApiServer({
           request,
           targetPath,
           isImage ? maxArtworkUploadBytes : maxAudioUploadBytes,
-          isImage ? "Image" : "Audio",
+          type === "preset" ? "Preset ZIP" : isImage ? "Image" : "Audio",
         );
         afterRollback(() => {
           if (existsSync(targetPath)) unlinkSync(targetPath);
         });
+        if (type === "preset" && !isPresetZip(targetPath, bytes)) {
+          if (existsSync(targetPath)) unlinkSync(targetPath);
+          json(response, 400, { error: "Choose a valid, non-empty preset ZIP." }); return;
+        }
+        if (type === "stem" && !bytes) {
+          unlinkSync(targetPath);
+          json(response, 400, { error: "Choose a non-empty audio stem." }); return;
+        }
         const upload = { id: uploadId, type, storedName, audioFileName, contentType: request.headers["content-type"] ?? "application/octet-stream", bytes, userId: user.id };
         data.uploads.push(upload);
         persist();
@@ -2880,8 +3206,8 @@ export function createApiServer({
       }
       if (request.method === "DELETE" && route.startsWith("/api/uploads/")) {
         const uploadId = route.slice("/api/uploads/".length);
-        if (data.packs.some((pack) => pack.ownerId === user.id && pack.artworkUploadId === uploadId)) {
-          json(response, 409, { error: "This upload is in use as pack artwork." });
+        if (data.packs.some((pack) => pack.ownerId === user.id && (pack.artworkUploadId === uploadId || pack.presetIds?.includes(uploadId)))) {
+          json(response, 409, { error: "This upload is in use by a pack." });
           return;
         }
         const uploadIndex = data.uploads.findIndex((item) => item.id === uploadId && item.userId === user.id);
@@ -3054,6 +3380,11 @@ export function createApiServer({
           json(response, 404, { error: "Dub not found." });
           return;
         }
+        if (data.packs.some((pack) => pack.bundleRequest && !pack.presetIds.length
+          && pack.dubIds.length === 1 && pack.dubIds[0] === data.dubs[dubIndex].id)) {
+          json(response, 409, { error: "Delete the bundle before deleting its last stem." });
+          return;
+        }
         const [dub] = data.dubs.splice(dubIndex, 1);
         for (const account of data.users) {
           if (account.lastPlayback?.dubId === dub.id) delete account.lastPlayback;
@@ -3078,7 +3409,7 @@ export function createApiServer({
             pack.fallbackArtworkName = data.dubs.find((item) => item.id === pack.dubIds[0])?.storedArtworkName;
           }
           pack.updatedAt = new Date().toISOString();
-          if (pack.status === "published" && pack.dubIds.length === 0) {
+          if (pack.status === "published" && pack.dubIds.length === 0 && !pack.presetIds?.length) {
             pack.status = "draft";
             pack.grants = [];
           }
@@ -3211,6 +3542,7 @@ export function createApiServer({
         persist();
         broadcastCommunity(user.id);
         broadcastCommunity(friend.id);
+        broadcastCommunityRailChanged([user.id, friend.id]);
         json(response, 200, communitySnapshot(data, user));
         return;
       }
@@ -3228,6 +3560,7 @@ export function createApiServer({
         if (friendship) {
           broadcastCommunity(user.id);
           broadcastCommunity(friendship.friendUserId);
+          broadcastCommunityRailChanged([user.id, friendship.friendUserId]);
         }
         json(response, 200, communitySnapshot(data, user));
         return;
@@ -3510,6 +3843,75 @@ export function createApiServer({
     }
   }
 
+  function communityRailSnapshot(user) {
+    const mutualFriendships = data.friendships.filter((friendship) =>
+      friendship.ownerId === user.id
+      && data.friendships.some((reciprocal) =>
+        reciprocal.ownerId === friendship.friendUserId && reciprocal.friendUserId === user.id));
+    const mutualFriends = mutualFriendships.map((friendship) =>
+      data.users.find((person) => person.id === friendship.friendUserId)).filter(Boolean);
+    return {
+      onlineFriendIds: mutualFriendships.filter((friendship) => {
+        const friend = data.users.find((person) => person.id === friendship.friendUserId);
+        return friend?.communityRailPresenceVisible !== false
+          && (socketsByUser.get(friend.id)?.size ?? 0) > 0;
+      }).map((friendship) => friendship.id),
+      sharePresence: user.communityRailPresenceVisible !== false,
+      mutualFriendUsernames: mutualFriends.map((friend) => friend.username),
+      invite: {
+        expiresAt: user.communityRailInvite && Date.parse(user.communityRailInvite.expiresAt) > accountClock()
+          ? user.communityRailInvite.expiresAt : null,
+        verifiedSignups: user.communityRailVerifiedSignups ?? 0,
+      },
+      history: visibleCommunityRailHistory(data, user),
+    };
+  }
+
+  function broadcastCommunityRailChanged(userIds) {
+    if (commitContext.getStore() && !commitContext.getStore().finished) {
+      return afterCommit(() => broadcastCommunityRailChanged(userIds));
+    }
+    const payload = JSON.stringify({ type: "community.rail-changed" });
+    for (const id of new Set(userIds)) {
+      for (const socket of socketsByUser.get(id) ?? []) {
+        if (socket.readyState !== WebSocket.OPEN) continue;
+        socket.send(payload, (error) => {
+          if (error) {
+            console.error("Community rail WebSocket delivery failed.", { code: error.code ?? error.name });
+            socket.terminate();
+          }
+        });
+      }
+    }
+  }
+
+  function broadcastCommunityRailChangedForUser(userId) {
+    const mutualUserIds = data.friendships
+      .filter((friendship) => friendship.ownerId === userId
+        && data.friendships.some((reciprocal) =>
+          reciprocal.ownerId === friendship.friendUserId && reciprocal.friendUserId === userId))
+      .map((friendship) => friendship.friendUserId);
+    broadcastCommunityRailChanged([userId, ...mutualUserIds]);
+  }
+
+  function broadcastOnlineTransition(userId) {
+    if (data.users.find((person) => person.id === userId)?.communityRailPresenceVisible === false) return;
+    broadcastCommunityRailChangedForUser(userId);
+  }
+
+  const awaitingPong = new WeakSet();
+  const socketHeartbeat = setInterval(() => {
+    for (const socket of webSocketServer.clients) {
+      if (socket.readyState !== WebSocket.OPEN) continue;
+      if (awaitingPong.has(socket)) socket.terminate();
+      else {
+        awaitingPong.add(socket);
+        socket.ping();
+      }
+    }
+  }, 30_000);
+  socketHeartbeat.unref();
+
   const handleUpgrade = (request, socket, head) => {
     const url = new URL(request.url ?? "/", "http://localhost");
     const cookies = parseCookies(request);
@@ -3531,6 +3933,7 @@ export function createApiServer({
 
     afterCommit(() => webSocketServer.handleUpgrade(request, socket, head, (webSocket) => {
       const userSockets = socketsByUser.get(user.id) ?? new Set();
+      const firstConnection = userSockets.size === 0;
       userSockets.add(webSocket);
       socketsByUser.set(user.id, userSockets);
       socketSessions.set(webSocket, sessionToken);
@@ -3540,6 +3943,7 @@ export function createApiServer({
       );
       expiryTimer.unref();
       socketExpiryTimers.set(webSocket, expiryTimer);
+      webSocket.on("pong", () => awaitingPong.delete(webSocket));
       webSocket.on("error", (error) => {
         console.error("Chat WebSocket error:", error.message);
       });
@@ -3549,10 +3953,18 @@ export function createApiServer({
           webSocket.terminate();
         }
       });
+      if (firstConnection) broadcastOnlineTransition(user.id);
       webSocket.on("close", () => {
         clearTimeout(socketExpiryTimers.get(webSocket));
         userSockets.delete(webSocket);
-        if (userSockets.size === 0) socketsByUser.delete(user.id);
+        if (userSockets.size === 0) {
+          socketsByUser.delete(user.id);
+          if (mailStopped) return;
+          if (storage) {
+            void storage.run(undefined, () => broadcastOnlineTransition(user.id)).catch((error) =>
+              console.error("Could not update online presence.", { code: error.code ?? error.name }));
+          } else broadcastOnlineTransition(user.id);
+        }
       });
     }));
   };
@@ -3573,11 +3985,13 @@ export function createApiServer({
   server.on("shutdown", () => {
     mailStopped = true;
     clearTimeout(mailTimer);
+    clearInterval(socketHeartbeat);
     closeSockets();
   });
   server.on("close", () => {
     mailStopped = true;
     clearTimeout(mailTimer);
+    clearInterval(socketHeartbeat);
     closeSockets();
     webSocketServer.close();
   });
@@ -3615,7 +4029,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } catch (error) {
     console.error("Community startup failed.", {
       code: error.code ?? error.name,
-      message: mode === "postgres" ? "Verify explicit PostgreSQL configuration, migrations, initialization and media paths." : error.message,
+      message: error.message,
     });
     process.exitCode = 1;
   }

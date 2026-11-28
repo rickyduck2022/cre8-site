@@ -46,11 +46,11 @@ export const Controller: Story = {
 };
 
 export const Sample: Story = {
-  args: { mediaKind: "sample", colorVariant: "playable" },
+  args: { mediaKind: "stems-presets", colorVariant: "playable" },
 };
 
 export const SampleController: Story = {
-  args: { mediaKind: "sample", colorVariant: "controller", onMinimizedChange: () => {} },
+  args: { mediaKind: "stems-presets", colorVariant: "controller", onMinimizedChange: () => {} },
 };
 
 export const ControllerMinimized: Story = {

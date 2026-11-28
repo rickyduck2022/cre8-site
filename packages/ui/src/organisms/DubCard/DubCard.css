@@ -5,6 +5,7 @@
   box-shadow: var(--shadow-card);
   display: grid;
   gap: 0.875rem;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   padding: 1rem;
   transition: border-color 140ms ease;

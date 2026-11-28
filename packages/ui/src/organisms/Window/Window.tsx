@@ -329,7 +329,7 @@ export function WindowGroupControl({ title, entries, members, highlighted, previ
   const playing = members.find((entry) => entry.playback?.isPlaying);
   const playback = playing?.playback ?? members.find((entry) => entry.playback)?.playback;
   const visible = members.filter((entry) => !entry.minimized);
-  const kind = members.every((entry) => entry.kind === "vocal") ? "vocal" : members.every((entry) => entry.kind === "sample") ? "sample" : members.every((entry) => entry.kind === "dub") ? "dub" : "other";
+  const kind = members.every((entry) => entry.kind === "vocal") ? "vocal" : members.every((entry) => entry.kind === "stems-presets") ? "stems-presets" : members.every((entry) => entry.kind === "dub") ? "dub" : "other";
   const controlState = (items: WindowEntry[]) => {
     if (contextHidden || contextMinimized) return "hidden";
     if (items.every((entry) => entry.minimized)) return "minimized";
@@ -398,7 +398,7 @@ export function WindowGroupControl({ title, entries, members, highlighted, previ
     {grouped && <div id={tabsId} hidden={compact && !expanded} className="window-layer__group-tabs">{entries.map((entry) => <div key={entry.id} className="window-layer__dock-entry">
       <Button variant="tertiary" size="small" className="window-layer__dock-item window-layer__restore" aria-label={`${showAll && !entry.minimized && !contextMinimized ? "Focus" : "Restore"} ${entry.title}`}
         data-tutorial-subject={entry.id}
-        data-window-kind={entry.kind === "vocal" || entry.kind === "sample" || entry.kind === "dub" ? entry.kind : "other"}
+        data-window-kind={entry.kind === "vocal" || entry.kind === "stems-presets" || entry.kind === "dub" ? entry.kind : "other"}
         data-window-state={controlState([entry])} aria-current={controlState([entry]) === "focused" ? true : undefined}
         {...activation(entry.id, () => focus(entry))}>
         {compact && showAll && <WindowVisibility focused={controlState([entry]) === "focused"} state={contextMinimized ? "Minimized with workspace" : entry.minimized ? "Minimized" : contextHidden ? "Hidden with workspace" : entry.visible ? entry.placement === "fullscreen" ? "Maximized" : "Visible" : "Inactive tab"} />}
@@ -1189,7 +1189,7 @@ export function FloatingWindowView({ windowId, groupWith, title: originalTitle, 
     } : {}),
   };
   const content = <>
-    <dialog ref={ref} data-window-kind={allGroup.length > 1 ? allGroup.every((entry) => entry.kind === "vocal") ? "vocal" : allGroup.every((entry) => entry.kind === "sample") ? "sample" : allGroup.every((entry) => entry.kind === "dub") ? "dub" : "other" : kind === "vocal" || kind === "sample" || kind === "dub" ? kind : "other"}
+    <dialog ref={ref} data-window-kind={allGroup.length > 1 ? allGroup.every((entry) => entry.kind === "vocal") ? "vocal" : allGroup.every((entry) => entry.kind === "stems-presets") ? "stems-presets" : allGroup.every((entry) => entry.kind === "dub") ? "dub" : "other" : kind === "vocal" || kind === "stems-presets" || kind === "dub" ? kind : "other"}
       data-workspace-context={kind === "workspace" && titleId.startsWith("workspace:") ? titleId.slice(10) : undefined}
       data-tutorial-subject={windowId}
       data-window-drop-target={!mobile && minimized && !minimizedGroupHidden ? titleId : undefined}
