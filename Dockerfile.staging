@@ -6,7 +6,7 @@ RUN apt-get update \
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-ENV NODE_ENV="production"
+ENV NODE_ENV="development"
 ENV FFMPEG_PATH="/usr/bin/ffmpeg"
 
 RUN corepack enable && corepack prepare pnpm@9.15.4 --activate

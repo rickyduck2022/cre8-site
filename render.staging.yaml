@@ -13,7 +13,7 @@ services:
     maxShutdownDelaySeconds: 90
     envVars:
       - key: NODE_ENV
-        value: production
+        value: development
       - key: SPIKE_STAGING_ACK
         value: isolated-synthetic-only
       - key: SPIKE_RUN_ID

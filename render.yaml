@@ -9,12 +9,13 @@ services:
     autoDeploy: true
     envVars:
       - key: NODE_ENV
-        value: production
+        value: development
       - key: ADMIN_USERNAMES
         value: admin
       - key: ADMIN_SEED_USERNAME
         value: admin
       - key: ADMIN_SEED_PASSWORD
+        value: admin
         sync: false
     disk:
       name: cre8-data
