@@ -93,7 +93,9 @@ async function startProduction(t, image) {
   const name = `cre8-startup-${randomUUID()}`;
   const env = { ...process.env, NODE_ENV: "production", PORT: String(port), API_HOST: "0.0.0.0",
     COMMUNITY_STORAGE: "postgres", COMMUNITY_DATABASE_NAME: config.name, COMMUNITY_DATABASE_URL: config.connectionString,
-    COMMUNITY_MEDIA_DIRECTORY: join(directory, "audio"), ADMIN_SEED_USERNAME: "", ADMIN_SEED_PASSWORD: "" };
+    COMMUNITY_MEDIA_DIRECTORY: join(directory, "audio") };
+  delete env.ADMIN_SEED_USERNAME;
+  delete env.ADMIN_SEED_PASSWORD;
   const child = image
     ? spawn("docker", ["run", "--rm", "--name", name, "--network", "host", "-v", `${directory}:/var/data`,
       "-e", "PORT", "-e", "COMMUNITY_STORAGE", "-e", "COMMUNITY_DATABASE_NAME", "-e", "COMMUNITY_DATABASE_URL", image], { env })
