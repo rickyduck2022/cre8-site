@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { createCommunityPostgres, readCommunityDatabaseConfig, validateCommunityState } from "../src/communityPostgres.mjs";
+import { createCommunityPostgres, readCommunityDatabaseConfig, readCommunityMigration, validateCommunityState } from "../src/communityPostgres.mjs";
 import { createSeedState, normalizeCommunityData } from "../src/server.mjs";
 import { createHash } from "node:crypto";
 import { inspectImport } from "../scripts/community-postgres.mjs";
@@ -71,6 +71,7 @@ test("community migration upgrades recognized v7–v11 checksums and rolls back 
     const storage = createCommunityPostgres({ name: "cre8_community_test_migration", connectionString: "postgres://localhost/cre8_community_test_migration" });
     const queries = [];
     let storedVersion = version;
+    let storedChecksum = known ? previousChecksum : "unrecognized";
     storage.pool.connect = async () => ({
       query: async (sql, values) => {
         queries.push({ sql, values });
@@ -81,7 +82,8 @@ test("community migration upgrades recognized v7–v11 checksums and rolls back 
           if (constraint && storedVersion !== Number(constraint[1])) throw new Error("Existing metadata violates the new schema constraint.");
         }
         if (sql.includes("to_regnamespace")) return { rows: [{ namespace: "cre8_community" }] };
-        if (sql.startsWith("SELECT * FROM cre8_community.metadata")) return { rows: [{ data_schema: version, migration_checksum: known ? previousChecksum : "unrecognized", initialized: true }] };
+        if (sql.startsWith("UPDATE cre8_community.metadata SET migration_checksum")) storedChecksum = values[0];
+        if (sql.startsWith("SELECT * FROM cre8_community.metadata")) return { rows: [{ data_schema: storedVersion, migration_checksum: storedChecksum, initialized: true }] };
         if (sql.startsWith("SELECT collection, position, payload")) return { rows: [
           { collection: "packs", position: 0, payload: { kind: "sample", status: "published", distribution: version === 11 ? "private" : "worldwide", dubIds: ["stem", "vocal"], grants: [{ userId: "friend" }] } },
           { collection: "dubs", position: 0, payload: { id: "stem", distribution: version === 11 ? "private" : "worldwide" } },
@@ -141,6 +143,80 @@ test("community migration upgrades recognized v7–v11 checksums and rolls back 
       }
     } finally { await storage.close(); }
   }
+});
+
+test("migration refuses to commit if its final metadata still has the legacy checksum", async () => {
+  const migration = await readCommunityMigration();
+  const storage = createCommunityPostgres({ name: "cre8_community_test_final", connectionString: "postgres://localhost/cre8_community_test_final" });
+  const queries = [];
+  storage.pool.connect = async () => ({
+    async query(sql) {
+      queries.push(sql);
+      if (sql.includes("to_regnamespace")) return { rows: [{ namespace: "cre8_community" }] };
+      if (sql.startsWith("SELECT * FROM cre8_community.metadata")) return { rows: [{
+        data_schema: 11, migration_checksum: migration.privateSamplesChecksum, initialized: true,
+      }] };
+      return { rows: [] };
+    },
+    release() {},
+  });
+  try {
+    await assert.rejects(storage.migrate(), /mismatch/);
+    assert.equal(queries.at(-1), "ROLLBACK");
+    assert.equal(queries.includes("COMMIT"), false);
+  } finally { await storage.close(); }
+});
+
+test("existing community adoption validates before initialization and is repeatable without rewriting records", async () => {
+  const { checksum } = await readCommunityMigration();
+  for (const invalid of [false, true]) {
+    const initial = createSeedState();
+    if (invalid) initial.users[0].passwordHash = "invalid";
+    const storage = createCommunityPostgres({ name: "cre8_community_test_adopt", connectionString: "postgres://localhost/cre8_community_test_adopt" });
+    const queries = [];
+    let initialized = false;
+    storage.pool.connect = async () => ({
+      async query(sql) {
+        queries.push(sql);
+        if (sql.includes("to_regnamespace")) return { rows: [{ namespace: "cre8_community" }] };
+        if (sql.startsWith("SELECT * FROM cre8_community.metadata")) return { rows: [{
+          data_schema: 12, migration_checksum: checksum, initialized, revision: "0",
+        }] };
+        if (sql.startsWith("SELECT collection, payload")) return { rows: Object.entries(initial)
+          .filter(([, value]) => Array.isArray(value)).flatMap(([collection, records]) => records.map((payload) => ({ collection, payload }))) };
+        if (sql.startsWith("UPDATE cre8_community.metadata SET initialized")) initialized = true;
+        return { rows: [] };
+      },
+      release() {},
+    });
+    try {
+      if (invalid) {
+        await assert.rejects(storage.adoptExisting("existing-records-backup-verified"), /existing password hashes/);
+        assert.equal(initialized, false);
+        assert.equal(queries.at(-1), "ROLLBACK");
+      } else {
+        assert.equal((await storage.adoptExisting("existing-records-backup-verified")).alreadyInitialized, false);
+        assert.equal((await storage.adoptExisting("existing-records-backup-verified")).alreadyInitialized, true);
+        assert.equal((await storage.check()).initialized, true);
+        assert.equal(queries.filter((sql) => sql.startsWith("UPDATE cre8_community.metadata SET initialized")).length, 1);
+      }
+      assert.equal(queries.some((sql) => /INSERT|DELETE|TRUNCATE/.test(sql)), false);
+    } finally { await storage.close(); }
+  }
+});
+
+test("adoption requires acknowledgement before connecting even in production", async () => {
+  const storage = createCommunityPostgres({ name: "cre8_community_test_adopt", connectionString: "postgres://localhost/cre8_community_test_adopt" });
+  storage.pool.connect = async () => { assert.fail("Must not connect without acknowledgement."); };
+  try { await assert.rejects(storage.adoptExisting(), /COMMUNITY_ADOPT_ACK/); }
+  finally { await storage.close(); }
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/community-postgres.mjs", import.meta.url)), "adopt-existing"], {
+    encoding: "utf8", timeout: 5000,
+    env: { ...process.env, NODE_ENV: "production", COMMUNITY_ADOPT_ACK: "", COMMUNITY_DATABASE_URL: "postgres://unreachable.invalid/test" },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /COMMUNITY_ADOPT_ACK/);
+  assert.doesNotMatch(result.stderr, /ENOTFOUND|ECONNREFUSED/);
 });
 
 test("synthetic community seed refuses production and remote databases before connecting", () => {

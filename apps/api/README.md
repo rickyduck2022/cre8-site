@@ -183,14 +183,36 @@ pnpm.cmd --filter @craft/api db:migrate
 ```
 
 The migration refuses a database containing other tables on first creation.
-Subsequent runs verify the migration checksum. Recognized v7/v8/v9 schemas upgrade
-transactionally to v10 (group conversations, private accounts, versioned
-sessions and exclusive A-List visibility); unknown checksums are rejected.
-Stop application writers and take a verified backup before this explicit upgrade.
-It does not import or seed
-records, and startup refuses an uninitialized database. Normal `DATABASE_URL`
+Subsequent runs verify the migration checksum. Recognized v7-v11 schemas upgrade
+transactionally to v12, preserving identities, password hashes, sessions and
+grants while applying the versioned account, audience and Stems/Presets changes.
+Historical migration files and checksum inputs must not be edited.
+PostgreSQL startup runs the same migration before its strict integrity check.
+Take a verified database/media backup and stop other writers before the first
+upgrade. Migration does not import, seed or infer initialization from record count.
+An already initialized database remains initialized; an uninitialized database
+still refuses startup. Normal `DATABASE_URL`
 and `SPIKE_DATABASE_URL` are never used as fallbacks. The A/B fixtures and
 health-only staging Blueprint are separate and cannot initialize this mode.
+
+For **existing records without initialization metadata**, use explicit adoption
+after verifying the backup and stopping writers:
+
+```powershell
+$env:COMMUNITY_ADOPT_ACK = "existing-records-backup-verified"
+pnpm.cmd --filter @craft/api db:adopt-existing
+Remove-Item Env:COMMUNITY_ADOPT_ACK
+pnpm.cmd --filter @craft/api db:check
+```
+
+Adoption upgrades recognized schemas and validates the complete stored domain
+state in one transaction before setting `initialized=true`. Invalid records,
+unknown checksums and empty databases are refused, with all changes rolled back.
+It does not reseed, import JSON, change passwords or touch media. Repeating it
+against valid initialized records is safe. Empty databases still require an
+explicit import/bootstrap. `db:check` is read-only, reports metadata and collection
+counts without payloads, and exits nonzero on failed integrity or initialization.
+`db:verify-assets` checks the exact migration loader without database credentials.
 
 For **disposable local validation only**, outside `NODE_ENV=production`:
 
@@ -259,8 +281,10 @@ For a future approved isolated Render test, use the normal application image,
 not the health-only [staging Blueprint](../../render.staging.yaml), and configure
 the explicit `COMMUNITY_*` settings above. Migrate/initialize the dedicated
 database before enabling the mode. Files remain on that service's own persistent
-disk. Use a migration role for DDL and a restricted runtime role for record,
-metadata and session access; do not use a shared database or weaken remote TLS.
+disk. Automatic startup upgrades require the configured role to own the dedicated
+schema objects or have the necessary DDL privileges, in addition to record,
+metadata and session access. Do not grant superuser, use a shared database or
+weaken remote TLS. Initialization still requires explicit approval.
 Remove/rotate public demo accounts before public operation.
 
 ### Transaction guarantees and remaining limits
@@ -581,6 +605,115 @@ requires a paid web-service instance. A service with a persistent disk runs as
 a single instance, and Render briefly takes it offline during deploys to avoid
 concurrent disk access. See Render's [persistent disk limitations](https://render.com/docs/disks#disk-limitations-and-considerations).
 
+### PostgreSQL release/recovery on Render
+
+Keep recent application changes and fix forward on `main`. `5ae86ab` is a
+historical v7-compatible release, not proof of the last successful Render
+deployment. Record the actual previously successful SHA in Render's Deploys
+history. Do not deploy a v7-only binary against a database upgraded to v12;
+a database downgrade requires a deliberately restored matching database/media
+backup, not a Git revert.
+
+All six SQL files and both JS migration helpers are tracked under `apps/api/src`
+and copied into the runtime image. `.dockerignore` does not exclude them.
+Docker runs the shared asset-verification CLI during its runtime build, failing
+if a required file is missing. A service running an older SHA will not acquire
+new files just by restarting.
+
+1. Confirm the service repository is `rickyduck2022/cre8-site`, linked branch is
+   `main`, and disk mount is `/var/data`. Back up PostgreSQL **and**
+   `/var/data/audio`, verify restoreability, and stop other writers. Do not purge
+   or seed existing records.
+2. Set the effective service environment to `NODE_ENV=production`,
+   `COMMUNITY_STORAGE=postgres`, the exact dedicated `COMMUNITY_DATABASE_NAME`,
+   its secret `COMMUNITY_DATABASE_URL` using verified TLS, and
+   `COMMUNITY_MEDIA_DIRECTORY=/var/data/audio`. The Blueprint and Docker now
+   default to production; existing dashboard overrides must also be changed.
+   Keep `ADMIN_USERNAMES` as the authorization allowlist. Configure
+   `ADMIN_SEED_USERNAME`/`ADMIN_SEED_PASSWORD` together only when explicitly
+   creating an administrator; no demo seed password is supplied by the Blueprint.
+   Existing passwords are never overwritten by seeding.
+3. Review and commit the fix, then wait for the **Community PostgreSQL and
+   production image** GitHub Actions workflow to pass. It uses disposable
+   PostgreSQL databases, tests real v7-v12 upgrades/adoption and rollback, builds
+   Docker, and checks production listening, login and Secure cookies.
+4. Deploy the reviewed SHA. Initialized databases upgrade automatically.
+   Nonempty uninitialized databases fail closed until the following explicit
+   command is run from the **new image** in the service shell, or from a trusted
+   operator checkout with the same reviewed SHA and approved database connection:
+
+   ```sh
+   node apps/api/scripts/community-postgres.mjs verify-assets
+   # Optional explicit upgrade; startup/adoption run the same migration.
+   node apps/api/scripts/community-postgres.mjs migrate
+   COMMUNITY_ADOPT_ACK=existing-records-backup-verified node apps/api/scripts/community-postgres.mjs adopt-existing
+   node apps/api/scripts/community-postgres.mjs check
+   ```
+
+   Adoption is only needed when initialization is missing. If the failed service
+   has no shell, use the operator checkout and the equivalent PowerShell commands
+   above. Inject connection secrets separately, never as command arguments.
+5. Confirm `data_schema=12`, `initialized=true`, a matching migration checksum,
+   preserved collection counts and the existing accounts. Restart/redeploy the
+   same reviewed SHA if adoption followed a failed startup. Look for
+   `cre8 server listening on http://0.0.0.0:<PORT>`, then check HTTPS
+   `/api/health`, existing login and uploaded media. Verify Render's deployed SHA
+   against `git rev-parse HEAD`.
+
+Review/stage only the files changed by this fix:
+
+```powershell
+git status --short
+git diff --check
+git ls-files apps\api\src\*.sql apps\api\src\*Migration.mjs
+node --test apps\api\test\community-postgres.test.mjs
+pnpm.cmd --filter @craft/api db:verify-assets
+pnpm.cmd --filter @craft/api build
+git add Dockerfile render.yaml apps\api\package.json apps\api\src\communityPostgres.mjs apps\api\src\server.mjs apps\api\scripts\community-postgres.mjs apps\api\test\community-postgres.test.mjs apps\api\integration\community-migration.integration.mjs apps\api\README.md .github\workflows\community-postgres.yml
+git diff --cached --check
+git diff --cached --stat
+git commit -m "fix: migrate and validate PostgreSQL before production startup" -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+git push origin main
+git rev-parse HEAD
+```
+
+With an explicitly configured **disposable loopback**
+`cre8_community_test_*` database only, run `pnpm.cmd --filter @craft/api db:test`
+and `pnpm.cmd --filter @craft/api db:test:migrations`. These suites create
+failure-injection objects and destroy test schemas; never use a live database.
+Set `COMMUNITY_TEST_IMAGE` to a locally built image tag to include the Linux
+Docker smoke test (it uses host networking). CI uses separate databases for the
+API compatibility suite and destructive migration suite.
+
+### Deploying without paid workspace webhooks
+
+- **GitHub App:** [install/configure Render](https://github.com/apps/render/installations/new)
+  and include `rickyduck2022/cre8-site` in Repository access. Connect the Git
+  Deployment Credential in Render Account Settings, then select the correct
+  credential/repository/`main` in service Settings. Use **After CI Checks Pass**
+  once the workflow is enabled, or **On Commit** for native auto-deploys.
+- **Manual:** service Deploys -> Manual Deploy -> **Deploy latest commit**.
+  Use **Clear build cache & deploy** if artifacts are stale. **Deploy a specific
+  commit** pins a reviewed SHA and disables auto-deploys; re-enable them
+  deliberately afterward. **Restart service** does not fetch new Git changes.
+- **Service deploy hook:** service Settings -> Deploy -> Deploy Hook. Store the
+  URL as a secret, not in source or chat. With the URL injected into
+  `RENDER_DEPLOY_HOOK_URL`, trigger a reviewed SHA from PowerShell:
+
+  ```powershell
+  $sha = git rev-parse HEAD
+  Invoke-RestMethod -Method Post -Uri "$($env:RENDER_DEPLOY_HOOK_URL)&ref=$sha"
+  ```
+
+  A successful hook request means deploy started/queued, not that the deployment
+  passed health checks. The new workflow validates only; it does not deploy or
+  require a deploy-hook secret.
+
+Git-provider integration and service deploy hooks are separate from paid
+workspace event webhooks. See Render's [Git provider setup](https://render.com/docs/git-provider),
+[manual/automatic deploys](https://render.com/docs/deploys), and
+[deploy hooks](https://render.com/docs/deploy-hooks).
+
 The demo is intentionally file-backed and single-process; do not use it as a
 production service for public users or sensitive data. It has no automated
 backups beyond Render's disk snapshots. For a production launch, replace the
@@ -652,7 +785,8 @@ There is no Public A-List option; attempts to set `aListPublic: true` return 400
 The deprecated response field remains false. Schema v10 makes existing public
 A-List files, packs and draft audiences exclusive without changing release IDs,
 media, account approvals or approval history. JSON upgrades at initialization;
-PostgreSQL requires the explicit migration above. Previously downloaded files
+PostgreSQL upgrades recognized schemas transactionally before startup checks.
+Previously downloaded files
 cannot be recalled.
 Worldwide dubs offer **Share externally / Copy link** in
 the sharing dialog, including when there are no friends to send to. Links use
@@ -684,12 +818,12 @@ Schema v11 makes existing Worldwide and A-List Stems/Presets packs and their
 sample files private, and updates existing drafts. Separately released vocals
 in those packs retain their own audiences, including any A-List restriction.
 Existing explicit grants are preserved; public links and A-List membership
-alone no longer grant pack access. JSON upgrades at startup. PostgreSQL
-requires `pnpm.cmd --filter @craft/api db:migrate` before starting the new API.
+alone no longer grant pack access. JSON upgrades at startup. PostgreSQL runs the
+same versioned migrations at startup; `db:migrate` remains available explicitly.
 
 Schema v12 renames stored pack and track kinds to `stems-presets`, preserving
-IDs, message attachments, and grants. JSON upgrades at startup; run the same
-explicit PostgreSQL migration command before deploying against an existing store.
+IDs, message attachments, and grants. JSON and recognized PostgreSQL schemas
+upgrade at startup; uninitialized PostgreSQL records require explicit adoption.
 The legacy `sample` kind is still accepted as an API input; responses use the
 canonical kind.
 

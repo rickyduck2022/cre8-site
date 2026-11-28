@@ -3,7 +3,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, isAbsolute, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { createCommunityPostgres, readCommunityDatabaseConfig, validateCommunityState } from "../src/communityPostgres.mjs";
+import { createCommunityPostgres, readCommunityDatabaseConfig, readCommunityMigration, validateCommunityState } from "../src/communityPostgres.mjs";
 import { createSeedState, normalizeCommunityData } from "../src/server.mjs";
 
 export async function inspectImport(source, mediaDirectory) {
@@ -42,10 +42,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   let storage;
   try {
     const command = process.argv[2];
-    if (!["migrate", "seed-synthetic", "inspect-import", "import"].includes(command)) {
-      throw new Error("Use migrate, seed-synthetic, inspect-import or import.");
+    if (!["migrate", "check", "verify-assets", "adopt-existing", "seed-synthetic", "inspect-import", "import"].includes(command)) {
+      throw new Error("Use migrate, check, verify-assets, adopt-existing, seed-synthetic, inspect-import or import.");
     }
-    if (command === "inspect-import" || command === "import") {
+    if (command === "adopt-existing" && process.env.COMMUNITY_ADOPT_ACK !== "existing-records-backup-verified") {
+      throw new Error("Adoption requires COMMUNITY_ADOPT_ACK=existing-records-backup-verified, a verified backup and stopped writers.");
+    }
+    if (command === "verify-assets") {
+      const { files, checksum } = await readCommunityMigration();
+      console.info("Community migration assets verified.", { files, data_schema: 12, migration_checksum: checksum });
+    } else if (command === "inspect-import" || command === "import") {
       const source = process.env.COMMUNITY_IMPORT_PATH;
       const mediaDirectory = process.env.COMMUNITY_MEDIA_DIRECTORY;
       if (!source || !mediaDirectory) throw new Error("COMMUNITY_IMPORT_PATH and COMMUNITY_MEDIA_DIRECTORY are required.");
@@ -65,6 +71,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       if (command === "migrate") {
         await storage.migrate();
         console.info("Community PostgreSQL schema migrated; no records imported or seeded.");
+      } else if (command === "check") {
+        console.info("Community PostgreSQL integrity check passed.", await storage.check());
+      } else if (command === "adopt-existing") {
+        console.info("Community existing records validated and initialized; no records seeded.", await storage.adoptExisting(process.env.COMMUNITY_ADOPT_ACK));
       } else {
         if (process.env.NODE_ENV === "production" || process.env.COMMUNITY_SYNTHETIC_ACK !== "disposable-local-only"
           || !["localhost", "127.0.0.1", "[::1]"].includes(new URL(config.connectionString).hostname)) {

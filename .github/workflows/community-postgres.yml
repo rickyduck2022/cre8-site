@@ -1,0 +1,62 @@
+name: Community PostgreSQL and production image
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-ci-only
+          POSTGRES_DB: cre8_community_test_api
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      COMMUNITY_STORAGE: postgres
+      COMMUNITY_DATABASE_NAME: cre8_community_test_api
+      COMMUNITY_DATABASE_URL: postgres://postgres:disposable-ci-only@localhost:5432/cre8_community_test_api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: |
+          corepack enable
+          corepack prepare pnpm@9.15.4 --activate
+          pnpm install --frozen-lockfile
+      - name: Unit checks and tracked migration assets
+        run: |
+          node --test apps/api/test/community-postgres.test.mjs
+          pnpm --filter @craft/api db:verify-assets
+          git ls-files --error-unmatch apps/api/src/community-postgres.sql apps/api/src/community-postgres-v{8,9,10,11,12}.sql apps/api/src/privateSamplesMigration.mjs apps/api/src/stemsPresetsMigration.mjs
+      - name: Real PostgreSQL API compatibility
+        run: pnpm --filter @craft/api db:test
+      - name: Create a separate destructive migration test database
+        run: |
+          node --input-type=module -e 'import pg from "./apps/api/node_modules/pg/lib/index.js"; const c = new pg.Client({connectionString: process.env.COMMUNITY_DATABASE_URL}); await c.connect(); try { await c.query("CREATE DATABASE cre8_community_test_migrations"); } finally { await c.end(); }'
+      - name: Build production image
+        run: docker build --tag cre8-community-ci .
+      - name: Real legacy migrations, adoption and production image
+        env:
+          COMMUNITY_DATABASE_NAME: cre8_community_test_migrations
+          COMMUNITY_DATABASE_URL: postgres://postgres:disposable-ci-only@localhost:5432/cre8_community_test_migrations
+          COMMUNITY_TEST_IMAGE: cre8-community-ci
+        run: node --test apps/api/integration/community-migration.integration.mjs

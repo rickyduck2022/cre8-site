@@ -175,7 +175,7 @@ export function validateCommunityState(data) {
   }
 }
 
-async function migration() {
+export async function readCommunityMigration() {
   const sql = (await readFile(new URL("./community-postgres.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
   const upgrade = (await readFile(new URL("./community-postgres-v8.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
   const accountUpgrade = (await readFile(new URL("./community-postgres-v9.sql", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
@@ -186,7 +186,10 @@ async function migration() {
   const stemsMigration = (await readFile(new URL("./stemsPresetsMigration.mjs", import.meta.url), "utf8")).replace(/\r\n?/g, "\n");
   const v10 = sql + upgrade + accountUpgrade + audienceUpgrade;
   const v11 = v10 + samplesUpgrade + samplesMigration;
-  return { sql, upgrade, accountUpgrade, audienceUpgrade, samplesUpgrade, stemsUpgrade, previousChecksum: createHash("sha256").update(sql).digest("hex"),
+  return { files: ["community-postgres.sql", "community-postgres-v8.sql", "community-postgres-v9.sql",
+    "community-postgres-v10.sql", "community-postgres-v11.sql", "privateSamplesMigration.mjs",
+    "community-postgres-v12.sql", "stemsPresetsMigration.mjs"],
+    sql, upgrade, accountUpgrade, audienceUpgrade, samplesUpgrade, stemsUpgrade, previousChecksum: createHash("sha256").update(sql).digest("hex"),
     groupChecksum: createHash("sha256").update(sql + upgrade).digest("hex"),
     accountChecksum: createHash("sha256").update(sql + upgrade + accountUpgrade).digest("hex"),
     audienceChecksum: createHash("sha256").update(v10).digest("hex"),
@@ -222,15 +225,17 @@ export function createCommunityPostgres(config, { logger = console } = {}) {
     set(token, session) { state().sessions.set(hashToken(token), session); },
     delete(token) { if (typeof token === "string") state().sessions.delete(hashToken(token)); },
   };
-  async function check(client, { allowEmpty = false } = {}) {
-    const { checksum } = await migration();
-    const { rows } = await client.query("SELECT * FROM cre8_community.metadata WHERE singleton = true FOR UPDATE");
-    if (rows.length !== 1 || rows[0].migration_checksum !== checksum || rows[0].data_schema !== 12
-      || (!allowEmpty && !rows[0].initialized)) {
-      throw new Error("Community database schema/checksum mismatch or missing explicit initialization.");
+    async function check(client, { allowEmpty = false } = {}) {
+      const { checksum } = await readCommunityMigration();
+      const { rows } = await client.query("SELECT * FROM cre8_community.metadata WHERE singleton = true FOR UPDATE");
+      if (rows.length !== 1 || rows[0].migration_checksum !== checksum || rows[0].data_schema !== 12) {
+        throw new Error("Community database schema/checksum mismatch. Run the reviewed db:migrate command; unknown checksums require investigation.");
+      }
+      if (!allowEmpty && !rows[0].initialized) {
+        throw new Error("Community database is missing explicit initialization. Use db:adopt-existing for validated existing records, or an explicit import for an empty database.");
+      }
+      return rows[0];
     }
-    return rows[0];
-  }
   async function writeCollections(client, data, original) {
     for (const key of communityCollections) {
       const encoded = JSON.stringify(data[key]);
@@ -241,64 +246,105 @@ export function createCommunityPostgres(config, { logger = console } = {}) {
       [key, encoded]);
     }
   }
+  async function readState(client) {
+    const data = { schemaVersion: 12 };
+    for (const key of communityCollections) data[key] = [];
+    const result = await client.query("SELECT collection, payload FROM cre8_community.records ORDER BY collection, position");
+    for (const { collection, payload } of result.rows) {
+      if (!communityCollections.includes(collection)) throw new Error("Community database contains an unsupported collection.");
+      data[collection].push(payload);
+    }
+    return data;
+  }
+  async function migrateSchema(client) {
+    await client.query("SELECT pg_advisory_xact_lock(794821010)");
+    const existing = await client.query("SELECT to_regnamespace('cre8_community') AS namespace");
+    const migration = await readCommunityMigration();
+    if (!existing.rows[0].namespace) {
+      const foreign = await client.query("SELECT tablename FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND schemaname NOT LIKE 'pg_toast%'");
+      if (foreign.rowCount) throw new Error("Refusing to initialize community storage in a database containing other tables.");
+      for (const sql of [migration.sql, migration.upgrade, migration.accountUpgrade, migration.audienceUpgrade, migration.samplesUpgrade, migration.stemsUpgrade]) {
+        await client.query(sql);
+      }
+      await client.query("INSERT INTO cre8_community.metadata(singleton, migration_checksum, data_schema) VALUES (true, $1, 12)", [migration.checksum]);
+    } else {
+      const { rows } = await client.query("SELECT * FROM cre8_community.metadata WHERE singleton = true FOR UPDATE");
+      const version = rows[0]?.data_schema;
+      const legacyChecksums = new Map([[7, migration.previousChecksum], [8, migration.groupChecksum],
+        [9, migration.accountChecksum], [10, migration.audienceChecksum], [11, migration.privateSamplesChecksum]]);
+      if (rows.length === 1 && legacyChecksums.has(version) && legacyChecksums.get(version) === rows[0].migration_checksum) {
+        // v9 updates both group constraints without imposing v8 on the existing v7 row.
+        if (version < 9) await client.query(migration.accountUpgrade);
+        if (version < 10) await client.query(migration.audienceUpgrade);
+        const releases = await client.query("SELECT collection, position, payload FROM cre8_community.records WHERE collection IN ('dubs', 'packs')");
+        const data = { dubs: [], packs: [] };
+        const originals = releases.rows.map(({ collection, payload }) => {
+          data[collection].push(payload);
+          return JSON.stringify(payload);
+        });
+        if (version < 11) migratePrivateSamples(data);
+        migrateStemsPresets(data);
+        for (const [index, { collection, position, payload }] of releases.rows.entries()) {
+          const encoded = JSON.stringify(payload);
+          if (encoded !== originals[index]) {
+            await client.query("UPDATE cre8_community.records SET payload = $3::jsonb WHERE collection = $1 AND position = $2", [collection, position, encoded]);
+          }
+        }
+        if (version < 11) await client.query(migration.samplesUpgrade);
+        await client.query(migration.stemsUpgrade);
+        await client.query("UPDATE cre8_community.metadata SET migration_checksum = $1, revision = revision + 1", [migration.checksum]);
+      }
+    }
+    return check(client, { allowEmpty: true });
+  }
+  async function migrationTransaction(work) {
+    const client = await pool.connect();
+    let discard = false;
+    try {
+      await client.query("BEGIN");
+      const result = await work(client);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      try { await client.query("ROLLBACK"); } catch (rollbackError) {
+        discard = true;
+        logger.error("Community migration transaction rollback failed.", { code: rollbackError.code ?? rollbackError.name });
+      }
+      throw error;
+    } finally { client.release(discard); }
+  }
   const storage = {
     pool, data, sessions,
     markDirty() { state().dirty = true; },
     async migrate() {
-      const client = await pool.connect();
-      try {
-        await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(794821010)");
-        const existing = await client.query("SELECT to_regnamespace('cre8_community') AS namespace");
-        if (!existing.rows[0].namespace) {
-          const foreign = await client.query("SELECT tablename FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND schemaname NOT LIKE 'pg_toast%'");
-          if (foreign.rowCount) throw new Error("Refusing to initialize community storage in a database containing other tables.");
-          const { sql, upgrade, accountUpgrade, audienceUpgrade, samplesUpgrade, stemsUpgrade, checksum } = await migration();
-          await client.query(sql);
-          await client.query(upgrade);
-          await client.query(accountUpgrade);
-          await client.query(audienceUpgrade);
-          await client.query(samplesUpgrade);
-          await client.query(stemsUpgrade);
-          await client.query("INSERT INTO cre8_community.metadata(singleton, migration_checksum, data_schema) VALUES (true, $1, 12)", [checksum]);
-        } else {
-          const { accountUpgrade, audienceUpgrade, samplesUpgrade, stemsUpgrade, previousChecksum, groupChecksum, accountChecksum, audienceChecksum, privateSamplesChecksum, checksum } = await migration();
-          const { rows } = await client.query("SELECT * FROM cre8_community.metadata WHERE singleton = true FOR UPDATE");
-          const version = rows[0]?.data_schema;
-          const legacyChecksums = new Map([[7, previousChecksum], [8, groupChecksum], [9, accountChecksum], [10, audienceChecksum], [11, privateSamplesChecksum]]);
-          if (rows.length === 1 && legacyChecksums.get(version) === rows[0].migration_checksum && legacyChecksums.has(version)) {
-            if (version < 9) await client.query(accountUpgrade);
-            if (version < 10) await client.query(audienceUpgrade);
-            const releases = await client.query("SELECT collection, position, payload FROM cre8_community.records WHERE collection IN ('dubs', 'packs')");
-            const data = { dubs: [], packs: [] };
-            const originals = releases.rows.map(({ collection, payload }) => {
-              data[collection].push(payload);
-              return JSON.stringify(payload);
-            });
-            if (version < 11) migratePrivateSamples(data);
-            migrateStemsPresets(data);
-            for (const [index, { collection, position, payload }] of releases.rows.entries()) {
-              const encoded = JSON.stringify(payload);
-              if (encoded !== originals[index]) {
-                await client.query("UPDATE cre8_community.records SET payload = $3::jsonb WHERE collection = $1 AND position = $2", [collection, position, encoded]);
-              }
-            }
-            if (version < 11) await client.query(samplesUpgrade);
-            await client.query(stemsUpgrade);
-            await client.query("UPDATE cre8_community.metadata SET migration_checksum = $1, revision = revision + 1", [checksum]);
-          } else await check(client, { allowEmpty: true });
-        }
-        await client.query("COMMIT");
-      } catch (error) {
-        try { await client.query("ROLLBACK"); } catch (rollbackError) {
-          logger.error("Community migration rollback failed.", { code: rollbackError.code ?? rollbackError.name });
-          client.release(true);
-          throw error;
-        }
-        client.release();
-        throw error;
+      await migrationTransaction(migrateSchema);
+    },
+    async check() {
+      return migrationTransaction(async (client) => {
+        const metadata = await check(client);
+        const data = await readState(client);
+        validateCommunityState(data);
+        return { data_schema: metadata.data_schema, initialized: metadata.initialized,
+          migration_checksum: metadata.migration_checksum, revision: metadata.revision,
+          counts: Object.fromEntries(communityCollections.map((key) => [key, data[key].length])) };
+      });
+    },
+    async adoptExisting(acknowledgement) {
+      if (acknowledgement !== "existing-records-backup-verified") {
+        throw new Error("Adoption requires COMMUNITY_ADOPT_ACK=existing-records-backup-verified, a verified backup and stopped writers.");
       }
-      client.release();
+      return migrationTransaction(async (client) => {
+        const metadata = await migrateSchema(client);
+        const data = await readState(client);
+        if (!data.users.length) throw new Error("Community adoption requires existing accounts; empty databases need explicit import/bootstrap.");
+        validateCommunityState(data);
+        if (!metadata.initialized) {
+          await client.query("UPDATE cre8_community.metadata SET initialized = true, revision = revision + 1 WHERE singleton = true");
+        }
+        await check(client);
+        return { alreadyInitialized: metadata.initialized,
+          counts: Object.fromEntries(communityCollections.map((key) => [key, data[key].length])) };
+      });
     },
     async initialize(initial) {
       validateCommunityState(initial);

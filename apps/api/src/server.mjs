@@ -4004,6 +4004,7 @@ export async function createPostgresApiServer(options = {}) {
   const { createCommunityPostgres, readCommunityDatabaseConfig } = await import("./communityPostgres.mjs");
   const storage = options.storage ?? createCommunityPostgres(readCommunityDatabaseConfig());
   try {
+    await storage.migrate();
     await storage.run(undefined, () => {
       seedAdministrator(storage.data, undefined,
         validateAdminSeed(options.adminSeed ?? { username: process.env.ADMIN_SEED_USERNAME, password: process.env.ADMIN_SEED_PASSWORD }),
