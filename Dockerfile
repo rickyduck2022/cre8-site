@@ -23,7 +23,7 @@ ENV FFMPEG_PATH="/usr/bin/ffmpeg"
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-ENV NODE_ENV="production"
+ENV NODE_ENV="development"
 ENV COMMUNITY_DATA_PATH="/var/data/community.json"
 ENV COMMUNITY_MEDIA_DIRECTORY="/var/data/audio"
 ENV WEB_DIST_DIRECTORY="/app/apps/web/dist"
