@@ -211,13 +211,7 @@ function TrackDubCard({
           {!mobile && "Share"}
         </Button>
       ),
-      variant !== "playlist" && onOpenDub && false && (
-        <Button key="open" actionDomain={mediaKind} aria-label={`Open ${dub.mediaKind === "vocal" ? "vocal" : dub.mediaKind === "stems-presets" ? "stems-presets" : "dub"}: ${dub.title}`}
-          title="Open in workspace without starting playback" leadingIcon={<WindowRestore />}
-          onClick={() => onOpenDub(dub)} size="small" variant="primary">
-          
-        </Button>
-      ),
+  
   ];
   const manageAccess = manageable && dub.distribution === "private" && onManageAccess && (
     <Button
