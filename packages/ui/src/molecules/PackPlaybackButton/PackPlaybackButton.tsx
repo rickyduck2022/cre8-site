@@ -11,7 +11,7 @@ export interface PackPlaybackButtonProps extends Pick<ButtonProps, "disabled" | 
 }
 
 export function PackPlaybackButton({ kind, playing, preview = false, fullWidth = false, ...props }: PackPlaybackButtonProps) {
-  return <Button {...props} className={`media-kind--${kind}`} variant="audio" style={fullWidth ? { width: "100%", height: "2.75rem", minHeight: "2.75rem" } : undefined}
+  return <Button {...props} actionDomain={kind} className={`media-kind--${kind}`} variant="primary" style={fullWidth ? { width: "100%", height: "2.75rem", minHeight: "2.75rem" } : undefined}
     leadingIcon={playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}>
     {playing ? "Pause pack" : preview ? "Preview all" : fullWidth ? "Play pack" : "Play all"}
   </Button>;

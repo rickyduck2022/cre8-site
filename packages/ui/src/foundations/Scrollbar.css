@@ -2,7 +2,7 @@
 * {
   scrollbar-color: color-mix(in srgb, var(--text-secondary) 42%, transparent)
     transparent;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 
 ::-webkit-scrollbar {

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { AudioPlayer, Button, Download, DubPackIdentity, PackPlaylist, PackPlaybackButton, PreviewNotice, SearchField, useModeChangeGuard, type PackQueueControls, type Buddy, type Dub } from "@craft/ui";
+import { AudioPlayer, Button, Download, DubPackIdentity, PackPlaylist, PackPlaybackButton, PresetFileCard, PreviewNotice, SearchField, useModeChangeGuard, type PackQueueControls, type Buddy, type Dub } from "@craft/ui";
 import { downloadPack, packRequest, packUrl, packTypeLabel, PackSignInRequired, signInForPack, type Pack } from "../services/packs";
 
 export interface PackPlayback {
@@ -114,11 +114,11 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
               if (current) onPlay(current);
               else onPlayAll(tracks, pack.id);
             }} />}
-          {published && <Button variant="primary" leadingIcon={<Download aria-hidden="true" />} disabled={pending || (!pack.items.length && !pack.presets?.length)} loading={downloading} onClick={download}>{authenticated ? (noun === "bundle" ? "Download Bundle" : "Download Pack") : `Sign in to download ${noun}`}</Button>}
+          {published && <Button actionDomain={pack.kind} variant="primary" leadingIcon={<Download aria-hidden="true" />} disabled={pending || (!pack.items.length && !pack.presets?.length)} loading={downloading} onClick={download}>{authenticated ? (noun === "bundle" ? "Download Bundle" : "Download Pack") : `Sign in to download ${noun}`}</Button>}
         </div>}
         <div className="pack-actions__secondary">
-        {published && (owner || publicPack) && <Button variant="primary" onClick={() => setSharing(!sharing)} aria-expanded={sharing}>Share {noun}</Button>}
-        {owner && !pack.presets && <Button variant={published ? "tertiary" : "primary"} onClick={onEdit}>{published ? `Edit ${noun}` : "Continue editing"}</Button>}
+        {published && (owner || publicPack) && <Button actionDomain="general" variant="primary" onClick={() => setSharing(!sharing)} aria-expanded={sharing}>Share {noun}</Button>}
+        {owner && !pack.presets && <Button actionDomain={pack.kind} variant="primary" onClick={onEdit}>{published ? `Edit ${noun}` : "Continue editing"}</Button>}
         {owner && pack.distribution === "private" && published && <Button variant="tertiary" onClick={() => { setSharing(true); setSection("friends"); }}>
           Manage access · {pack.grants?.length ?? 0}</Button>}
         </div>
@@ -146,7 +146,8 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
       </section>}
       {authenticated && Boolean(pack.presets?.length) && <section className="pack-playlist" aria-label="Preset downloads">
         <h2>Preset ZIPs</h2>
-        <ul>{pack.presets?.map((preset) => <li key={preset.id}><a href={preset.downloadUrl} download>{preset.name}</a></li>)}</ul>
+        <ul className="dub-pack-card__playlist">{pack.presets?.map((preset) => <li key={preset.id}><PresetFileCard preset={preset}
+          owner={pack.ownerDisplayName} distribution={pack.distribution} downloadDisabled={!published} /></li>)}</ul>
       </section>}
       {published && !pack.presets && <details className="pack-help"><summary>About downloads{pack.kind !== "dub" ? " and usage rights" : ""}</summary>
         <p>Downloads count as likes on the individual dubs. Repeat downloads keep one copy of each in My Library.</p>
@@ -180,7 +181,7 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
           {pack.distribution === "private" && <label className="pack-check">
             <input type="checkbox" checked={confirmRecipients} onChange={(event) => setConfirmRecipients(event.currentTarget.checked)} />
             Grant selected friends access to all files currently in this pack.</label>}
-          <Button disabled={pending || !recipients.length || (pack.distribution === "private" && !confirmRecipients)} onClick={() => void run(async () => {
+          <Button actionDomain="general" disabled={pending || !recipients.length || (pack.distribution === "private" && !confirmRecipients)} onClick={() => void run(async () => {
             for (const buddyId of recipients) {
               await packRequest(`/api/conversations/${encodeURIComponent(buddyId)}/messages`, "POST", {
                 text: `Shared a ${title}: ${pack.title}`, packId: pack.id, confirmPackAccess: confirmRecipients,

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, SearchField, VaultLabel, getDubSearchFilterCount, matchesOwnedPack, type DubSearchFilters, type PackQueueControls, type ArtistOption, type Buddy, type Dub, type MediaKind, type OnPrivatePublished } from "@craft/ui";
+import { Button, SearchField, VaultLabel, getDubSearchFilterCount, matchesOwnedPack, type ConversationRecipient, type DubSearchFilters, type PackQueueControls, type ArtistOption, type Buddy, type Dub, type MediaKind, type OnPrivatePublished } from "@craft/ui";
 import { PackEditor } from "./PackEditor";
 import { PackView, type PackPlayback } from "./PackView";
 import { OwnedPackCard } from "./OwnedPackCard";
@@ -38,6 +38,7 @@ interface Props extends PackQueueControls {
   onDirtyChange?: (dirty: boolean) => void;
   onPrivatePublished?: OnPrivatePublished;
   renderDeliveryResult?: (id: string) => ReactNode;
+  conversation?: ConversationRecipient;
 }
 
 export function PackWorkspace(props: Props) {
@@ -101,9 +102,9 @@ export function PackWorkspace(props: Props) {
     creating.current = true; setPending(true); setError("");
     try {
       const packKind = props.mediaKind ?? "dub";
-      const distribution = packKind === "stems-presets" ? "private" : props.pendingDub?.distribution ?? "worldwide";
+      const distribution = props.conversation || packKind === "stems-presets" ? "private" : props.pendingDub?.distribution ?? "worldwide";
       let { pack } = await packRequest<{ pack: Pack }>("/api/packs", "POST", {
-        title: "Untitled pack", kind: packKind, distribution, aListPublic: props.pendingDub?.aListPublic ?? false,
+        title: "Untitled pack", kind: packKind, distribution, aListPublic: props.conversation ? false : props.pendingDub?.aListPublic ?? false,
       });
       if (props.pendingDub) {
         ({ pack } = await packRequest<{ pack: Pack }>(`/api/packs/${pack.id}`, "PATCH", { dubIds: [props.pendingDub.id] }));
@@ -147,7 +148,7 @@ export function PackWorkspace(props: Props) {
         <Button variant="tertiary" onClick={() => setEditing(false)}>Back to pack</Button></section>
       : editing ? <PackEditor key={selected.id} pack={selected} creating={creatingPack} dubs={props.dubs.filter((dub) => dub.uploader === props.username)} artists={props.artists}
       onBusyChange={setEditorBusy} onDirtyChange={props.onDirtyChange}
-      buddies={props.buddies} onPrivatePublished={props.onPrivatePublished}
+      buddies={props.buddies} onPrivatePublished={props.onPrivatePublished} conversation={props.conversation}
       onCommunityChange={props.onCommunityChange} onClose={() => {
         setEditing(false);
         void refresh().catch((failure: unknown) => setError(failure instanceof Error ? failure.message : "The pack could not be refreshed."));
@@ -163,7 +164,7 @@ export function PackWorkspace(props: Props) {
   const packTitle = props.mediaKind === "vocal" ? "Your Vocal Packs" : props.mediaKind === "stems-presets" ? "Your Stems/Presets Bundles" : props.mediaKind === "dub" ? "Your Dub Packs" : "Packs";
   return <section className="pack-workspace" aria-label={packTitle}>
     <header className="pack-toolbar"><div><VaultLabel>Release archive</VaultLabel><h1>{packTitle}</h1><p className="pack-muted">{props.mediaKind || props.ownedOnly ? "Manage your published releases and private drafts." : "Your releases and packs shared with you."}</p></div>
-      {!props.hideCreateAction && <Button disabled={pending} loading={pending} onClick={() => props.onCreatePack ? props.onCreatePack() : void create()}>Add Pack</Button>}</header>
+      {!props.hideCreateAction && <Button actionDomain={props.mediaKind ?? "general"} disabled={pending} loading={pending} onClick={() => props.onCreatePack ? props.onCreatePack() : void create()}>Add Pack</Button>}</header>
     {props.pendingDub && <p className="pack-notice">Choose a compatible pack for <strong>{props.pendingDub.title}</strong>, or create a new pack.</p>}
     {!props.collectionSearch && <div className="pack-filters">
       <SearchField aria-label="Search packs" placeholder="Search packs or uploaders" value={query} onChange={(event) => setQuery(event.currentTarget.value)} />

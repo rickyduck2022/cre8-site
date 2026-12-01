@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DubUploadForm } from "./DubUploadForm";
+import { DubUploadForm, type DubUploadFormValues } from "./DubUploadForm";
 import type { Buddy, Dub } from "../../types/domain";
 
 const buddies: Buddy[] = [
@@ -14,6 +14,32 @@ afterEach(() => {
 });
 
 describe("DubUploadForm", () => {
+  it("updates the primary upload action when its media subject changes", () => {
+    render(<DubUploadForm artists={[{ id: "artist", name: "Artist" }]} onSubmit={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Share dub" })).toHaveAttribute("data-action-domain", "dub");
+    fireEvent.change(screen.getByRole("combobox", { name: "Media type" }), { target: { value: "vocal" } });
+    expect(screen.getByRole("button", { name: "Share vocal" })).toHaveAttribute("data-action-domain", "vocal");
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveClass("button--secondary");
+  });
+  it.each(["friend-1", "group:studio"])("locks new vocal uploads to the private %s conversation without buddy pre-grants", async (id) => {
+    const file = new File(["audio"], "take.wav", { type: "audio/wav" });
+    vi.stubGlobal("FormData", class {
+      get(name: string) { return ({ title: "Take", artistId: "artist-1", audioFile: file } as Record<string, unknown>)[name] ?? ""; }
+    });
+    const submit = vi.fn(async (_values: DubUploadFormValues) => false);
+    const { container } = render(<DubUploadForm initialMediaKind="vocal" lockMediaKind conversation={{ id, name: "Studio" }}
+      artists={[{ id: "artist-1", name: "Artist" }]} buddies={buddies} onSubmit={submit} onCancel={vi.fn()} />);
+    expect(screen.getByText(/will be sent automatically to/)).toHaveTextContent("Studio");
+    expect(screen.queryByRole("combobox", { name: "Distribution" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Send individually/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload and send" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Upload and send" })).toHaveAttribute("data-action-domain", "vocal");
+    fireEvent.submit(container.querySelector("form")!);
+    await act(async () => {});
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ distribution: "private", mediaKind: "vocal", buddyIds: [] }));
+    expect(submit.mock.lastCall?.[0].privateDelivery).toBeUndefined();
+  });
+
   it("creates and edits individual vocals with explicit type and unchanged audience controls", async () => {
     const file = new File(["audio"], "vocal.wav", { type: "audio/wav" });
     vi.stubGlobal("FormData", class {

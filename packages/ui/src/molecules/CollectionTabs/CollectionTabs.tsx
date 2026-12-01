@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { FilterTab } from "../../atoms/FilterTab/FilterTab";
 import { Badge } from "../../atoms/Badge/Badge";
 import { SnapPreview } from "../../atoms/SnapPreview/SnapPreview";
+import type { ActionDomain } from "../../types/domain";
 import "../../foundations/MediaPalette.css";
 import "./CollectionTabs.css";
 
@@ -16,11 +17,13 @@ export interface CollectionTab {
 }
 
 export interface CollectionTabsProps {
+  actionDomain?: ActionDomain;
   tabs: CollectionTab[];
   selectedId: string;
   onSelect: (id: string) => void;
   label: string;
   className?: string;
+  variant?: "tabs" | "pills";
   onTearOut?: (id: string, point: { x: number; y: number }) => void;
   onReorder?: (ids: string[]) => void;
   getDropTarget?: (point: { x: number; y: number }) => {
@@ -31,7 +34,7 @@ export interface CollectionTabsProps {
 const mediaKinds = ["dub", "stems-presets", "vocal"];
 const kindClass = (kind?: string) => kind === "dialog" || kind === "profile" ? "window-kind--dialog" : kind && mediaKinds.includes(kind) ? `media-kind--${kind}` : "";
 
-export function CollectionTabs({ tabs, selectedId, onSelect, label, className = "", onTearOut, onReorder, getDropTarget }: CollectionTabsProps) {
+export function CollectionTabs({ actionDomain = "general", tabs, selectedId, onSelect, label, className = "", variant = "tabs", onTearOut, onReorder, getDropTarget }: CollectionTabsProps) {
   const root = useRef<HTMLDivElement>(null);
   const keyboardSelection = useRef(false);
   const drag = useRef<{ id: string; pointerId: number; x: number; y: number } | null>(null);
@@ -80,8 +83,9 @@ export function CollectionTabs({ tabs, selectedId, onSelect, label, className = 
     ids.splice(to, 0, source);
     onReorder?.(ids);
   }
-  return <div ref={root} className={`collection-tabs${sharedKind ? ` ${sharedKind}` : ""} ${className}`} role="tablist" aria-label={label} data-reorderable={onReorder ? "" : undefined}>
+  return <div ref={root} className={`collection-tabs${variant === "pills" ? " collection-tabs--pills" : ""}${sharedKind ? ` ${sharedKind}` : ""} ${className}`} role="tablist" aria-label={label} data-reorderable={onReorder ? "" : undefined}>
     {tabs.map((tab, index) => <FilterTab key={tab.id} id={tab.id}
+      actionDomain={tab.kind === "dub" || tab.kind === "vocal" || tab.kind === "stems-presets" ? tab.kind : actionDomain}
       title={onReorder ? `${tab.label} — drag to reorder; Alt+Left/Right moves this tab${onTearOut ? "; drag out to ungroup" : ""}`
         : onTearOut ? `${tab.label} — drag out of the tabs to move it to its own window` : tab.label}
       className={kindClass(tab.kind) || undefined}

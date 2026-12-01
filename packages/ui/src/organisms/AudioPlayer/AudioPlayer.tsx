@@ -9,6 +9,7 @@ import type { Dub, MediaKind } from "../../types/domain";
 import "../../foundations/MediaPalette.css";
 import "../Organisms.css";
 import "../../foundations/DistributionSurfaces.css";
+import "./AudioPlayer.css";
 
 export interface AudioPlayerTrack extends NowPlayingProps {
   duration?: string;
@@ -193,6 +194,7 @@ export const AudioPlayer = forwardRef<HTMLElement, AudioPlayerProps>(function Au
         title={track.title}
         />
       <TransportControls
+        actionDomain={mediaKind}
         variant={transportVariant}
         onNext={onNext}
         onPlayChange={handlePlayChange}

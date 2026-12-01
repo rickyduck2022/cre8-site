@@ -1,11 +1,12 @@
-import { useId, useState, type ReactNode } from "react";
-import { Headphones, ListMusic, Mail, MessageCircle, UserPlus, Users } from "@craft/icons";
-import { AudioPlayer, Avatar, Badge, Button, CollectionTabs, GroupInvitationCard, InviteCard, Modal, ScrollViewport, TrackArtwork, useAsyncSubmission,
+import { useId, useState } from "react";
+import { Disc3, Headphones, ListMusic, Mail, MessageCircle, UserPlus, Users } from "@craft/icons";
+import { ArtistCard, AudioPlayer, Badge, Button, Checkbox, CollectionTabs, CommunityPanel, GroupInvitationCard, InviteCard, Modal, SidebarSection, TrackArtwork, useAsyncSubmission,
   type Buddy, type Dub, type DubPack, type GroupInvitation, type MemberProfile } from "@craft/ui";
 import { railRequest, type useCommunityRail } from "../hooks/useCommunityRail";
 import "./CommunityRail.css";
 
 type Props = {
+  variant?: "sidebar" | "page";
   ownerId: string;
   username: string;
   rail: ReturnType<typeof useCommunityRail>;
@@ -29,31 +30,14 @@ type Props = {
   onPack: (pack: DubPack) => void;
 };
 
-function RailCard({ title, icon: Icon, aside, children }: {
-  title: string; icon: typeof Users; aside?: ReactNode; children: ReactNode;
-}) {
-  const id = useId();
-  return <section className="organism-card community-rail__card" aria-labelledby={id}>
-    <div className="community-rail__card-heading">
-      <Icon aria-hidden="true" /><h3 id={id}>{title}</h3>{aside}
-    </div>
-    {children}
-  </section>;
-}
-
 function SuggestedMember({ person, onAdd, onProfile }: { person: MemberProfile; onAdd: Props["onAdd"]; onProfile: Props["onProfile"] }) {
   const submission = useAsyncSubmission("That friend could not be added. Try again.");
   return <li>
-    <div className="community-rail__row">
-      <Avatar size="small" name={person.displayName} src={person.avatarUrl} />
-      <div className="community-rail__name">
-        <button type="button" className="text-button" onClick={() => onProfile(person.username)}>{person.displayName}</button>
-        {person.genre && <small>{person.genre}</small>}
-      </div>
-      <Button size="small" variant="primary" leadingIcon={<UserPlus />} aria-label={`Add ${person.displayName} as a friend`}
+    <ArtistCard variant="card" name={person.displayName} username={person.username} avatarUrl={person.avatarUrl} aListApproved={person.aListApproved}
+      detail={person.genre} onOpenProfile={onProfile}
+      action={<Button size="small" variant="primary" leadingIcon={<UserPlus />} aria-label={`Add ${person.displayName} as a friend`}
         loading={submission.pending} disabled={submission.pending}
-        onClick={() => void submission.run(async () => Boolean(await onAdd(person.username)))}>Add</Button>
-    </div>
+        onClick={() => void submission.run(async () => Boolean(await onAdd(person.username)))}>Add</Button>} />
     {submission.error && <p role="alert">{submission.error}</p>}
   </li>;
 }
@@ -121,12 +105,17 @@ function InviteManager({ ownerId, rail, onClose }: Pick<Props, "ownerId" | "rail
   </Modal>;
 }
 
-export function CommunityRail({ ownerId, username, rail, connected, approved, buddies, suggestions, invitations, dubs, packs, playback,
+export function CommunityRail({ variant = "sidebar", ownerId, username, rail, connected, approved, buddies, suggestions, invitations, dubs, packs, playback,
   onRespond, onAdd, onProfile, onMessage, onFriends, onMessenger, onDub, onReplay, onSeekProgress, onPack }: Props) {
   const headingId = useId();
+  const circleTabs = [
+    { id: `${headingId}-social`, panelId: `${headingId}-social-panel`, label: "Social", icon: <Users /> },
+    { id: `${headingId}-music`, panelId: `${headingId}-music-panel`, label: "Music", icon: <ListMusic /> },
+  ];
+  const [circleTab, setCircleTab] = useState(circleTabs[0].id);
   const musicTabs = [
     { id: `${headingId}-recent`, panelId: `${headingId}-recent-panel`, label: "Recently Played" },
-    { id: `${headingId}-releases`, panelId: `${headingId}-releases-panel`, label: "New From Your Circle" },
+    { id: `${headingId}-releases`, panelId: `${headingId}-releases-panel`, label: "Latest Releases" },
   ];
   const [musicTab, setMusicTab] = useState(musicTabs[0].id);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -174,36 +163,34 @@ export function CommunityRail({ ownerId, username, rail, connected, approved, bu
       onSeekProgress={current ? (progress) => onSeekProgress(progress, dub) : undefined}
     />;
   };
-  return <div className="community-rail">
-    <header className="community-rail__header">
-      <Users aria-hidden="true" />
-      <div><h2 id={headingId}>Your Circle</h2><p>{buddies.length} {buddies.length === 1 ? "friend" : "friends"}</p></div>
-    </header>
-    <ScrollViewport className="community-rail__viewport" role="region" aria-labelledby={headingId} tabIndex={0}>
+  return <div className={`community-rail community-rail--${variant}`}>
+    <CommunityPanel variant={variant} circleName="Your Circle" circleDetail={`${buddies.length} ${buddies.length === 1 ? "friend" : "friends"}`}
+      scrollResetKey={`${circleTab}:${musicTab}`}
+      navigation={<>
+        <CollectionTabs tabs={circleTabs} selectedId={circleTab} onSelect={setCircleTab} label="Your Circle sections" />
+        {circleTab === circleTabs[1].id && <CollectionTabs tabs={musicTabs} selectedId={musicTab} onSelect={setMusicTab}
+          label="Circle music" variant="pills" className="community-rail__music-tabs" />}
+      </>}>
     {rail.error && <div role="alert"><p>{rail.error}</p><Button variant="secondary" size="small" onClick={() => void rail.refresh()}>Retry</Button></div>}
-    {invitations.length > 0 && <RailCard title="Group Invitations" icon={Mail} aside={<Badge variant="default">{invitations.length}</Badge>}>
+    <div className="community-rail__sections" id={circleTabs[0].panelId} role="tabpanel" aria-labelledby={circleTabs[0].id} hidden={circleTab !== circleTabs[0].id}>
+    {invitations.length > 0 && <SidebarSection variant="card" title="Group Invitations" icon={<Mail />} aside={<Badge variant="default">{invitations.length}</Badge>}>
       {invitations.slice(0, 3).map((invite) => <GroupInvitationCard key={invite.id} invite={invite} onRespond={onRespond} compact />)}
-      <Button className="community-rail__section-action" size="small" variant="tertiary" onClick={onMessenger}>View in Messenger</Button>
-    </RailCard>}
-    <RailCard title="On Your Frequency" icon={UserPlus}>
-      {suggested.length ? <ul>{suggested.map((person) => <SuggestedMember key={person.id} person={person} onAdd={onAdd} onProfile={onProfile} />)}</ul>
-        : <p>No suggestions right now.</p>}
-      <Button className="community-rail__section-action" size="small" variant="tertiary" onClick={onFriends}>Find friends</Button>
-    </RailCard>
-    <InviteCard className="community-rail__invite" title="Bring someone into your circle" actionVariant="primary"
-      onInvite={() => setInviteOpen(true)} description="Share a reusable signup link." />
-    <RailCard title="In The Studio" icon={Headphones}
+      <Button actionDomain="general" className="community-rail__section-action" size="small" variant="primary" leadingIcon={<MessageCircle />}
+        onClick={onMessenger}>View in Messenger</Button>
+    </SidebarSection>}
+    <SidebarSection variant="card" title="Online friends" icon={<Users />}
       aside={live && onlineFriends.length > 0 && <Badge dot>{onlineFriends.length} online</Badge>}>
-      {!live ? <p>Live status is unavailable.</p> : <>
-        {!onlineFriends.length && <p>No mutual friends online right now.</p>}
-        {onlineFriends.length > 0 && <ul>{onlineFriends.slice(0, 5).map((friend) => <li className="community-rail__row" key={friend.id}>
-          <Avatar size="small" name={friend.displayName} src={friend.avatarUrl} />
-          <button type="button" className="text-button community-rail__name" onClick={() => onProfile(friend.username)}>{friend.displayName}</button>
-          <Button size="small" variant="secondary" leadingIcon={<MessageCircle />} aria-label={`Message ${friend.displayName}`}
-            onClick={() => onMessage(friend.id)} />
-        </li>)}</ul>}
-      </>}
-      {data && <label className="community-rail__privacy"><input type="checkbox" checked={pendingVisibility ?? data.sharePresence} disabled={presence.pending}
+        {!live ? <p>Live status is unavailable.</p> : <>
+          {!onlineFriends.length && <p>No mutual friends online right now.</p>}
+          {onlineFriends.length > 0 && <ul>{onlineFriends.slice(0, 5).map((friend) => <li key={friend.id}>
+            <ArtistCard variant="card" name={friend.displayName} username={friend.username} avatarUrl={friend.avatarUrl}
+              aListApproved={friend.aListApproved} onOpenProfile={onProfile}
+              action={<Button actionDomain="general" size="small" variant="primary" leadingIcon={<MessageCircle />} aria-label={`Message ${friend.displayName}`}
+                title={`Message ${friend.displayName}`}
+                onClick={() => onMessage(friend.id)}>Message</Button>} />
+          </li>)}</ul>}
+        </>}
+      {data && <label className="community-rail__privacy"><Checkbox checked={pendingVisibility ?? data.sharePresence} disabled={presence.pending}
         onChange={(event) => { const visible = event.currentTarget.checked; void presence.run(async () => {
           setPendingVisibility(visible);
           try {
@@ -214,24 +201,39 @@ export function CommunityRail({ ownerId, username, rail, connected, approved, bu
           }
         }); }} /> Show me online to mutual friends</label>}
       {presence.error && <p role="alert">{presence.error}</p>}
-    </RailCard>
-    <RailCard title="Music" icon={ListMusic}>
-      <CollectionTabs tabs={musicTabs} selectedId={musicTab} onSelect={setMusicTab} label="Circle music" className="community-rail__music-tabs" />
+    </SidebarSection>
+    <SidebarSection variant="card" title="Suggested friends" icon={<UserPlus />}>
+      {suggested.length ? <ul>{suggested.map((person) => <SuggestedMember key={person.id} person={person} onAdd={onAdd} onProfile={onProfile} />)}</ul>
+        : <p>No suggestions right now.</p>}
+      <Button className="community-rail__section-action" size="small" variant="secondary" leadingIcon={<Users />}
+        onClick={onFriends}>Find friends</Button>
+    </SidebarSection>
+    <SidebarSection variant="card" title="Grow your circle" icon={<UserPlus />}>
+      <InviteCard variant="embedded" title="Bring your people together" actionVariant="primary"
+        onInvite={() => setInviteOpen(true)} description="Share a reusable signup link, valid for seven days." />
+    </SidebarSection>
+    </div>
+    <div id={circleTabs[1].panelId} role="tabpanel" aria-labelledby={circleTabs[1].id} hidden={circleTab !== circleTabs[1].id}
+      className="community-rail__music">
       {musicTabs.map((tab, index) => <div key={tab.id} id={tab.panelId} role="tabpanel" aria-labelledby={tab.id}
         className="community-rail__music-panel" hidden={musicTab !== tab.id}>
-        {musicTab === tab.id && (index === 0 ? <>
+          {musicTab === tab.id && <SidebarSection variant="card" title={tab.label}
+            icon={index === 0 ? <Headphones /> : <Disc3 />}
+            description={index === 0 ? "Pick up where you left off." : "New music from mutual friends."}>
+        {index === 0 ? <>
           {recent.length ? <ul>{recent.map(({ dub, pack }) => <li key={`${dub.id}:${pack?.id ?? ""}`}>{renderPlayer(dub, pack)}</li>)}</ul>
             : <p>{data ? "Tracks you play will appear here." : "Listening history is unavailable."}</p>}
           {Boolean(data?.history.entries.length) && <Button className="community-rail__section-action" size="small" variant="tertiary"
             onClick={() => setClearOpen(true)}>Clear history</Button>}
         </> : releases.length ? <ul>{releases.map((release) => <li className="community-rail__release" key={release.id}>
           {release.dub && renderPlayer(release.dub, release.pack)}
-          <Button className="community-rail__section-action" size="small" variant="tertiary" aria-label={`Open ${release.title}`}
+          <Button actionDomain={release.pack?.kind ?? release.dub?.mediaKind ?? "general"} className="community-rail__section-action" size="small" variant="primary" aria-label={`Open ${release.title}`}
             onClick={release.open}>{release.dub ? (release.pack ? "Open pack" : "Open track") : `Open ${release.title}`}</Button>
-        </li>)}</ul> : <p>{data ? "No releases from mutual friends yet." : "Circle releases are unavailable."}</p>)}
+        </li>)}</ul> : <p>{data ? "No releases from mutual friends yet." : "Circle releases are unavailable."}</p>}
+          </SidebarSection>}
       </div>)}
-    </RailCard>
-    </ScrollViewport>
+    </div>
+    </CommunityPanel>
     {inviteOpen && <InviteManager ownerId={ownerId} rail={rail} onClose={() => setInviteOpen(false)} />}
     {clearOpen && <Modal isOpen title="Clear listening history?" presentation="modal" onClose={() => { if (!clear.pending) setClearOpen(false); }}>
       <p>This clears Recently Played across your signed-in devices. It does not stop playback or change your vaults.</p>

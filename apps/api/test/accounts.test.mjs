@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import WebSocket from "ws";
 import { createApiServer, createSeedState, normalizeCommunityData } from "../src/server.mjs";
-import { createAccountEmailService } from "../src/accountEmail.mjs";
+import { accountDetails, createAccountEmailService } from "../src/accountEmail.mjs";
 import { createTestAccountEmail } from "./helpers/accountMail.mjs";
 
 async function fixture(t, options = {}) {
@@ -48,6 +48,87 @@ async function fixture(t, options = {}) {
   return { server, directory, path, base, mailbox, logs, call, token, register, verify,
     advance: (milliseconds) => { now += milliseconds; } };
 }
+
+for (const artistType of ["producer", "vocalist"]) test(`${artistType} registration persists its preference and public roles across restart`, async (t) => {
+  const f = await fixture(t);
+  const response = await f.call("/api/register", { displayName: "New Artist", password: "original-password", isArtist: true, artistType });
+  assert.equal(response.status, 201);
+  const { user } = await response.json();
+  const cookie = response.headers.get("set-cookie").split(";")[0];
+  const snapshot = await (await f.call("/api/community", undefined, cookie)).json();
+  const role = artistType === "vocalist" ? "Vocalist" : "Producer";
+  assert.equal(snapshot.account.artistType, artistType);
+  assert.equal(snapshot.member.role, role);
+  assert.equal(snapshot.artists[0].role, role);
+  assert.equal(snapshot.account.canUpload, true);
+  const publicMembers = await (await f.call("/api/members", undefined, cookie)).json();
+  assert.ok(!JSON.stringify(publicMembers).includes('"artistType"'));
+  f.server.emit("shutdown");
+  await new Promise((resolve) => f.server.close(resolve));
+  const restarted = await fixture(t, { dataPath: f.path });
+  const login = await restarted.call("/api/login", { username: user.username, password: "original-password" });
+  assert.equal(login.status, 200);
+  const newCookie = login.headers.get("set-cookie").split(";")[0];
+  const account = await (await restarted.call("/api/account", undefined, newCookie)).json();
+  assert.equal(account.artistType, artistType);
+});
+
+test("artist type changes are validated, saved atomically with public roles, and do not grant capabilities by themselves", async (t) => {
+  const f = await fixture(t);
+  const cookie = await f.register(undefined);
+  assert.equal((await f.call("/api/account", { artistType: "vocalist" }, cookie, "PATCH")).status, 400);
+  assert.equal((await f.call("/api/profile", { role: "Vocalist", artistType: "vocalist" }, cookie, "PATCH")).status, 200);
+  let account = await (await f.call("/api/account", undefined, cookie)).json();
+  assert.equal(account.artistType, null);
+  assert.equal(account.canUpload, false);
+  assert.equal((await f.call("/api/account", { isArtist: true, artistType: "vocalist" }, cookie, "PATCH")).status, 200);
+  assert.equal((await f.call("/api/account", { artistType: "producer" }, cookie, "PATCH")).status, 200);
+  for (const artistType of ["other", 123, null]) {
+    assert.equal((await f.call("/api/account", { artistType }, cookie, "PATCH")).status, 400);
+  }
+  const snapshot = await (await f.call("/api/community", undefined, cookie)).json();
+  assert.equal(snapshot.account.artistType, "producer");
+  assert.equal(snapshot.member.role, "Producer");
+  assert.equal(snapshot.artists[0].role, "Producer");
+  assert.equal((await f.call("/api/account", { isArtist: false }, cookie, "PATCH")).status, 200);
+  account = await (await f.call("/api/account", undefined, cookie)).json();
+  assert.equal(account.artistType, "producer");
+  assert.equal(account.canUpload, false);
+  assert.equal((await f.call("/api/account", { isArtist: true }, cookie, "PATCH")).status, 200);
+  assert.equal((await (await f.call("/api/account", undefined, cookie)).json()).artistType, "producer");
+});
+
+test("legacy artist defaults preserve public roles and corrupt stored types fail explicitly", () => {
+  const state = createSeedState();
+  const user = state.users.find((user) => user.isArtist);
+  const role = user.role;
+  assert.equal(accountDetails(state, user).artistType, "producer");
+  assert.equal(normalizeCommunityData(state).users.find((item) => item.id === user.id).role, role);
+  user.artistType = "other";
+  assert.throws(() => normalizeCommunityData(state), /Invalid stored artist type/);
+});
+
+test("failed artist type commits retain both preference and public roles", async (t) => {
+  const f = await fixture(t);
+  const cookie = await f.register(undefined, true);
+  const backup = `${f.path}.backup`;
+  renameSync(f.path, backup);
+  mkdirSync(f.path);
+  assert.equal((await f.call("/api/account", { artistType: "vocalist" }, cookie, "PATCH")).status, 503);
+  rmSync(f.path, { recursive: true });
+  renameSync(backup, f.path);
+  const snapshot = await (await f.call("/api/community", undefined, cookie)).json();
+  assert.equal(snapshot.account.artistType, "producer");
+  assert.equal(snapshot.member.role, "Producer");
+  assert.equal(snapshot.artists[0].role, "Producer");
+});
+
+test("registration rejects invalid artist types or type choices without artist access", async (t) => {
+  const f = await fixture(t);
+  for (const input of [{ isArtist: true, artistType: "other" }, { isArtist: false, artistType: "vocalist" }]) {
+    assert.equal((await f.call("/api/register", { ...input, displayName: "Invalid", password: "original-password" })).status, 400);
+  }
+});
 
 test("members register privately and opt into artists without verification gating release writes", async (t) => {
   const f = await fixture(t);

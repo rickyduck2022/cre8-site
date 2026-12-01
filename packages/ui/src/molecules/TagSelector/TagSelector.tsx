@@ -1,7 +1,10 @@
 import { useId } from "react";
+import type { ActionDomain } from "../../types/domain";
+import "../../foundations/MediaPalette.css";
 import "../Molecules.css";
 
 export interface TagSelectorProps {
+  actionDomain?: ActionDomain;
   label: string;
   options: string[];
   value: string[];
@@ -10,7 +13,7 @@ export interface TagSelectorProps {
   hideLabel?: boolean;
 }
 
-export function TagSelector({ className, hideLabel, label, onChange, options, value }: TagSelectorProps) {
+export function TagSelector({ actionDomain, className, hideLabel, label, onChange, options, value }: TagSelectorProps) {
   const id = useId();
   function toggle(tag: string) {
     onChange(value.includes(tag) ? value.filter((item) => item !== tag) : [...value, tag]);
@@ -21,6 +24,7 @@ export function TagSelector({ className, hideLabel, label, onChange, options, va
       <div className="tag-selector__options">
         {options.map((tag) => (
           <button
+            data-action-domain={actionDomain}
             aria-pressed={value.includes(tag)}
             className={value.includes(tag) ? "is-selected" : undefined}
             key={tag}

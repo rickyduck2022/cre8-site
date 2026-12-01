@@ -2,6 +2,27 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
 
+it("keeps shared audio, pack and preset identities inset uniformly on desktop and mobile", () => {
+  const style = document.createElement("style");
+  style.textContent = readFileSync(resolve("src", "organisms", "DubCard", "DubCard.css"), "utf8");
+  document.head.append(style);
+  try {
+    const rules = Array.from(style.sheet.cssRules);
+    const spacing = rules.find((rule) => rule instanceof CSSStyleRule && rule.selectorText.replace(/\s+/g, " ") === ".dub-card.dub-card--message, .dub-card.dub-card--file");
+    expect(spacing.style.getPropertyValue("padding")).toBe("var(--inset-compact)");
+    expect(spacing.style.getPropertyValue("gap")).toBe("var(--spacing-2)");
+    const mobile = rules.find((rule) => rule instanceof CSSMediaRule && rule.conditionText === "(max-width: 760px)");
+    expect(rules.indexOf(spacing)).toBeGreaterThan(rules.indexOf(mobile));
+    for (const variant of ["dub-card--playlist dub-card--message", "dub-card--collection dub-pack-card dub-card--message", "dub-card--compact dub-card--file"]) {
+      const card = document.createElement("article");
+      card.className = `dub-card ${variant}`;
+      expect(card.matches(spacing.selectorText)).toBe(true);
+    }
+  } finally {
+    style.remove();
+  }
+});
+
 it("keeps the mobile details row compact without a bottom divider", () => {
   const style = document.createElement("style");
   style.textContent = readFileSync(resolve("src", "organisms", "DubCard", "DubCard.css"), "utf8");
@@ -20,7 +41,7 @@ it("keeps the mobile details row compact without a bottom divider", () => {
     expect(buttons.style.getPropertyValue("min-width")).toBe("2.75rem");
     expect(details.style.getPropertyValue("display")).toBe("flex");
     expect(distribution.style.getPropertyValue("gap")).toBe("var(--spacing-4)");
-    expect(card.style.getPropertyValue("padding")).toBe("1rem 0.625rem 0.5rem");
+    expect(card.style.getPropertyValue("padding")).toBe("var(--inset-standard)");
   } finally {
     style.remove();
   }
@@ -38,8 +59,8 @@ it("removes the embedded player border while retaining horizontal padding", () =
     expect(rule.style.getPropertyValue("background")).toBe("var(--surface-canvas)");
     expect(rule.style.getPropertyValue("border")).toBe("0");
     expect(rule.style.getPropertyValue("box-shadow")).toBe("var(--shadow-media-inset)");
-    expect(rule.style.getPropertyValue("padding-left")).toBe("0.75rem");
-    expect(rule.style.getPropertyValue("padding-right")).toBe("0.75rem");
+    expect(rule.style.getPropertyValue("padding-left")).toBe("var(--inset-compact)");
+    expect(rule.style.getPropertyValue("padding-right")).toBe("var(--inset-compact)");
     expect(rule.style.getPropertyValue("padding-top")).toBe("");
     expect(rule.style.getPropertyValue("padding-bottom")).toBe("");
   } finally {

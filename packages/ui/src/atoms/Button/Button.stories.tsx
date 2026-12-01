@@ -11,6 +11,10 @@ const meta = {
     size: "medium",
   },
   argTypes: {
+    actionDomain: {
+      control: "select",
+      options: ["general", "dub", "vocal", "stems-presets"],
+    },
     variant: {
       control: "select",
       options: ["primary", "secondary", "tertiary"],
@@ -26,6 +30,16 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Primary: Story = {};
+
+export const DomainActions: Story = {
+  render: () => <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--spacing-3)" }}>
+    <Button actionDomain="dub">Open Dub</Button>
+    <Button actionDomain="vocal">Upload Vocal</Button>
+    <Button actionDomain="stems-presets">Download Bundle</Button>
+    <Button actionDomain="general">Share in Messenger</Button>
+    <Button variant="secondary">Cancel</Button>
+  </div>,
+};
 
 export const WithIcon: Story = {
   args: {

@@ -1,12 +1,10 @@
 .navigation__item--vaults { --navigation-accent: var(--navigation-vaults-accent); }
-
 .navigation__item--vaults {
   --focus-ring: var(--navigation-selection-text);
   --navigation-selection-surface: color-mix(in srgb, var(--navigation-accent) 12%, var(--surface-canvas));
   --navigation-selection-border: color-mix(in srgb, var(--navigation-accent) 45%, var(--border-default));
   --navigation-selection-text: color-mix(in srgb, var(--navigation-accent) 50%, var(--text-primary));
 }
-
 .navigation .navigation__section .navigation__item--vaults {
   background: transparent;
   border: 1px solid transparent;
@@ -22,8 +20,74 @@
   background: var(--surface-control);
   color: var(--text-secondary);
 }
-
 .navigation .navigation__section .navigation__item--vaults:focus-visible {
   outline: var(--focus-outline-width) solid var(--focus-ring);
   outline-offset: var(--focus-outline-offset);
+}
+
+.navigation.navigation--domain-actions .navigation__section :is(.navigation__item, .navigation__top-item)[data-action-domain],
+.mobile-navigation.mobile-navigation .mobile-navigation__item[data-action-domain] {
+  background: var(--surface-canvas);
+  border: 1px solid var(--border-default);
+  box-shadow: none;
+  color: var(--text-secondary);
+}
+.navigation.navigation--domain-actions .navigation__section :is(.navigation__item, .navigation__top-item)[data-action-domain]:is(:hover, :focus),
+.mobile-navigation.mobile-navigation .mobile-navigation__item[data-action-domain]:is(:hover, :focus) {
+  background: var(--surface-control);
+  border-color: var(--action-domain-border);
+  color: var(--text-primary);
+}
+.navigation.navigation--domain-actions .navigation__section :is([class*="media-kind--"], .navigation__item--primary)[data-action-domain] {
+  --navigation-hover-surface: color-mix(in srgb, var(--action-domain-accent) 14%, var(--surface-canvas));
+  --navigation-selected-surface: color-mix(in srgb, var(--action-domain-accent) 30%, var(--surface-canvas));
+  --navigation-selected-hover-surface: color-mix(in srgb, var(--action-domain-accent) 36%, var(--surface-canvas));
+  --navigation-selected-border: color-mix(in srgb, var(--action-domain-accent) 60%, var(--border-default));
+  background: var(--action-domain-surface);
+  border-color: var(--action-domain-border);
+  color: var(--text-primary);
+}
+.navigation.navigation--domain-actions .navigation__section :is([class*="media-kind--"], .navigation__item--primary)[data-action-domain]:hover {
+  background: var(--navigation-hover-surface);
+}
+.navigation.navigation--domain-actions .navigation__section :is(.navigation__item, .navigation__top-item)[data-action-domain]:is([aria-current="page"], [data-current="true"]) {
+  background: var(--action-domain-surface);
+  border-color: var(--action-domain-border);
+  box-shadow: inset 0 0 0 1px var(--action-domain-border);
+  color: var(--text-primary);
+}
+.navigation.navigation--domain-actions .navigation__section :is([class*="media-kind--"], .navigation__item--primary)[data-action-domain]:is([aria-current="page"], [data-current="true"], :focus, :active) {
+  background: var(--navigation-selected-surface);
+  border-color: var(--navigation-selected-border);
+  box-shadow: inset 0 0 0 1px var(--navigation-selected-border);
+  color: var(--text-primary);
+}
+.mobile-navigation.mobile-navigation .mobile-navigation__item[data-action-domain][aria-current="page"] {
+  background: var(--action-domain-accent);
+  border-color: var(--action-domain-accent);
+  box-shadow: var(--action-domain-shadow);
+  color: var(--action-domain-text);
+}
+.navigation.navigation--domain-actions .navigation__section :is([class*="media-kind--"], .navigation__item--primary)[data-action-domain]:is([aria-current="page"], [data-current="true"], :focus):hover {
+  background: var(--navigation-selected-hover-surface);
+  border-color: var(--navigation-selected-border);
+}
+.mobile-navigation.mobile-navigation .mobile-navigation__item[data-action-domain][aria-current="page"]:hover {
+  background: var(--action-domain-hover);
+  border-color: var(--action-domain-hover);
+}
+.navigation.navigation--domain-actions .navigation__section :is(.navigation__item, .navigation__top-item)[data-action-domain]:focus-visible,
+.mobile-navigation.mobile-navigation .mobile-navigation__item[data-action-domain]:focus-visible {
+  outline: var(--focus-outline-width) solid var(--text-primary);
+  outline-offset: var(--focus-outline-offset);
+}
+.navigation.navigation--domain-actions [data-action-domain] .navigation__badge,
+.mobile-navigation.mobile-navigation [data-action-domain] .mobile-navigation__count {
+  background: var(--surface-control);
+  color: var(--text-primary);
+}
+.navigation.navigation--domain-actions :is([class*="media-kind--"], .navigation__item--primary)[data-action-domain]:is([aria-current="page"], [data-current="true"], :focus, :active) .navigation__badge,
+.mobile-navigation.mobile-navigation [data-action-domain][aria-current="page"] .mobile-navigation__count {
+  background: var(--text-on-accent);
+  color: var(--action-domain-accent);
 }

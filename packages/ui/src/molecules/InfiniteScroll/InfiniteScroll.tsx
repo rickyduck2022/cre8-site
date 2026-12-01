@@ -41,7 +41,7 @@ export function InfiniteScroll({
   const viewportRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(false);
-  const pendingPrependHeight = useRef<number | null>(null);
+  const pendingPrepend = useRef<{ height: number; top: number } | null>(null);
   const previousCount = useRef(itemCount);
   const previousFirstItemKey = useRef(firstItemKey);
   const previousBottomKey = useRef(scrollToBottomKey);
@@ -55,12 +55,13 @@ export function InfiniteScroll({
     const viewport = viewportRef.current;
     if (!viewport || !hasMore || loading || loadingRef.current) return;
     loadingRef.current = true;
-    if (loadDirection === "start") pendingPrependHeight.current = viewport.scrollHeight;
+    if (loadDirection === "start") pendingPrepend.current = { height: viewport.scrollHeight, top: viewport.scrollTop };
     setLoadFailed(false);
     Promise.resolve().then(onLoadMore).then((succeeded) => {
-      if (succeeded === false) setLoadFailed(true);
+      if (succeeded === false) { pendingPrepend.current = null; setLoadFailed(true); }
     }).catch(() => {
       setLoadFailed(true);
+      pendingPrepend.current = null;
     }).finally(() => {
       loadingRef.current = false;
     });
@@ -76,11 +77,11 @@ export function InfiniteScroll({
       firstRender.current = false;
       if (initialPosition === "end") viewport.scrollTop = viewport.scrollHeight;
     } else if (itemCount !== previousCount.current) {
-      if (loadDirection === "start" && pendingPrependHeight.current !== null && firstItemKey !== previousFirstItemKey.current) {
-        viewport.scrollTop += viewport.scrollHeight - pendingPrependHeight.current;
-        pendingPrependHeight.current = null;
-      } else if (pendingPrependHeight.current !== null) {
-        pendingPrependHeight.current = viewport.scrollHeight;
+      if (loadDirection === "start" && pendingPrepend.current !== null && firstItemKey !== previousFirstItemKey.current) {
+        viewport.scrollTop = pendingPrepend.current.top + viewport.scrollHeight - pendingPrepend.current.height;
+        pendingPrepend.current = null;
+      } else if (pendingPrepend.current !== null) {
+        pendingPrepend.current = { height: viewport.scrollHeight, top: viewport.scrollTop };
       }
     }
     previousCount.current = itemCount;
@@ -98,6 +99,7 @@ export function InfiniteScroll({
       ref={viewportRef}
       role={role}
       onScroll={(event) => {
+        if (pendingPrepend.current) pendingPrepend.current.top = event.currentTarget.scrollTop;
         const atLoadEdge = loadDirection === "start"
           ? event.currentTarget.scrollTop <= loadThreshold
           : event.currentTarget.scrollWidth > event.currentTarget.clientWidth + 1

@@ -15,6 +15,17 @@ it("keeps window players inside narrow containers without fixed column minimums"
   expect(css).toMatch(/\.organism-card\.audio-player--window\s*\{[^}]*min-width: 0/);
   expect(css).toContain(".audio-player--window > * { min-width: 0; }");
 });
+it("preserves inline transport columns against the generic mobile player layout", () => {
+  const css = readFileSync(resolve("src", "organisms", "Organisms.css"), "utf8");
+  expect(css).toMatch(/\.organism-card\.audio-player--inline\s*\{[^}]*grid-template-columns: auto minmax\(0, 1fr\) auto/);
+});
+it("gives narrow inline players a separate, full-width seeking row", () => {
+  const css = readFileSync(resolve("src", "organisms", "AudioPlayer", "AudioPlayer.css"), "utf8");
+  expect(css).toMatch(/\.audio-player--inline\s*\{[^}]*container: inline-player \/ inline-size/);
+  const narrow = css.slice(css.indexOf("@container inline-player"));
+  expect(narrow).toMatch(/\.audio-player--inline \.audio-player__waveform\s*\{[^}]*grid-column: 1 \/ -1;[^}]*grid-row: 2/);
+  expect(narrow).toMatch(/\.audio-player--inline \.audio-player__time:last-child\s*\{[^}]*grid-row: 1/);
+});
 it("keeps the volume group, slider and mute control borderless with a visible keyboard focus ring", () => {
   const style = document.createElement("style");
   style.textContent = readFileSync(resolve("src", "organisms", "Organisms.css"), "utf8");

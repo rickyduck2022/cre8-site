@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SharedWithMeTemplate } from "./SharedWithMeTemplate";
 import type { Dub, DubPack } from "../communityTypes";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const dub: Dub = {
   id: "private", title: "Secret track", artist: "Amber", uploader: "amber",
@@ -13,6 +13,32 @@ const dub: Dub = {
 };
 
 describe("SharedWithMeTemplate", () => {
+  it("keeps mobile Stems search and icon upload available on both tabs and filters owned bundles", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const onUpload = vi.fn();
+    const pack: DubPack = { id: "owned", title: "Night stems", description: "", kind: "stems-presets", status: "published",
+      distribution: "private", aListPublic: false, licence: "", ownerUsername: "amber", ownerDisplayName: "Amber",
+      items: [{ dub }], totalBytes: 0, createdAt: dub.uploadedAt, updatedAt: dub.uploadedAt };
+    render(<SharedWithMeTemplate mediaKind="stems-presets" dubs={[]} ownedBundles={[pack, { ...pack, id: "other", title: "Day stems" }]}
+      onUploadStems={onUpload} onPlay={vi.fn()} onDownload={vi.fn()} onPlayPack={vi.fn()} onOpenPack={vi.fn()} />);
+    const upload = screen.getByRole("button", { name: "Upload Stems/Presets" });
+    expect(upload.textContent).toBe("");
+    fireEvent.click(upload);
+    expect(onUpload).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Search and filters" })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByRole("tab", { name: "Your Bundles" }));
+    const panel = within(screen.getByRole("tabpanel", { name: "Your Bundles" }));
+    expect(panel.getAllByRole("article")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Search and filters" }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Night" } });
+    expect(panel.getAllByRole("article")).toHaveLength(1);
+    expect(panel.getByRole("article", { name: "Stems/Presets Bundle: Night stems" })).toBeVisible();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "missing" } });
+    expect(panel.getByText("No bundles match your filters")).toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: "Shared With You" }));
+    expect(screen.getByRole("button", { name: /Search and filters/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Upload Stems/Presets" })).toBeVisible();
+  });
   it("interleaves shared packs and standalone singles without type tabs and supports member search", () => {
     const pack: DubPack = { id: "received", title: "Shared release", description: "", kind: "dub", status: "published",
       distribution: "private", aListPublic: false, licence: "", ownerUsername: "amber", ownerDisplayName: "Amber",

@@ -9,6 +9,18 @@ import { FloatingWindow, WindowLayer, type WindowWorkspace } from "../Window/Win
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+it.each([false, true])("handles Escape from blocking dialog controls and respects closeDisabled=%s", (closeDisabled) => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const close = vi.fn();
+  render(<Modal isOpen presentation="modal" title="Navigation" onClose={close} closeDisabled={closeDisabled}>
+    <button>Destination</button>
+  </Modal>);
+  const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  fireEvent(screen.getByRole("button", { name: "Destination" }), escape);
+  expect(escape.defaultPrevented).toBe(true);
+  expect(close).toHaveBeenCalledTimes(closeDisabled ? 0 : 1);
+});
+
 it("portals non-modal tutorial sheets out of header stacking contexts while preserving control state and Escape", () => {
   HTMLDialogElement.prototype.show = function () { this.open = true; };
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };

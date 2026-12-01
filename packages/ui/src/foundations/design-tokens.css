@@ -12,16 +12,16 @@
 
 /* Design Tokens - Spacing */
 :root {
-  --spacing-2xs: 0.25rem;
+  --spacing-2xs: var(--spacing-1);
   --spacing-xs: 0.375rem;
-  --spacing-sm: 0.5rem;
+  --spacing-sm: var(--spacing-2);
   --spacing-md: 0.625rem;
-  --spacing-lg: 0.75rem;
+  --spacing-lg: var(--spacing-3);
   --spacing-xl: 0.875rem;
-  --spacing-2xl: 1rem;
+  --spacing-2xl: var(--spacing-4);
   --spacing-3xl: 1.25rem;
-  --spacing-4xl: 1.5rem;
-  --spacing-5xl: 2rem;
+  --spacing-4xl: var(--spacing-6);
+  --spacing-5xl: var(--spacing-8);
 }
 
 /* Design Tokens - Size */

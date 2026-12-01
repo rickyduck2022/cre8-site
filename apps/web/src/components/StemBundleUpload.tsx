@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from "react";
-import { Button, Modal, PrivateDeliveryField, ProgressBar, packSize, privateDeliveryValid, type Buddy, type DubPack, type PrivateDeliverySelection } from "@craft/ui";
+import { Button, Modal, PrivateDeliveryField, ProgressBar, packSize, privateDeliveryValid, type Buddy, type ConversationRecipient, type DubPack, type PrivateDeliverySelection } from "@craft/ui";
 import { packRequest } from "../services/packs";
 import { readAudioDurationSeconds } from "../services/readAudioDuration";
 import { uploadFile } from "../services/uploadFile";
@@ -8,6 +8,7 @@ type Props = {
   buddies: Buddy[];
   groups: Array<{ id: string; name: string }>;
   initialRecipient?: string;
+  conversation?: ConversationRecipient;
   onSend: (recipient: string, pack: DubPack, requestId: string) => Promise<boolean>;
   onCreateGroup: (name: string, userIds: string[], pack: DubPack, requestId: string) => Promise<string | null | undefined>;
   onSaved: () => void;
@@ -17,7 +18,7 @@ const megabyte = 1024 * 1024;
 const isZip = (file: File) => /\.zip$/i.test(file.name);
 const accept = ".wav,.mp3,.ogg,.m4a,.aac,.flac,.webm,.zip";
 
-export function StemBundleUpload({ buddies, groups, initialRecipient = "", onSend, onCreateGroup, onSaved, onClose }: Props) {
+export function StemBundleUpload({ buddies, groups, initialRecipient = "", onSend, onCreateGroup, onSaved, onClose, conversation }: Props) {
   const formId = useId();
   const [files, setFiles] = useState<File[]>([]);
   const [title, setTitle] = useState("");
@@ -36,7 +37,8 @@ export function StemBundleUpload({ buddies, groups, initialRecipient = "", onSen
   const invitees = useRef<string[] | null>(null);
   const busy = useRef(false);
   const total = files.reduce((sum, file) => sum + file.size, 0);
-  const deliveryValid = existingGroup !== null ? groups.some(({ id }) => id === existingGroup)
+  const deliveryValid = conversation ? conversation.id.startsWith("group:") ? groups.some(({ id }) => id === conversation.id) : buddies.some(({ id }) => id === conversation.id)
+    : existingGroup !== null ? groups.some(({ id }) => id === existingGroup)
     : privateDeliveryValid(delivery) && (delivery.mode === "none" || delivery.buddyIds.every((id) => buddies.some((buddy) => buddy.id === id && buddy.userId)));
 
   async function discard(file: File) {
@@ -59,13 +61,14 @@ export function StemBundleUpload({ buddies, groups, initialRecipient = "", onSen
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (conversation && !deliveryValid) { setError("This conversation is no longer available. Your bundle has not been sent."); return; }
     if (busy.current || (!saved && (!title.trim() || !files.length || !deliveryValid))) return;
     busy.current = true;
     setPending(true); setError("");
     let pack = saved;
     try {
       if (!pack) {
-        if (existingGroup === null && delivery.mode === "group") {
+        if (!conversation && existingGroup === null && delivery.mode === "group") {
           invitees.current = delivery.buddyIds.flatMap((id) => buddies.find((buddy) => buddy.id === id)?.userId ?? []);
         }
         let completed = 0;
@@ -91,12 +94,12 @@ export function StemBundleUpload({ buddies, groups, initialRecipient = "", onSen
         onSaved();
       }
       deliveryId.current ||= crypto.randomUUID();
-      if (existingGroup === null && delivery.mode === "group") {
+      if (!conversation && existingGroup === null && delivery.mode === "group") {
         if (!invitees.current || !await onCreateGroup(delivery.name.trim(), invitees.current, pack, deliveryId.current)) {
           throw new Error("Could not create the group.");
         }
       } else {
-        const recipients = existingGroup ? [existingGroup] : delivery.mode === "individual" ? delivery.buddyIds : [];
+        const recipients = conversation ? [conversation.id] : existingGroup ? [existingGroup] : delivery.mode === "individual" ? delivery.buddyIds : [];
         for (const id of recipients) {
           if (delivered.current.has(id)) continue;
           if (await onSend(id, pack, `${deliveryId.current}:${id}`)) delivered.current.add(id);
@@ -146,12 +149,13 @@ export function StemBundleUpload({ buddies, groups, initialRecipient = "", onSen
         <label>Usage note (optional)<textarea maxLength={4000} value={note} onChange={(event) => setNote(event.currentTarget.value)} /></label>
       </fieldset>
       <PrivateDeliveryField value={delivery} onChange={setDelivery} buddies={buddies} title={title} disabled={pending || Boolean(saved)}
-        bundleGroups={{ options: groups, selected: existingGroup, onSelect: setExistingGroup }} />
+        conversation={conversation} bundleGroups={{ options: groups, selected: existingGroup, onSelect: setExistingGroup }} />
+      {conversation && !deliveryValid && <p role="alert">This conversation is no longer available. Close this upload and choose an available conversation.</p>}
       {pending && !saved && <ProgressBar value={progress} label="Uploading bundle" />}
       {error && <p role="alert">{error}</p>}
       <div className="pack-actions">
-        <Button type="submit" loading={pending} disabled={pending || (!saved && (!files.length || !title.trim() || !deliveryValid))}>
-          {saved ? "Retry sending" : existingGroup !== null || delivery.mode !== "none" ? "Upload and send" : "Save privately"}
+        <Button actionDomain="stems-presets" type="submit" loading={pending} disabled={pending || (Boolean(conversation) && !deliveryValid) || (!saved && (!files.length || !title.trim() || !deliveryValid))}>
+          {saved ? "Retry sending" : conversation || existingGroup !== null || delivery.mode !== "none" ? "Upload and send" : "Save privately"}
         </Button>
         <Button variant="secondary" disabled={pending} onClick={() => void close()}>{saved ? "Done" : "Cancel"}</Button>
       </div>

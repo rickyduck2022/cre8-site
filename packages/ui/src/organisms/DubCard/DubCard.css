@@ -7,7 +7,7 @@
   gap: 0.875rem;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  padding: 1rem;
+  padding: var(--inset-standard);
   transition: border-color 140ms ease;
 }
 
@@ -73,7 +73,7 @@
   display: grid;
   gap: 0.75rem;
   grid-template-columns: minmax(0, 1fr);
-  padding: 1rem 0;
+  padding: 0;
 }
 
 .dub-card__track-info { container-type: inline-size; display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr); min-width: 0; }
@@ -89,8 +89,8 @@
   border: 0;
   border-radius: 5px !important;
   box-shadow: var(--shadow-media-inset);
-  padding-left: 0.75rem;
-  padding-right: 0.75rem;
+  padding-left: var(--inset-compact);
+  padding-right: var(--inset-compact);
 }
 
 .dub-card .organism-card.audio-player.dub-card__player--current {
@@ -133,7 +133,7 @@
 }
 .dub-card__manage-access { grid-column: 1 / -1; justify-self: start; }
 
-.dub-card--compact { gap: 0.5rem; padding: 0.625rem; }
+.dub-card--compact { gap: var(--spacing-2); padding: var(--inset-compact); }
 .dub-card--compact .now-playing { min-width: 0; }
 .dub-card--compact .now-playing__title,
 .dub-card--compact .now-playing__artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -155,7 +155,7 @@
 .dub-card__you-liked { color: var(--audio-active); font-size: var(--type-size-micro); margin-left: 0.125rem; }
 .dub-card__download { margin-left: auto; }
 
-.dub-card--playlist { gap: 0.5rem; padding: 0.75rem; box-shadow: none; }
+.dub-card--playlist { gap: var(--spacing-2); padding: var(--inset-compact); box-shadow: none; }
 .dub-card--playlist.dub-card--current { border-color: var(--audio-active); }
 .dub-card__playlist-track { align-items: center; display: flex; gap: 0.5rem; min-width: 0; }
 .dub-card__track-number { color: var(--text-secondary); font-family: var(--font-mono); flex: 0 0 1.5rem; text-align: center; }
@@ -183,18 +183,18 @@
 }
 
 @media (max-width: 760px) {
-  .dub-card.dub-card--playlist { padding: 0.625rem; }
+  .dub-card.dub-card--playlist { padding: var(--inset-compact); }
   .dub-card.dub-card--playlist .organism-card.audio-player { grid-template-columns: auto minmax(0, 1fr); padding: 0; }
   .dub-card--playlist .audio-player--inline .now-playing { grid-column: 1 / -1; grid-row: 1; }
   .dub-card--playlist .audio-player--inline .transport-controls { grid-column: 1; grid-row: 2; }
   .dub-card--playlist .audio-player--inline .audio-player__timeline { grid-column: 2; grid-row: 2; }
   .dub-card {
     gap: 0.5rem;
-    padding: 1rem 0.625rem 0.5rem;
+    padding: var(--inset-standard);
   }
 
   .dub-card--compact {
-    padding: 0.625rem;
+    padding: var(--inset-compact);
   }
 
   .dub-card__topline {
@@ -213,12 +213,12 @@
 
   .dub-card__track {
     gap: 0.5rem;
-    padding: 0.5rem 0;
+    padding: 0;
   }
 
   .dub-card .organism-card.audio-player {
-    padding-bottom: 0.75rem;
-    padding-top: 0.75rem;
+    padding-bottom: var(--inset-compact);
+    padding-top: var(--inset-compact);
   }
 
   .dub-card__track-info {
@@ -282,4 +282,11 @@
   .dub-card__playlist-actions .dub-card__download {
     margin-left: 0;
   }
+}
+
+.dub-card.dub-card--message,
+.dub-card.dub-card--file {
+  box-sizing: border-box;
+  gap: var(--spacing-2);
+  padding: var(--inset-compact);
 }

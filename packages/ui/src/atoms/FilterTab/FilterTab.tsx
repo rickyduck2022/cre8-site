@@ -1,12 +1,16 @@
 import type { ButtonHTMLAttributes } from "react";
+import type { ActionDomain } from "../../types/domain";
+import "../../foundations/MediaPalette.css";
 import "./FilterTab.css";
 
 export interface FilterTabProps
   extends ButtonHTMLAttributes<HTMLButtonElement> {
   active?: boolean;
+  actionDomain?: ActionDomain;
 }
 
 export function FilterTab({
+  actionDomain,
   active = false,
   children,
   className,
@@ -20,6 +24,7 @@ export function FilterTab({
   return (
     <button
       aria-selected={active}
+      data-action-domain={actionDomain}
       className={classes}
       role="tab"
       type={type}

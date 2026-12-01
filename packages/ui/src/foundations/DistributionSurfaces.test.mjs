@@ -38,6 +38,15 @@ function mobileRuleFor(css, selector, breakpoint) {
 }
 
 describe("A-List distribution surface", () => {
+  it("applies the shared media surface to every card layout while retaining hover and playback identity", () => {
+    const css = readFileSync(resolve("src", "foundations", "DistributionSurfaces.css"), "utf8");
+    const card = ruleFor(css, ".dub-card:not(.dub-card--alist)");
+    expect(card.getPropertyValue("background")).toBe("var(--media-selection-surface)");
+    expect(card.getPropertyValue("border-color")).toBe("var(--media-selection-border)");
+    expect(ruleFor(css, ".dub-card:not(.dub-card--alist):hover").getPropertyValue("border-color")).toBe("var(--media-accent-hover)");
+    expect(ruleFor(css, ".dub-card:not(.dub-card--alist).dub-card--current").getPropertyValue("border-color")).toBe("var(--media-accent)");
+  });
+
   it("keeps the neutral base surface separate from the gold A-List card override", () => {
     const surfaceCss = readFileSync(resolve("src", "foundations", "DistributionSurfaces.css"), "utf8");
     const surface = ruleFor(surfaceCss, ".dub-card:not(.dub-card--collection), .audio-player--private, .audio-player--alist, .audio-player--worldwide, .my-dubs-template__statistics--private, .my-dubs-template__statistics--alist");

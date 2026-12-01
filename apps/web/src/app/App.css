@@ -196,6 +196,9 @@
 .owned-media__actions > .button { flex: 1 1 auto; min-height: 2.75rem; }
 .owned-media__filter, .upload-choices label { display: grid; font-size: var(--type-size-label); gap: var(--spacing-1); min-width: 0; }
 .owned-media__filter { max-width: 20rem; }
+@media (max-width: 760px) {
+  .owned-media__create-copy > strong { display: none; }
+}
 .owned-media__filter select, .upload-choices select { background: var(--surface-control); border: 1px solid var(--border-default); border-radius: var(--radius-sm); color: var(--text-primary); font: inherit; font-size: max(16px, 1em); min-height: 2.75rem; padding: var(--spacing-2); width: 100%; }
 .upload-choices { border: 1px solid var(--border-default); border-radius: var(--radius-sm); display: grid; gap: var(--spacing-2); grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 var(--spacing-3); min-width: 0; padding: var(--spacing-3); }
 .upload-choices legend { font-size: var(--type-size-label); padding-inline: var(--spacing-1); }

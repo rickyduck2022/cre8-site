@@ -56,9 +56,38 @@ afterEach(() => {
 });
 
 describe("authentication screens", () => {
+  it.each(["producer", "vocalist"] as const)("starts %s signup onboarding before offering the original shared release", async (artistType) => {
+    const target = artistType === "vocalist" ? "pack" : "dub";
+    const href = target === "pack" ? "#pack?id=shared-artist" : "#share?dub=shared-artist";
+    window.history.replaceState(null, "", `#sign-in?${target}=shared-artist`);
+    const progress = { version: 1, desktop: { dismissed: false, completed: [] }, mobile: { dismissed: false, completed: [] } };
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, options?: RequestInit) => {
+      if (options?.body && JSON.parse(String(options.body)).action === "dismiss") progress.desktop.dismissed = true;
+      return new Response(JSON.stringify(progress));
+    }));
+    mocks.register.mockImplementation(async () => {
+      mocks.signedIn = true;
+      mocks.account = { email: null, pendingEmail: null, emailVerified: true, isArtist: true, artistType, canUpload: true, canOptOut: true };
+      return "me";
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "I'm an artist" }));
+    if (artistType === "vocalist") fireEvent.click(screen.getByRole("radio", { name: "Vocalist" }));
+    fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Amber" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "long-password" } });
+    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "long-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByRole("heading", { name: artistType === "vocalist" ? "Vocals: explore the vault" : "Dubs: explore the vault" })).toBeVisible();
+    expect(window.location.hash).toBe(artistType === "vocalist" ? "#vocals" : "#dubs");
+    expect(screen.queryByRole("link", { name: "Open shared release" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Skip lesson" }));
+    expect(await screen.findByRole("link", { name: "Open shared release" })).toHaveAttribute("href", href);
+    expect(window.location.hash).not.toBe(href);
+  });
   it.each([null, "amber@example.test"])("shows a dismissible recovery reminder with a working settings action (email=%s)", async (email) => {
     mocks.signedIn = true;
-    mocks.account = { email, pendingEmail: null, emailVerified: false, isArtist: false, canUpload: false, canOptOut: true };
+    mocks.account = { email, pendingEmail: null, emailVerified: false, isArtist: false, artistType: null, canUpload: false, canOptOut: true };
     mocks.refreshAccount.mockResolvedValue(mocks.account);
     render(<App />);
     const notice = screen.getByRole("note", { name: "recovery email reminder" });
@@ -71,7 +100,7 @@ describe("authentication screens", () => {
 
   it("persists recovery reminder dismissal per account and hides it after verification", () => {
     mocks.signedIn = true;
-    mocks.account = { email: null, pendingEmail: null, emailVerified: false, isArtist: false, canUpload: false, canOptOut: true };
+    mocks.account = { email: null, pendingEmail: null, emailVerified: false, isArtist: false, artistType: null, canUpload: false, canOptOut: true };
     const { unmount } = render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Dismiss recovery email reminder" }));
     expect(screen.queryByRole("note", { name: "recovery email reminder" })).not.toBeInTheDocument();
@@ -108,7 +137,7 @@ describe("authentication screens", () => {
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "long-password" } });
     fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "long-password" } });
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
-    await waitFor(() => expect(mocks.register).toHaveBeenCalledWith({ displayName: "Amber", email: "", isArtist: false, password: "long-password" }));
+    await waitFor(() => expect(mocks.register).toHaveBeenCalledWith({ displayName: "Amber", email: "", isArtist: false, artistType: null, password: "long-password" }));
     await waitFor(() => expect(window.location.hash).toBe("#share?dub=shared-two"));
   });
 
@@ -128,7 +157,7 @@ describe("authentication screens", () => {
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "long-password" } });
     fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "long-password" } });
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
-    await waitFor(() => expect(mocks.register).toHaveBeenCalledWith({ displayName: "Amber", email: "amber@example.test", isArtist: false, password: "long-password" }));
+    await waitFor(() => expect(mocks.register).toHaveBeenCalledWith({ displayName: "Amber", email: "amber@example.test", isArtist: false, artistType: null, password: "long-password" }));
     expect(await screen.findByLabelText("Email or username")).toHaveValue("amber");
   });
 

@@ -71,6 +71,17 @@ describe("AudioPlayer playback indicator", () => {
     expect(screen.getByText("Night Drive")).toBeVisible();
     expect(screen.getByRole("button", { name: "Play" })).toBeVisible();
   });
+  it("keeps complete compact track identity and approved artist actions accessible", () => {
+    const onArtistClick = vi.fn();
+    const title = "A very long track title for a narrow community sidebar";
+    const artist = "An artist with a very long display name";
+    render(<AudioPlayer variant="inline" track={{ title, artist, artistAListApproved: true, onArtistClick }} />);
+    expect(screen.getByRole("region", { name: `Audio player: ${title}` })).toBeVisible();
+    expect(screen.getByText(title)).toHaveAttribute("title", title);
+    fireEvent.click(screen.getByRole("button", { name: `${artist} A-List approved` }));
+    expect(onArtistClick).toHaveBeenCalledOnce();
+    expect(screen.getByRole("img", { name: "A-List approved" })).toBeVisible();
+  });
   it.each(["dub", "stems-presets"] as const)("identifies A-List distribution without replacing the %s media palette", (mediaKind) => {
     const { rerender } = render(<AudioPlayer track={track} distribution="alist" mediaKind={mediaKind} contextLabel="Playback paused" />);
     expect(screen.getByText("Playback paused · A-List release")).toBeVisible();

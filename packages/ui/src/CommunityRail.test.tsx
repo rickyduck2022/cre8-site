@@ -1,9 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { CommunityRail } from "../../../apps/web/src/components/CommunityRail";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+beforeAll(() => {
+  HTMLDialogElement.prototype.show = function () { this.open = true; };
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+});
 
 const friend = { id: "buddy", username: "amber", displayName: "Amber" };
 const track = { id: "track", title: "Roller", artist: "Amber", uploader: "amber", uploaderDisplayName: "Amber",
@@ -30,27 +35,87 @@ function props(): ComponentProps<typeof CommunityRail> {
 it("uses working invitation, suggested friend, online friend and listening actions", async () => {
   const options = props();
   render(<CommunityRail {...options} />);
+  expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Group Invitations", "Online friends", "Suggested friends", "Grow your circle"]);
+  for (const name of ["Group Invitations", "Online friends", "Suggested friends", "Grow your circle"]) {
+    expect(screen.getByRole("region", { name })).toHaveClass("sidebar-section--card");
+  }
   fireEvent.click(screen.getByRole("button", { name: "Accept invitation to Mix Room" }));
   expect(options.onRespond).toHaveBeenCalledWith(options.invitations[0], true);
-  const suggestions = within(screen.getByRole("region", { name: "On Your Frequency" }));
+  const suggestions = within(screen.getByRole("region", { name: "Suggested friends" }));
   expect(suggestions.queryByText("Amber")).not.toBeInTheDocument();
+  expect(suggestions.queryByRole("button", { name: "Invite a friend" })).not.toBeInTheDocument();
   const addFriend = suggestions.getByRole("button", { name: "Add Visitor as a friend" });
   expect(addFriend).toHaveClass("button--primary");
   fireEvent.click(addFriend);
   expect(options.onAdd).toHaveBeenCalledWith("visitor");
   fireEvent.click(screen.getByRole("button", { name: "Message Amber" }));
   expect(options.onMessage).toHaveBeenCalledWith("buddy");
+  await waitFor(() => expect(suggestions.getByRole("button", { name: "Add Visitor as a friend" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("tab", { name: "Music", exact: true }));
   const player = within(screen.getByRole("region", { name: "Audio player: Roller" }));
   fireEvent.click(player.getByRole("button", { name: "Play" }));
   expect(options.onReplay).toHaveBeenCalledWith(track, undefined);
-  await waitFor(() => expect(suggestions.getByRole("button", { name: "Add Visitor as a friend" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("tab", { name: "Social", exact: true }));
   const inviteFriend = screen.getByRole("button", { name: "Invite a friend" });
   expect(inviteFriend).toHaveClass("button--primary");
+  fireEvent.click(inviteFriend);
+  expect(screen.getByRole("dialog", { name: "Invite a friend" })).toHaveTextContent("valid for seven days");
+});
+
+it("retains invitation and friend errors in the shared mobile page", async () => {
+  const options = props();
+  options.onRespond = vi.fn().mockResolvedValue(false);
+  options.onAdd = vi.fn().mockResolvedValue(null);
+  render(<CommunityRail {...options} variant="page" />);
+  expect(screen.queryByRole("region", { name: "Your Circle content" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Decline invitation to Mix Room" }));
+  await screen.findByText("The invitation could not be updated. Try again.");
+  expect(options.onRespond).toHaveBeenCalledWith(options.invitations[0], false);
+  fireEvent.click(screen.getByRole("button", { name: "Add Visitor as a friend" }));
+  expect(await screen.findByText("That friend could not be added. Try again.")).toHaveAttribute("role", "alert");
+  expect(screen.getByRole("button", { name: "Add Visitor as a friend" })).toBeEnabled();
+});
+
+it("disables the shared presence checkbox while saving and restores visibility on failure", async () => {
+  let reject!: (error: Error) => void;
+  const request = new Promise<Response>((_, fail) => { reject = fail; });
+  vi.stubGlobal("fetch", vi.fn(() => request));
+  render(<CommunityRail {...props()} variant="page" />);
+  const visibility = screen.getByRole("checkbox", { name: "Show me online to mutual friends" });
+  expect(visibility).toHaveClass("checkbox");
+  fireEvent.click(visibility);
+  expect(visibility).not.toBeChecked();
+  expect(visibility).toBeDisabled();
+  expect(fetch).toHaveBeenCalledWith("/api/community-rail/presence", expect.objectContaining({
+    method: "PATCH", body: JSON.stringify({ visible: false }),
+  }));
+  reject(new Error("Presence could not be saved."));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Presence could not be saved.");
+  expect(visibility).toBeChecked();
+  expect(visibility).toBeEnabled();
+});
+
+it("only clears listening history after confirmation, keeping playback untouched", async () => {
+  const options = props();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 204 }));
+  render(<CommunityRail {...options} variant="page" />);
+  fireEvent.click(screen.getByRole("tab", { name: "Music", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Clear history" }));
+  const confirmation = within(screen.getByRole("dialog", { name: "Clear listening history?" }));
+  fireEvent.click(confirmation.getByRole("button", { name: "Cancel" }));
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Clear history" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Clear listening history?" })).getByRole("button", { name: "Clear history" }));
+  await waitFor(() => expect(options.rail.refresh).toHaveBeenCalled());
+  expect(fetch).toHaveBeenCalledWith("/api/community-rail/history", expect.objectContaining({ method: "DELETE" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Clear listening history?" })).not.toBeInTheDocument());
+  expect(options.onReplay).not.toHaveBeenCalled();
 });
 
 it("follows shared playback and seeks only the active history track", () => {
   const options = props();
   const app = render(<CommunityRail {...options} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Music", exact: true }));
   const player = within(screen.getByRole("region", { name: "Audio player: Roller" }));
   expect(player.queryByRole("slider", { name: "Roller playback progress" })).not.toBeInTheDocument();
 
@@ -70,11 +135,12 @@ it("separates approved and private releases and avoids duplicating pack tracks",
     createdAt: track.uploadedAt, updatedAt: track.uploadedAt, status: "published" as const, distribution: "worldwide" as const,
     kind: "dub" as const, aListPublic: false, description: "", licence: "", totalBytes: 0, items: [{ dub: track }] };
   const app = render(<CommunityRail {...options} packs={[pack]} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Music", exact: true }));
   const recentTab = screen.getByRole("tab", { name: "Recently Played" });
   fireEvent.keyDown(recentTab, { key: "ArrowRight" });
-  expect(screen.getByRole("tab", { name: "New From Your Circle" })).toHaveFocus();
+  expect(screen.getByRole("tab", { name: "Latest Releases" })).toHaveFocus();
   expect(screen.queryByRole("tabpanel", { name: "Recently Played" })).not.toBeInTheDocument();
-  const releases = within(screen.getByRole("tabpanel", { name: "New From Your Circle" }));
+  const releases = within(screen.getByRole("tabpanel", { name: "Latest Releases" }));
   fireEvent.click(releases.getByRole("button", { name: "Open Night Sessions" }));
   expect(options.onPack).toHaveBeenCalledWith(pack);
   fireEvent.click(within(releases.getByRole("region", { name: "Audio player: Roller" })).getByRole("button", { name: "Play" }));
@@ -85,6 +151,35 @@ it("separates approved and private releases and avoids duplicating pack tracks",
   app.rerender(<CommunityRail {...options} packs={[pack]} approved connected={false} />);
   fireEvent.click(within(releases.getByRole("region", { name: "Audio player: Exclusive" })).getByRole("button", { name: "Play" }));
   expect(options.onReplay).toHaveBeenLastCalledWith(expect.objectContaining({ id: "exclusive" }), undefined);
+  fireEvent.click(screen.getByRole("tab", { name: "Social", exact: true }));
   expect(screen.getByText("Live status is unavailable.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Message Amber" })).not.toBeInTheDocument();
+});
+
+it("switches external Social/Music tabs by keyboard and preserves inner selection and social errors", async () => {
+  const options = props();
+  let completeAdd!: (result: string | null) => void;
+  options.onAdd = vi.fn(() => new Promise<string | null>((resolve) => { completeAdd = resolve; }));
+  render(<CommunityRail {...options} />);
+  const social = screen.getByRole("tab", { name: "Social", exact: true, selected: true });
+  const viewport = screen.getByRole("region", { name: "Your Circle content" });
+  expect(viewport).not.toContainElement(screen.getByRole("tablist", { name: "Your Circle sections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add Visitor as a friend" }));
+  viewport.scrollTop = 200;
+  fireEvent.keyDown(social, { key: "ArrowRight" });
+  expect(screen.getByRole("tab", { name: "Music", exact: true, selected: true })).toHaveFocus();
+  expect(viewport.scrollTop).toBe(0);
+  expect(screen.queryByRole("tabpanel", { name: "Social", exact: true })).not.toBeInTheDocument();
+  expect(viewport).not.toContainElement(screen.getByRole("tablist", { name: "Circle music" }));
+  expect(screen.getByRole("tablist", { name: "Circle music" })).toHaveClass("collection-tabs--pills");
+  viewport.scrollTop = 200;
+  fireEvent.click(screen.getByRole("tab", { name: "Latest Releases" }));
+  expect(viewport.scrollTop).toBe(0);
+  completeAdd(null);
+  await screen.findByText("That friend could not be added. Try again.");
+  fireEvent.click(social);
+  expect(screen.getByRole("alert")).toHaveTextContent("That friend could not be added. Try again.");
+  fireEvent.click(screen.getByRole("tab", { name: "Music", exact: true }));
+  expect(screen.getByRole("tab", { name: "Latest Releases", selected: true })).toBeVisible();
+  expect(options.onAdd).toHaveBeenCalledOnce();
 });

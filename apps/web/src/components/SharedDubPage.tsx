@@ -119,10 +119,10 @@ export function SharedDubPage({ dubId }: { dubId: string }) {
               onVolumeChange={playback.setVolume}
             />
             {actionError && <p className="shared-dub-page__error" role="alert">{actionError}</p>}
-            {result.authenticated ? <Button disabled={downloadPending} loading={downloadPending} leadingIcon={<Download aria-hidden="true" />} onClick={() => void download()}>Download {noun}</Button>
+            {result.authenticated ? <Button actionDomain={track.mediaKind ?? "dub"} disabled={downloadPending} loading={downloadPending} leadingIcon={<Download aria-hidden="true" />} onClick={() => void download()}>Download {noun}</Button>
               : <div className="shared-dub-page__actions">
                 <Button onClick={signIn}>Sign in to listen in full</Button>
-                <Button variant="secondary" leadingIcon={<Download aria-hidden="true" />} onClick={signIn}>Sign in to download</Button>
+                <Button actionDomain={track.mediaKind ?? "dub"} variant="primary" leadingIcon={<Download aria-hidden="true" />} onClick={signIn}>Sign in to download</Button>
               </div>}
             <p className="shared-dub-page__hint">Downloads require a cre8 account and count as a like.</p>
             {track.mediaKind !== "dub" && track.mediaKind && <p className="shared-dub-page__hint">Download access does not grant reuse rights. Check the creator's licence before using this file in a production.</p>}

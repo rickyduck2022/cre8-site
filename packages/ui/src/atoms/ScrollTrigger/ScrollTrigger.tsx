@@ -9,6 +9,7 @@ export function useScrollTrigger(
   rootMargin = "0px",
 ) {
   useEffect(() => {
+    debugger;
     const trigger = triggerRef.current;
     if (!trigger || !onIntersect || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver((entries) => {

@@ -4,6 +4,13 @@ import { AccountRegistrationForm } from "./AccountRegistrationForm";
 const meta = {
   title: "Molecules/AccountRegistrationForm",
   component: AccountRegistrationForm,
+  parameters: {
+    docs: {
+      description: {
+        component: "Artist access is an optional hero choice using the shared Checkbox. It reveals Producer/Vocalist radio cards; Producer is selected by default. The saved choice sets the public role and starts the corresponding onboarding, without changing upload permissions or requiring email verification.",
+      },
+    },
+  },
   args: {
     onSubmit: () => undefined,
     onSwitchToSignIn: () => undefined,

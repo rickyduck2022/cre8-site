@@ -31,7 +31,7 @@ export function usePlayerLayout({ activeSection, hasTrack, enabled, packId = nul
   const context = activeSection === "messenger" ? "messenger" : "other";
   const isMinimized = !simple && !desktop && (minimized[context] ?? true);
   const isHeader = !simple && !desktop && !isMinimized && placement[context] === "header";
-  const isFullscreen = simple ? simpleFullscreen : !desktop && !isMinimized && placement[context] === "fullscreen";
+  const isFullscreen = !desktop && (simple ? simpleFullscreen : !isMinimized && placement[context] === "fullscreen");
   const floating = useFloatingPlayerPosition(
     playerRef,
     !simple && enabled && isMinimized && hasTrack && Boolean(playerElement),
@@ -107,8 +107,8 @@ export function usePlayerLayout({ activeSection, hasTrack, enabled, packId = nul
   }
 
   function selectPosition(position: NonNullable<PlayerPositionMenuProps["current"]>) {
-    if (simple) { setSimpleFullscreen(position === "fullscreen"); return; }
     if (desktop) return;
+    if (simple) { setSimpleFullscreen(position === "fullscreen"); return; }
     if (position === "floating" || position === "minimized") {
       if (mobileEdgeDock) floating.reset();
       else if (!isMinimized || floating.isDocked) floating.popOut();
@@ -126,7 +126,8 @@ export function usePlayerLayout({ activeSection, hasTrack, enabled, packId = nul
   }
 
   function changeMinimized(nextMinimized: boolean) {
-    if (desktop || simple) setCollapsed(nextMinimized);
+    if (desktop) return;
+    if (simple) setCollapsed(nextMinimized);
     else {
       if (window.innerWidth <= 760 && nextMinimized && floating.isDocked) floating.reset();
       setMinimized((current) => ({ ...current, [context]: nextMinimized }));
@@ -143,7 +144,7 @@ export function usePlayerLayout({ activeSection, hasTrack, enabled, packId = nul
     hasTrack && isMinimized && "community-dashboard-template--player-minimized",
     hasTrack && isMinimized && (floating.isDocked || (floating.isInitial && viewportWidth <= 760)) && "community-dashboard-template--player-docked",
     hasTrack && isHeader && "community-dashboard-template--player-header",
-    hasTrack && (desktop || simple) && collapsed && "community-dashboard-template--player-collapsed",
+    hasTrack && !desktop && simple && collapsed && "community-dashboard-template--player-collapsed",
     simple && "community-dashboard-template--simple",
     hasTrack && isFullscreen && "community-dashboard-template--player-fullscreen",
   ].filter(Boolean).join(" ");
@@ -152,7 +153,7 @@ export function usePlayerLayout({ activeSection, hasTrack, enabled, packId = nul
   return {
     playerRef: attachPlayer, floating, isMinimized, isHeader, isFullscreen, mobileEdgeDock, dashboardClassName,
     positions, currentPosition, selectPosition, changeMinimized, openEdgeDock,
-    desktop, simple, collapsed: (desktop || simple) && collapsed,
+    desktop, simple, collapsed: !desktop && simple && collapsed,
     opacityControl: canAdjustOpacity ? { value: opacity, onChange: setOpacity } : undefined,
     style,
   };

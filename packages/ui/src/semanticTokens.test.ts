@@ -1,8 +1,19 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
-import { layers, lightThemeTokens, semanticTokens, themeColors } from "../../tokens/src/index";
+import { layers, lightThemeTokens, semanticTokens, spacing, themeColors } from "../../tokens/src/index";
 import tokens from "../../tokens/src/tokens.json";
+
+it("keeps the canonical spacing scale and padding roles synchronized", () => {
+  expect(tokens.spacing).toEqual(spacing);
+  const css = readFileSync(resolve("..", "tokens", "src", "styles.css"), "utf8");
+  for (const value of spacing) {
+    expect(css).toContain(`--spacing-${value / 4}: ${value / 16}rem;`);
+  }
+  const aliases = readFileSync(resolve("src", "foundations", "design-tokens.css"), "utf8");
+  expect(aliases).toContain("--spacing-lg: var(--spacing-3)");
+  expect(aliases).toContain("--spacing-2xl: var(--spacing-4)");
+});
 
 it("keeps tutorial sheets above app chrome and below the focus overlay with synchronized layer tokens", () => {
   expect(tokens.layers).toEqual(layers);

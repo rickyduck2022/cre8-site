@@ -1,0 +1,8 @@
+.section-label {
+  color: var(--text-secondary);
+  display: block;
+  font-size: var(--type-size-micro);
+  font-weight: normal;
+  padding: var(--spacing-1) var(--spacing-2);
+  text-transform: uppercase;
+}

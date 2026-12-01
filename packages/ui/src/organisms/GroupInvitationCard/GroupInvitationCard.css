@@ -1,0 +1,50 @@
+.group-invitation-card {
+  align-items: center;
+  background: var(--surface-canvas);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-bottom: var(--spacing-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: var(--inset-compact);
+}
+
+.group-invitation-card__identity {
+  flex: 1;
+  min-width: 0;
+}
+
+.group-invitation-card__identity strong {
+  font-size: var(--type-size-compact);
+}
+
+.group-invitation-card p {
+  color: var(--text-secondary);
+  font-size: var(--type-size-caption);
+  margin: 0;
+}
+
+.group-invitation-card > p {
+  flex-basis: 100%;
+}
+
+.group-invitation-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+
+.group-invitation-card--compact {
+  background: var(--surface-raised);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin: 0;
+}
+
+.group-invitation-card--compact > p,
+.group-invitation-card--compact > .group-invitation-card__actions {
+  grid-column: 1 / -1;
+}

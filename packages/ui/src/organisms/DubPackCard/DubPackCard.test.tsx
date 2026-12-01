@@ -19,6 +19,18 @@ const props = {
   onPlay: vi.fn(), onDownload: vi.fn(), onPlayAll: vi.fn(), onOpenPack: vi.fn(),
 };
 
+it.each([true, false])("only scrolls an expanded playlist into view when auto-scroll is %s", (autoScrollPlaylist) => {
+  const scroll = vi.fn();
+  const previous = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = scroll;
+  try {
+    render(<DubPackCard {...props} autoScrollPlaylist={autoScrollPlaylist} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show Bundle" }));
+    expect(scroll).toHaveBeenCalledTimes(autoScrollPlaylist ? 1 : 0);
+    expect(screen.getByRole("list", { name: "Night Sessions playlist" })).toBeVisible();
+  } finally { HTMLElement.prototype.scrollIntoView = previous; }
+});
+
 it("discloses a preset-only bundle and counts its ZIPs as files", () => {
   render(<DubPackCard {...props} pack={{ ...pack, items: [], presets: [{ id: "preset", name: "Presets.zip", bytes: 42, downloadUrl: "/preset" }] }} />);
   const toggle = screen.getByRole("button", { name: "Show Bundle" });
@@ -26,6 +38,27 @@ it("discloses a preset-only bundle and counts its ZIPs as files", () => {
   fireEvent.click(toggle);
   expect(screen.getByRole("button", { name: "Hide Bundle" })).toHaveAttribute("aria-expanded", "true");
   expect(screen.getByRole("list", { name: "Preset files" })).toHaveTextContent("Presets.zip");
+});
+
+it.each(["published", "draft"] as const)("renders preset ZIP cards with %s download access and no audio controls", (status) => {
+  render(<DubPackCard {...props} pack={{ ...pack, status, items: [], presets: [
+    { id: "preset", name: "A very long preset bundle filename.zip", bytes: 1048576, downloadUrl: "/preset.zip" },
+  ] }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Show Bundle" }));
+  const list = screen.getByRole("list", { name: "Preset files" });
+  const card = within(list).getByRole("article");
+  expect(card).toHaveClass("dub-card--compact", "dub-card--file", "media-kind--stems-presets");
+  expect(within(card).getByText("Preset ZIP")).toBeVisible();
+  expect(within(card).getByText("1.0 MB")).toBeVisible();
+  expect(within(card).queryByRole("region", { name: /^Audio player:/ })).not.toBeInTheDocument();
+  if (status === "published") {
+    const download = within(card).getByRole("link", { name: "Download A very long preset bundle filename.zip" });
+    expect(download).toHaveAttribute("href", "/preset.zip");
+    expect(download).toHaveAttribute("download", "A very long preset bundle filename.zip");
+  } else {
+    expect(within(card).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Download A very long preset bundle filename.zip" })).toBeDisabled();
+  }
 });
 
 it("marks saved and unsaved vault members without changing the pack queue", () => {
@@ -41,13 +74,26 @@ it("marks saved and unsaved vault members without changing the pack queue", () =
   expect(onPlayAll).toHaveBeenCalledWith(pack.items.map(({ dub }) => dub), pack.id);
 });
 
-it.each(["dub", "stems-presets", "vocal"] as const)("uses darker browse/share actions and a trailing primary download for the %s pack", (kind) => {
-  render(<DubPackCard {...props} pack={{ ...pack, kind }} onSharePack={vi.fn()} onDownloadPack={vi.fn()} />);
-  for (const name of [kind === "stems-presets" ? "Show Bundle" : "Show playlist", kind === "stems-presets" ? "Open bundle" : "Open pack", kind === "stems-presets" ? "Share bundle" : "Share pack"]) {
-    expect(screen.getByRole("button", { name })).toHaveClass("button--secondary");
-  }
+it.each(["dub", "stems-presets", "vocal"] as const)("uses subject-owned primary actions and orange sharing for the %s A-List pack", (kind) => {
+  const onOpenPack = vi.fn();
+  const onSharePack = vi.fn();
+  const release = { ...pack, kind, distribution: "alist" as const };
+  render(<DubPackCard {...props} pack={release} onOpenPack={onOpenPack} onSharePack={onSharePack} onDownloadPack={vi.fn()} />);
+  expect(screen.getByRole("button", { name: kind === "stems-presets" ? "Show Bundle" : "Show playlist" })).toHaveClass("button--secondary");
+  const open = screen.getByRole("button", { name: kind === "stems-presets" ? "Open bundle" : "Open pack" });
+  const share = screen.getByRole("button", { name: kind === "stems-presets" ? "Share bundle" : "Share pack" });
+  expect(open).toHaveClass("button--primary");
+  expect(open).toHaveAttribute("data-action-domain", kind);
+  expect(share).toHaveClass("button--primary");
+  expect(share).toHaveAttribute("data-action-domain", "general");
+  expect(screen.getByRole("button", { name: "Play", exact: true })).toHaveAttribute("data-action-domain", kind);
+  fireEvent.click(open);
+  fireEvent.click(share);
+  expect(onOpenPack).toHaveBeenCalledWith(release);
+  expect(onSharePack).toHaveBeenCalledWith(release);
   const download = screen.getByRole("button", { name: kind === "stems-presets" ? "Download Bundle" : "Download Pack" });
   expect(download).toHaveClass("button--primary");
+  expect(download).toHaveAttribute("data-action-domain", kind);
   expect(download.parentElement).toHaveClass("card-actions__item--last");
   expect(screen.getByRole("button", { name: kind === "stems-presets" ? "Download Bundle" : "Download Pack" }).querySelector("svg")).not.toBeNull();
   expect(screen.getByRole("button", { name: kind === "stems-presets" ? "Open bundle" : "Open pack" }).querySelector("svg")).not.toBeNull();
@@ -195,7 +241,7 @@ it("keeps packs compact until expanded and uses ordered shared playlist cards", 
   fireEvent.click(within(screen.getByRole("group", { name: "Night Sessions playback controls" })).getByRole("button", { name: "Play", exact: true }));
   expect(props.onPlayAll).toHaveBeenCalledWith(pack.items.map(({ dub }) => dub), pack.id);
   const openPack = screen.getByRole("button", { name: "Open bundle" });
-  expect(openPack).toHaveClass("button--secondary");
+  expect(openPack).toHaveClass("button--primary");
   fireEvent.click(openPack);
   expect(props.onOpenPack).toHaveBeenCalledWith(pack);
   fireEvent.click(screen.getByRole("button", { name: "Hide Bundle" }));

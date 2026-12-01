@@ -4,6 +4,7 @@ import pg from "pg";
 import { commitContext } from "./commitEffects.mjs";
 import { migratePrivateSamples } from "./privateSamplesMigration.mjs";
 import { migrateStemsPresets } from "./stemsPresetsMigration.mjs";
+import { accountArtistType } from "./accountEmail.mjs";
 
 export const communityCollections = [
   "users", "artists", "dubs", "friendships", "conversations", "likes",
@@ -50,6 +51,7 @@ export function validateCommunityState(data) {
     if (typeof id !== "string" || !set.has(id)) throw new Error("Community import contains a dangling domain reference.");
   };
   for (const user of data.users) {
+    accountArtistType(user);
     if (typeof user.id !== "string" || !/^[a-z0-9._-]{3,24}$/i.test(user.username ?? "")
       || !/^[a-f0-9]{32}$/i.test(user.passwordSalt ?? "") || !/^[a-f0-9]{128}$/i.test(user.passwordHash ?? "")) {
       throw new Error("Community users require valid identities and existing password hashes.");

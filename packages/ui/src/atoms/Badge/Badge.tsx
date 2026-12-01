@@ -1,7 +1,7 @@
 import type { HTMLAttributes } from "react";
 import "./Badge.css";
 
-export type BadgeVariant = "default" | "accent" | "audio";
+export type BadgeVariant = "default" | "accent" | "audio" | "solid";
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant;

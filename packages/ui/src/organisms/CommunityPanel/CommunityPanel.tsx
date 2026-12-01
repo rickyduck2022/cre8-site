@@ -1,3 +1,6 @@
+import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { Users } from "@craft/icons";
+import { ScrollViewport } from "../../atoms/ScrollViewport/ScrollViewport";
 import { CircleShortcut } from "../../molecules/CircleShortcut/CircleShortcut";
 import type { FriendRequestProps } from "../../molecules/FriendRequest/FriendRequest";
 import type { SuggestedFriendProps } from "../../molecules/SuggestedFriend/SuggestedFriend";
@@ -9,6 +12,7 @@ import {
   type OnlineFriendsGroup,
 } from "../OnlineFriends/OnlineFriends";
 import "../Organisms.css";
+import "./CommunityPanel.css";
 
 const defaultRequests: FriendRequestProps[] = [
   { name: "Serena", detail: "2 mutual friends" },
@@ -32,7 +36,10 @@ const defaultOnlineGroups: OnlineFriendsGroup[] = [
 ];
 
 export interface CommunityPanelProps {
-  variant?: "default" | "sidebar";
+  variant?: "default" | "sidebar" | "page";
+  children?: ReactNode;
+  navigation?: ReactNode;
+  scrollResetKey?: unknown;
   circleName?: string;
   circleDetail?: string;
   circleMembers?: string[];
@@ -43,6 +50,9 @@ export interface CommunityPanelProps {
 }
 
 export function CommunityPanel({
+  children,
+  navigation,
+  scrollResetKey,
   circleDetail = "Your friends and their latest dubs",
   circleMembers = ["MelaDee", "Evan", "Serena"],
   circleName = "Your circle",
@@ -52,6 +62,25 @@ export function CommunityPanel({
   requests = defaultRequests,
   suggestions = defaultSuggestions,
 }: CommunityPanelProps) {
+  const headingId = useId();
+  const viewport = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (viewport.current) viewport.current.scrollTop = 0;
+  }, [scrollResetKey, variant]);
+  if (children !== undefined) {
+    return <section aria-labelledby={headingId}
+      className={["community-panel", "community-panel--composed", `community-panel--${variant}`,
+        navigation != null && "community-panel--tabbed", className].filter(Boolean).join(" ")}>
+      <header className="community-panel__header">
+        <Users aria-hidden="true" />
+        <div><h2 id={headingId}>{circleName}</h2><p>{circleDetail}</p></div>
+      </header>
+      {navigation != null && <div className="community-panel__navigation">{navigation}</div>}
+      {variant === "sidebar"
+        ? <ScrollViewport ref={viewport} className="community-panel__viewport" role="region" aria-label={`${circleName} content`} tabIndex={0}>{children}</ScrollViewport>
+        : <div className="community-panel__content">{children}</div>}
+    </section>;
+  }
   return (
     <section
       aria-label="Community"

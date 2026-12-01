@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import {
   Friends,
-  FriendsFeed,
   Download,
   Disc3,
   AudioLines,
   Microphone,
   Upload,
   Folder,
+  FolderOpen,
+  Bookmark,
+  ListMusic,
+  Queue,
+  Search,
+  Ticket,
+  User,
+  UserPlus,
   MessageCircle,
-  LockKeyhole,
   Users,
 } from "@craft/icons";
 import {
@@ -27,6 +33,8 @@ import {
   type TutorialNavigationRequest,
   ArtistCard,
   AccountRegistrationForm,
+  artistTypeDetails,
+  type ArtistType,
   AccountRecoveryForm,
   AccountSettingsDialog,
   type AccountRecoveryMode,
@@ -78,6 +86,7 @@ import {
   type PrivateDeliverySelection,
   type PublishedMedia,
   type GroupInvitation,
+  type ConversationRecipient,
 } from "@craft/ui";
 import { DemoModeNotice } from "../components/DemoModeNotice";
 import { Tutorials } from "../features/onboarding/Tutorials";
@@ -99,7 +108,7 @@ import { useMemberSearch } from "../hooks/useMemberSearch";
 import { useDubSearch } from "../hooks/useDubSearch";
 import { usePlayerLayout } from "../hooks/usePlayerLayout";
 import { useAppHistory } from "../hooks/useAppHistory";
-import { externalDubUrl, returnToSharedDub } from "../services/externalDubLinks";
+import { externalDubUrl, returnToSharedDub, sharedReleaseReturnHash } from "../services/externalDubLinks";
 import { downloadDubFile } from "../services/downloadDubFile";
 import { useAccountLink } from "../hooks/useAccountLink";
 import { requestPasswordReset, requestVerification, resetAccountPassword, verifyAccountEmail } from "../services/account";
@@ -122,6 +131,7 @@ const sectionLabels: Record<CommunitySection, string> = {
   "shared-vocals": "Vocals shared with you",
   "alist-application": "A-List Submission",
   buddies: "Friend List",
+  "your-circle": "Your Circle",
   messenger: "Messenger",
   profile: "My Profile",
   library: "My Vaults",
@@ -133,29 +143,30 @@ const sectionLabels: Record<CommunitySection, string> = {
 };
 
 const sectionIcons: Record<CommunitySection, ReactNode> = {
-  dubs: <FriendsFeed />,
+  dubs: <Disc3 />,
   "stems-presets-vault": <AudioLines />,
   vocals: <Microphone />,
-  alist: <Disc3 />,
-  "alist-dubs": <Disc3 />,
-  "alist-stems-presets": <AudioLines />,
-  "alist-vocals": <Microphone />,
-  "my-dub-vault": <Disc3 />,
-  "my-stems-presets-vault": <AudioLines />,
-  "my-vocal-vault": <Microphone />,
-  "alist-application": <Users />,
+  alist: <Ticket />,
+  "alist-dubs": <Ticket />,
+  "alist-stems-presets": <Ticket />,
+  "alist-vocals": <Ticket />,
+  "my-dub-vault": <Bookmark />,
+  "my-stems-presets-vault": <Bookmark />,
+  "my-vocal-vault": <Bookmark />,
+  "alist-application": <UserPlus />,
   buddies: <Friends />,
+  "your-circle": <Users />,
   messenger: <MessageCircle />,
-  profile:  <Users />,
-  library: <Download />,
-  "shared-with-me": <LockKeyhole />,
+  profile: <User />,
+  library: <Bookmark />,
+  "shared-with-me": <Download />,
   "stems-presets": <AudioLines />,
-  "shared-vocals": <LockKeyhole />,
-  "my-dubs": <Disc3 />,
-  "my-stems-presets": <AudioLines />,
-  "my-vocals": <Microphone />,
-  "all-uploads": <Upload />,
-  "full-library": <AudioLines />,
+  "shared-vocals": <Download />,
+  "my-dubs": <ListMusic />,
+  "my-stems-presets": <ListMusic />,
+  "my-vocals": <ListMusic />,
+  "all-uploads": <FolderOpen />,
+  "full-library": <Queue />,
 };
 
 const sections = Object.keys(sectionLabels) as CommunitySection[];
@@ -180,13 +191,13 @@ function getSectionFromHash(hash: string): CommunitySection {
   return sections.includes(section) ? section : "dubs";
 }
 
-function createNavigationSections(unreadCount: number, counts: Partial<Record<CommunitySection, number>>, approved: boolean): NavigationSection[] {
+function createNavigationSections(unreadCount: number, counts: Partial<Record<CommunitySection, number>>, approved: boolean, mobile: boolean): NavigationSection[] {
   const groups: (Pick<NavigationSection, "mediaKind"> & { label: string; sections: CommunitySection[] })[] = [
     { label: "Dubs", mediaKind: "dub", sections: ["dubs", "shared-with-me", "my-dub-vault", "my-dubs"] },
     { label: "Vocals", mediaKind: "vocal", sections: ["vocals", "shared-vocals", "my-vocal-vault", "my-vocals"] },
   ];
   const grouped = new Set([...groups.flatMap((group) => group.sections), "stems-presets-vault", "stems-presets", "my-stems-presets-vault", "my-stems-presets"]);
-  groups.push({ label: "Your space", sections: ["all-uploads", ...sections.filter((section) => !["library", "alist", "all-uploads"].includes(section) && !aListKinds[section] && !grouped.has(section))] });
+  groups.push({ label: "Your space", sections: ["all-uploads", ...sections.filter((section) => !["library", "alist", "all-uploads", "messenger"].includes(section) && (mobile || section !== "your-circle") && !aListKinds[section] && !grouped.has(section))] });
   const navigation: NavigationSection[] = groups.map((group) => ({
       label: group.label,
       mediaKind: group.mediaKind,
@@ -195,15 +206,19 @@ function createNavigationSections(unreadCount: number, counts: Partial<Record<Co
         : approved && group.mediaKind === "vocal" ? ["alist-vocals" as const] : [])].map((section) => ({
         label: sectionLabels[section],
         displayLabel: group.mediaKind && ["dubs", "vocals"].includes(section) ? "Explore vault" : section.startsWith("shared-") ? "Shared with you" : undefined,
-        icon: sectionIcons[section],
+        icon: section === "dubs" || section === "vocals" ? <Search /> : sectionIcons[section],
         href: `#${section}`,
-        mediaKind: section === "alist" || aListKinds[section] || personalVaultKinds[section] ? undefined : group.mediaKind,
+        mediaKind: aListKinds[section] ?? personalVaultKinds[section] ?? group.mediaKind,
         variant: section === "alist" || aListKinds[section] ? "alist" as const : personalVaultKinds[section] ? "vaults" as const : section.startsWith("shared-") ? "private" as const : undefined,
         badge: counts[section] !== undefined ? String(counts[section]) : section === "messenger" && unreadCount > 0 ? String(unreadCount) : undefined,
       })),
     }));
-  navigation.splice(2, 0, { items: [], directLink: { label: sectionLabels["stems-presets"], displayLabel: "STEMS/PRESETS", icon: sectionIcons["stems-presets"],
-    href: "#stems-presets", mediaKind: "stems-presets" } });
+  navigation.splice(2, 0,
+    { items: [], directLink: { label: sectionLabels["stems-presets"], displayLabel: "STEMS/PRESETS", icon: sectionIcons["stems-presets"],
+      href: "#stems-presets", mediaKind: "stems-presets" } },
+    { items: [{ label: sectionLabels.messenger, displayLabel: "MESSENGER", icon: sectionIcons.messenger, href: "#messenger", variant: "primary",
+      badge: unreadCount > 0 ? String(unreadCount) : undefined }] },
+  );
   return navigation;
 }
 
@@ -217,6 +232,7 @@ interface PrivateDeliveryJob {
   failed: number;
   pending: boolean;
   groupId?: string;
+  conversation?: ConversationRecipient;
 }
 
 export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
@@ -292,6 +308,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
     createGroupConversation,
     changeGroupConversation,
     loadOlderMessages,
+    searchMessages,
     sendMessage,
     sendPackMessage,
     shareDubWithAListMember,
@@ -374,7 +391,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
   const { members: memberSearchResults, isSearching: isSearchingMembers } = useMemberSearch(memberSearchQuery);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [uploadChooser, setUploadChooser] = useState(false);
-  const [stemUpload, setStemUpload] = useState<{ recipient: string } | null>(null);
+  const [stemUpload, setStemUpload] = useState<{ recipient: string; conversation?: ConversationRecipient } | null>(null);
   const [uploadChoiceKind, setUploadChoiceKind] = useState<MediaKind>("dub");
   const [uploadFormDirty, setUploadFormDirty] = useState(false);
   const [ownedMediaResultCount, setOwnedMediaResultCount] = useState(0);
@@ -428,6 +445,11 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
   const isMyStemsPresets = activeSection === "my-stems-presets";
   const ownedMediaKind = isAllUploads ? allUploadsKind === "all" ? undefined : allUploadsKind : isMyVocals ? "vocal" : isMyStemsPresets ? "stems-presets" : "dub";
   const ownedMediaTitle = sectionLabels[isAllUploads ? "all-uploads" : isMyVocals ? "my-vocals" : isMyStemsPresets ? "my-stems-presets" : "my-dubs"];
+  const headerUploadKind = vaultKind ?? personalVaultKind
+    ?? (isOwnedUploadsSection ? ownedMediaKind : undefined)
+    ?? (activeSection === "stems-presets" ? "stems-presets"
+      : activeSection === "shared-vocals" ? "vocal"
+      : activeSection === "shared-with-me" ? "dub" : undefined);
   const [uploadMediaKind, setUploadMediaKind] = useState<"dub" | "vocal">("dub");
   const [createPack, setCreatePack] = useState(false);
   const [pendingPackDub, setPendingPackDub] = useState<Dub | null>(null);
@@ -457,13 +479,17 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
   useEffect(() => { setDeliveryJobs([]); }, [state.member?.id]);
   const [editingDub, setEditingDub] = useState<Dub | null>(null);
   const [deletingDub, setDeletingDub] = useState<Dub | null>(null);
-  const [shareDubTargetId, setShareDubTargetId] = useState<string | null>(null);
+  const [uploadConversation, setUploadConversation] = useState<ConversationRecipient | null>(null);
   const [sharingDub, setSharingDub] = useState<{ dub: Dub; failedIds?: string[]; sentIds?: string[] } | null>(null);
   const [sharingPack, setSharingPack] = useState<DubPack | null>(null);
   const [isProfileEditOpen, setIsProfileEditOpen] = useState(false);
   const [isAccountSettingsOpen, setIsAccountSettingsOpen] = useState(false);
   const [recoveryMode, setRecoveryMode] = useState<AccountRecoveryMode | null>(null);
   const [tutorialsOwner, setTutorialsOwner] = useState<string | null>(null);
+  const registrationArtist = useRef<ArtistType | null>(null);
+  const [signupJourney, setSignupJourney] = useState<{
+    ownerId: string; artistType: ArtistType; sharedHref: string | null; started: boolean; ended: boolean;
+  } | null>(null);
   const [tutorialNavigation, setTutorialNavigation] = useState<(Omit<TutorialNavigationRequest, "ready"> & { destination: CommunitySection }) | null>(null);
   const tutorialUpload = useRef(false);
   const [uploadOpenRequest, setUploadOpenRequest] = useState(0);
@@ -499,12 +525,13 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
   const memberBuddyIds = useRef(new Map<string, string>());
   useEffect(() => { setPublishedDub(null); }, [state.member?.id]);
   useEffect(() => {
+    setSignupJourney((current) => current && current.ownerId !== state.member?.id ? null : current);
     setPackWindows([]); setTrackWindows([]); setConversationWindows([]); setProfileWindows([]); setWindowStack([]);
     setSimplePack(null); setSimpleDub(null); setExplorerIntroduction(false);
     setActiveWindowGroup(null); setGroupTracklists({});
     setIsUploadOpen(false); setUploadPackMounted(false); setPackJourneyDirty(false); setPackJourneyBusy(false);
     setUploadFormDirty(false); setUploadChooser(false); setStemUpload(null);
-    setCreatePack(false); setPendingPackDub(null); setPendingEditPack(null); setShareDubTargetId(null);
+    setCreatePack(false); setPendingPackDub(null); setPendingEditPack(null); setUploadConversation(null);
     setIsAccountSettingsOpen(false); setIsProfileEditOpen(false);
     setTutorialNavigation(null); setTutorialStep(null); tutorialUpload.current = false;
     pendingTutorialWorkspaceSave.current = null;
@@ -522,7 +549,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
     return state.dubs.filter((dub) => savedIds.has(dub.id));
   }, [state.dubs, state.library, state.likedDubIds]);
   useEffect(() => {
-    if (state.member) returnToSharedDub();
+    if (state.member && !registrationArtist.current) returnToSharedDub();
   }, [state.member?.id]);
   const vaultDubs = vaultKind ? state.dubs.filter((dub) => (dub.mediaKind ?? "dub") === vaultKind) : state.dubs;
   const vaultQuickTags = vaultKind ? [...new Set([
@@ -538,8 +565,8 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
       "shared-with-me": sharedDubCount, "shared-vocals": sharedVocalCount,
       ...Object.fromEntries(Object.entries(aListKinds).map(([section, kind]) => [section, state.dubs.filter((dub) => (dub.mediaKind ?? "dub") === kind && isFeedDub(dub, true, approved)).length])),
       ...Object.fromEntries(Object.entries(personalVaultKinds).map(([section, kind]) => [section, personalVaultTracks.filter((dub) => (dub.mediaKind ?? "dub") === kind).length])),
-    }, approved),
-    [unreadCount, approved, sharedDubCount, feedCount, vocalCount, sharedVocalCount, state.dubs, personalVaultTracks],
+    }, approved, mobile),
+    [unreadCount, approved, mobile, sharedDubCount, feedCount, vocalCount, sharedVocalCount, state.dubs, personalVaultTracks],
   );
   const withNavigation = (item: NavigationSection["items"][number]) => ({ ...item, onClick: (event: MouseEvent<HTMLAnchorElement>) => {
     if (!item.href || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -817,26 +844,26 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
     return false;
   }
 
-  function openSingleUpload(kind: "dub" | "vocal", chooser = false, buddyId: string | null = null) {
+  function openSingleUpload(kind: "dub" | "vocal", chooser = false, conversation: ConversationRecipient | null = null) {
     if (!requireUploadAccess()) return false;
     if (!canSwitchUpload()) return false;
     tutorialUpload.current = false;
     setUploadChooser(chooser); setUploadChoiceKind(kind); setUploadMediaKind(kind);
-    setUploadMode("dub"); setUploadFormDirty(false); setIsUploadOpen(true); setShareDubTargetId(buddyId);
+    setUploadMode("dub"); setUploadFormDirty(false); setIsUploadOpen(true); setUploadConversation(conversation);
     setUploadOpenRequest((request) => request + 1);
     setUploadPackMounted(false); setPackJourneyDirty(false); setCreatePack(false); setPendingPackDub(null); setPendingEditPack(null);
     return true;
   }
 
-  function openStemUpload(recipient = "") {
+  function openStemUpload(recipient = "", conversation?: ConversationRecipient) {
     if (!requireUploadAccess() || !canSwitchUpload()) return false;
     setIsUploadOpen(false); setUploadPackMounted(false); setUploadFormDirty(false); setPackJourneyDirty(false);
-    setCreatePack(false); setPendingPackDub(null); setPendingEditPack(null); setShareDubTargetId(null);
-    setStemUpload({ recipient });
+    setCreatePack(false); setPendingPackDub(null); setPendingEditPack(null); setUploadConversation(null);
+    setStemUpload({ recipient, conversation });
     return true;
   }
 
-  function openPackJourney(kind?: "dub" | "stems-presets" | "vocal", pendingDub: Dub | null = null, editPack: DubPack | null = null, chooser = false) {
+  function openPackJourney(kind?: "dub" | "stems-presets" | "vocal", pendingDub: Dub | null = null, editPack: DubPack | null = null, chooser = false, conversation: ConversationRecipient | null = null) {
     if (!requireUploadAccess()) return false;
     if (!canSwitchUpload()) return false;
     tutorialUpload.current = false;
@@ -844,8 +871,32 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
     setUploadPackMounted(true); setPackJourneyRequest((request) => request + 1); setPackJourneyDirty(false);
     setUploadOpenRequest((request) => request + 1);
     setPackJourneyKind(kind); setUploadMode("pack"); setIsUploadOpen(true);
+    setUploadConversation(conversation);
     setPendingPackDub(pendingDub); setPendingEditPack(editPack); setCreatePack(!editPack && !pendingDub);
     return true;
+  }
+
+  function conversationAvailable(id: string) {
+    return id.startsWith("group:")
+      ? groups.some((group) => group.id === id.slice(6) && !group.archived)
+      : state.buddies.some((buddy) => buddy.id === id);
+  }
+
+  function openConversationUpload(id: string, kind: MediaKind, format: "single" | "pack") {
+    if (!conversationAvailable(id)) {
+      notify("This conversation is no longer available for sharing.", "error");
+      return false;
+    }
+    const name = id.startsWith("group:") ? groups.find((group) => group.id === id.slice(6))?.name
+      : state.buddies.find((buddy) => buddy.id === id)?.displayName;
+    if (!name) {
+      notify("The conversation details could not be loaded. Try again.", "error");
+      return false;
+    }
+    const conversation = { id, name };
+    return kind === "stems-presets" ? openStemUpload(id, conversation)
+      : format === "pack" ? openPackJourney(kind, null, null, false, conversation)
+      : openSingleUpload(kind, false, conversation);
   }
 
   function beginDubEdit(dub: Dub) {
@@ -883,20 +934,27 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
   }
 
   async function handleShareDub(values: Parameters<typeof addDub>[0]) {
-    if (shareDubTargetId && values.distribution === "alist"
-      && !state.buddies.some((buddy) => buddy.id === shareDubTargetId && buddy.aListApproved === true)) {
-      notify("This recipient must be an approved A-List member. Choose an eligible recipient or a different release audience.", "error");
+    const conversation = uploadConversation;
+    if (conversation && !conversationAvailable(conversation.id)) {
+      notify("This conversation is no longer available. The upload has not been published.", "error");
       return false;
     }
     setIsUploadSubmitting(true);
     try {
-      const dub = await addDub(values);
+      const dub = await addDub(conversation ? { ...values, distribution: "private", buddyIds: [], privateDelivery: undefined } : values);
       if (!dub) return false;
+      if (conversation && dub.distribution !== "private") throw new Error("Conversation uploads must stay private. This upload was not sent.");
       setPublishedDub(dub);
+      if (conversation) {
+        setUploadFormDirty(false);
+        await handlePrivatePublished({ kind: "dub", id: dub.id, title: dub.title }, { mode: "none" }, conversation);
+        tutorialActivity.report({ type: "file-uploaded", subjectId: dub.id });
+        return dub;
+      }
       if (dub.distribution === "private" && values.privateDelivery) {
         setIsUploadOpen(false);
         setUploadFormDirty(false);
-        setShareDubTargetId(null);
+        setUploadConversation(null);
         navigateTo(dub.mediaKind === "vocal" ? "my-vocals" : "my-dubs");
         await handlePrivatePublished({ kind: "dub", id: dub.id, title: dub.title }, values.privateDelivery);
         tutorialActivity.report({ type: "file-uploaded", subjectId: dub.id });
@@ -904,12 +962,12 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
       }
       const targetIds = dub.distribution === "private"
         ? values.buddyIds ?? []
-        : shareDubTargetId ? [shareDubTargetId] : [];
+        : [];
       const noun = dub.mediaKind === "vocal" ? "vocal" : "dub";
       const result = await shareDubToFriends(targetIds, dub.id, `Shared a ${noun}: ${dub.title}`, sendMessage);
       setIsUploadOpen(false);
       setUploadFormDirty(false);
-      setShareDubTargetId(null);
+      setUploadConversation(null);
       if (result.failed.length) {
         notify(`${dub.title} was uploaded, but could not be sent to every selected friend. Retry without uploading again.`, "error");
         setSharingDub({ dub, failedIds: result.failed, sentIds: result.sent });
@@ -953,6 +1011,9 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
           }
         }
         update({ pending: false, sent, failed: job.selection.buddyIds.length - sent.length });
+        if (job.conversation && sent.length === job.selection.buddyIds.length && deliveryOwner.current === job.ownerId) {
+          setDeliveryJobs((current) => current.filter((entry) => entry.id !== job.id));
+        }
       }
     } catch (error) {
       notify(error instanceof Error ? error.message : "The release is published, but delivery failed. Retry delivery.", "error");
@@ -962,25 +1023,33 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
     }
   }
 
-  async function handlePrivatePublished(media: PublishedMedia, selection: PrivateDeliverySelection) {
+  async function handlePrivatePublished(media: PublishedMedia, selection: PrivateDeliverySelection, conversation?: ConversationRecipient) {
     const ownerId = state.member?.id;
+    if (conversation) selection = { mode: "individual", buddyIds: [conversation.id] };
     if (selection.mode === "none" || !ownerId || deliveryOwner.current !== ownerId) return;
     const job: PrivateDeliveryJob = { id: crypto.randomUUID(), ownerId, media, selection,
       userIds: state.buddies.filter((buddy) => selection.buddyIds.includes(buddy.id)).flatMap((buddy) => buddy.userId ? [buddy.userId] : []),
-      pending: true, sent: [], failed: 0 };
+      pending: true, sent: [], failed: 0, conversation };
     setDeliveryJobs((current) => [...current, job]);
+    if (conversation) {
+      setIsUploadOpen(false); setUploadFormDirty(false); setPackJourneyDirty(false); setUploadConversation(null);
+      openChat(conversation.id);
+    }
     await runPrivateDelivery(job);
   }
 
-  function renderDeliveryResults(packId?: string) {
-    return deliveryJobs.filter((job) => job.ownerId === state.member?.id && (packId ? job.media.kind === "pack" && job.media.id === packId : job.media.kind === "dub")).map((job) =>
+  function renderDeliveryResults(packId?: string, conversationId?: string) {
+    return deliveryJobs.filter((job) => job.ownerId === state.member?.id && (conversationId ? job.conversation?.id === conversationId
+      : !job.conversation && (packId ? job.media.kind === "pack" && job.media.id === packId : job.media.kind === "dub"))).map((job) =>
       <PrivateDeliveryResult key={job.id} title={job.media.title} pending={job.pending} sent={job.sent.length} failed={job.failed}
+        conversationName={job.conversation?.name}
         groupName={job.selection.mode === "group" ? job.selection.name : undefined} invited={job.userIds.length}
         onRetry={() => void runPrivateDelivery(job)}
-        onOpen={job.groupId || job.sent.length ? () => {
+        onOpen={job.conversation || job.groupId || job.sent.length ? () => {
           setDeliveryJobs((current) => current.filter((entry) => entry.id !== job.id));
           setIsUploadOpen(false); setUploadFormDirty(false); setPackJourneyDirty(false);
-          if (job.groupId) openChat(`group:${job.groupId}`);
+          if (job.conversation) openChat(job.conversation.id);
+          else if (job.groupId) openChat(`group:${job.groupId}`);
           else if (job.sent.length === 1) openChat(job.sent[0]);
           else navigateTo("messenger");
         } : undefined}
@@ -1039,12 +1108,17 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
   async function handleRegister(values: Parameters<typeof registerAccount>[0]) {
     setRegistrationError("");
     setRegistrationPending(true);
+    registrationArtist.current = values.isArtist ? values.artistType ?? "producer" : null;
+    const sharedHref = sharedReleaseReturnHash(location.hash);
     try {
-      if (inviteToken) await registerAccount(values, inviteToken);
-      else await registerAccount(values);
+      const ownerId = inviteToken ? await registerAccount(values, inviteToken) : await registerAccount(values);
       clearSignupInvite();
       setIsRegistering(false);
-      returnToSharedDub();
+      if (registrationArtist.current) {
+        const artistType = registrationArtist.current;
+        setSignupJourney({ ownerId, artistType, sharedHref, started: false, ended: false });
+        navigateTo(artistTypeDetails[artistType].mediaKind === "vocal" ? "vocals" : "dubs");
+      } else returnToSharedDub();
     } catch (registrationRequestError) {
       setRegistrationError(
         registrationRequestError instanceof Error
@@ -1052,6 +1126,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
           : "Account registration failed.",
       );
     } finally {
+      registrationArtist.current = null;
       setRegistrationPending(false);
     }
   }
@@ -1231,7 +1306,8 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
         && pack.distribution === "private" && pack.ownerUsername === state.member?.username)}
       likedDubIds={state.likedDubIds} onPlayPack={playPack} onOpenPack={openPackWindow}
       onDownloadPack={handleDownloadPack} onSendPack={sendPackMessage}
-      onUploadStemBundle={state.account?.canUpload ? openStemUpload : undefined}
+      onUploadNew={openConversationUpload}
+      conversationNotice={renderDeliveryResults(undefined, buddyId)}
       activePackId={state.queuePackId} onActivateQueue={activatePackQueue}
       initialBuddyId={buddyId} navigationKey={conversationOnly ? 0 : chatNavigationKey}
       conversationOnly={conversationOnly} onOpenConversationWindow={conversationOnly || simple ? undefined : openConversationWindow}
@@ -1244,8 +1320,8 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
       onPrevious={playPreviousDub} onNext={playNextDub} onOpenProfile={openProfile}
       onPlay={togglePlayback} onPlaySingle={toggleSinglePlayback} onDownload={downloadDub}
       onStartConversation={() => setIsStartConversationOpen(true)}
-      onCreateAndShareDub={(id) => openSingleUpload("dub", false, id)}
       onSelectConversation={openChat} onLoadOlderMessages={loadOlderMessages}
+      onSearchMessages={searchMessages}
       onSendMessage={sendMessage} onUnsendMessage={unsendMessage}
     />
   );
@@ -1291,6 +1367,24 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
           }}
         />
   );
+  const circle = communityRail && <CommunityRail
+    key={state.member.id} variant={activeSection === "your-circle" ? "page" : "sidebar"}
+    ownerId={state.member.id} username={state.member.username}
+    rail={communityRail} connected={chatConnectionStatus === "connected"} approved={approved}
+    buddies={state.buddies} suggestions={state.suggestedMembers} invitations={groupInvitations}
+    dubs={state.dubs} packs={state.packs} playback={state}
+    onRespond={respondGroupInvitation} onAdd={addBuddy} onProfile={openProfile} onMessage={openChat}
+    onFriends={() => navigateTo("buddies")} onMessenger={() => navigateTo("messenger")}
+    onDub={openDubWindow} onPack={openPackWindow}
+    onSeekProgress={controller.seekPlaybackProgress}
+    onReplay={(dub, pack) => {
+      const sameTrack = state.nowPlayingId === dub.id;
+      if (sameTrack && (!pack || pack.id === state.queuePackId)) controller.togglePlayback(dub);
+      else if (!pack) toggleSinglePlayback(dub);
+      else if (activatePackQueue(pack.items.map((entry) => entry.dub), pack.id)
+        && !(sameTrack && state.isPlaying && state.audibleContextId === null)) togglePlayback(dub);
+    }} />;
+
   return (
     <AppModeContext.Provider value={modeContext}>
     <TutorialActivityContext.Provider value={tutorialActivity}>
@@ -1327,23 +1421,17 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
       className={`community-dashboard-template vault-theme ${playerLayout.dashboardClassName}${activeSection === "messenger" ? " community-dashboard-template--messenger" : ""}`}
       scrollContent
       scrollResetKey={activeSection}
-      community={!mobile && activeSection !== "messenger" && communityRail && <CommunityRail
-        key={state.member.id} ownerId={state.member.id} username={state.member.username}
-        rail={communityRail} connected={chatConnectionStatus === "connected"} approved={approved}
-        buddies={state.buddies} suggestions={state.suggestedMembers} invitations={groupInvitations}
-        dubs={state.dubs} packs={state.packs} playback={state}
-        onRespond={respondGroupInvitation} onAdd={addBuddy} onProfile={openProfile} onMessage={openChat}
-        onFriends={() => navigateTo("buddies")} onMessenger={() => navigateTo("messenger")}
-        onDub={openDubWindow} onPack={openPackWindow}
-        onSeekProgress={controller.seekPlaybackProgress}
-        onReplay={(dub, pack) => {
-          const sameTrack = state.nowPlayingId === dub.id;
-          if (sameTrack && (!pack || pack.id === state.queuePackId)) controller.togglePlayback(dub);
-          else if (!pack) toggleSinglePlayback(dub);
-          else if (activatePackQueue(pack.items.map((entry) => entry.dub), pack.id)
-            && !(sameTrack && state.isPlaying && state.audibleContextId === null)) togglePlayback(dub);
-        }} />}
+      community={!mobile && activeSection !== "messenger" && activeSection !== "your-circle" && circle}
       contentOverlay={<Tutorials key={state.member.id} ownerId={state.member.id} isOpen={tutorialsOwner === state.member.id}
+        preferredGroupId={artistTypeDetails[state.account?.artistType ?? "producer"].mediaKind === "vocal" ? "vocals" : "dubs"}
+        startRequest={signupJourney?.ownerId === state.member.id && !signupJourney.started
+          ? { id: signupJourney.ownerId, lessonId: "media" } : undefined}
+        onStartHandled={() => setSignupJourney((current) => current && current.ownerId === state.member?.id ? { ...current, started: true } : current)}
+        onWalkthroughEnd={() => {
+          if (!signupJourney || signupJourney.ownerId !== state.member?.id || signupJourney.ended) return;
+          setSignupJourney((current) => current && current.ownerId === state.member?.id ? { ...current, ended: true } : current);
+          setTutorialsOwner(null);
+        }}
         onOpenChange={(open) => setTutorialsOwner(open ? state.member?.id ?? null : null)}
         onNavigateStep={navigateTutorialStep}
         onStepChange={setTutorialStep}
@@ -1373,7 +1461,9 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
           logoSrc={cre8LogoSrc}
           brandDescriptor="Dub Vault"
           createLabel="Upload"
-          onCreate={() => openSingleUpload("dub", true)}
+          createActionDomain={headerUploadKind ?? "general"}
+          onCreate={() => headerUploadKind === "stems-presets"
+            ? openStemUpload() : openSingleUpload(headerUploadKind ?? "dub", true)}
           onEditProfile={() => setIsProfileEditOpen(true)}
           onAccountSettings={openAccountSettings}
           onHelp={() => setTutorialsOwner(state.member?.id ?? null)}
@@ -1421,6 +1511,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
       }
       navigation={
         <Navigation
+          domainActions
           activeItem={sectionLabels[activeSection]}
           className="app-sidebar"
           hideOnMobile
@@ -1437,12 +1528,17 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
         <footer className="app-sticky-footer" aria-label="Media and navigation">
         {appPlayer}
         <MobileNavigation activeItem={sectionLabels[activeSection]}
-          primaryHrefs={["#dubs", "#vocals", "#profile", "#messenger"]}
+          primaryHrefs={["#dubs", "#vocals", "#stems-presets", "#messenger"]}
           sections={interactiveNavigationSections} />
         </footer>
       }
     >
       <div className={`app-content${activeSection === "messenger" ? " app-content--messenger" : ""}`}>
+        {signupJourney?.ownerId === state.member.id && signupJourney.ended && signupJourney.sharedHref && <section aria-label="Shared release">
+          <p>The release you came to hear is ready when you are.</p>
+          <a className="button button--primary" data-action-domain="general" href={signupJourney.sharedHref}
+            onClick={() => setSignupJourney(null)}>Open shared release</a>
+        </section>}
         {simple && !isUploadOpen && (uploadProgress || uploadResults?.length > 0) && <section aria-label="Upload activity" className="organism-card app-upload-activity">
           <h2>Upload activity</h2>
           {uploadProgress && <UploadProgress progress={uploadProgress} />}
@@ -1452,10 +1548,11 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
         </section>}
         {!isUploadOpen && renderDeliveryResults()}
         {activeSection !== "messenger" && <DemoModeNotice />}
+        {activeSection === "your-circle" && circle}
         {publishedDub && activeSection !== "my-dubs" && activeSection !== "my-stems-presets" && activeSection !== "my-vocals" && activeSection !== "messenger" && (
           <section className="app-published-dub" aria-label="Published dub">
             <p><strong>{publishedDub.title}</strong> is published. Manage its details and access in Your {publishedDub.mediaKind === "vocal" ? "Vocals" : "Dubs"}.</p>
-            <Button onClick={() => { navigateTo(publishedDub.mediaKind === "vocal" ? "my-vocals" : "my-dubs"); setPublishedDub(null); }} size="small">View in Your {publishedDub.mediaKind === "vocal" ? "Vocals" : "Dubs"}</Button>
+            <Button actionDomain={publishedDub.mediaKind ?? "dub"} onClick={() => { navigateTo(publishedDub.mediaKind === "vocal" ? "my-vocals" : "my-dubs"); setPublishedDub(null); }} size="small">View in Your {publishedDub.mediaKind === "vocal" ? "Vocals" : "Dubs"}</Button>
             <Button onClick={() => setPublishedDub(null)} size="small" variant="tertiary" aria-label="Dismiss published dub shortcut">Dismiss</Button>
           </section>
         )}
@@ -1648,8 +1745,8 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
               loading: ownedPacksLoading, error: ownedPacksError, onRetry: refreshOwnedPacks,
               onAddToPack: (dub) => openPackJourney(kind, dub), onRevokeGrant: revokeDubGrant,
               actions: <div className="owned-media__actions" role="group" aria-label={`${ownedMediaTitle} actions`}>
-                <Button leadingIcon={<Upload />} onClick={() => openSingleUpload(kind)}>Add {isMyVocals ? "Vocal" : "Dub"}</Button>
-                <Button variant="secondary" leadingIcon={<Folder />} onClick={() => openPackJourney(kind)}>Add Pack</Button>
+                <Button actionDomain={kind} leadingIcon={<Upload />} onClick={() => openSingleUpload(kind)}>Add {isMyVocals ? "Vocal" : "Dub"}</Button>
+                <Button actionDomain={kind} variant="primary" leadingIcon={<Folder />} onClick={() => openPackJourney(kind)}>Add Pack</Button>
               </div>,
             }} />;
         })()}
@@ -1657,16 +1754,18 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
           <section className="owned-media__create" aria-label={`Add to ${ownedMediaTitle}`}>
           <div className="owned-media__create-copy"><strong>{ownedMediaTitle}</strong><p>{isAllUploads ? "Your files, packs and drafts. Add music by choosing a media type and a single file or pack." : isMyStemsPresets ? "Upload stems and preset ZIPs together in a private bundle." : "Upload a single file or bring a release together as a pack."}</p></div>
           <div className="owned-media__actions" role="group" aria-label={`${ownedMediaTitle} actions`}>
-            <Button leadingIcon={<Upload />} onClick={() => {
+            <Button actionDomain={isAllUploads ? "general" : ownedMediaKind} leadingIcon={<Upload />} onClick={() => {
               if (isAllUploads) { openSingleUpload("dub", true); return; }
               if (isMyStemsPresets) openStemUpload();
               else openSingleUpload(isMyVocals ? "vocal" : "dub");
             }}>{isAllUploads ? "Start an upload" : `Add ${isMyVocals ? "Vocal" : isMyStemsPresets ? "Stems/Presets" : "Dub"}`}</Button>
-            <Button variant="secondary" leadingIcon={<Folder />} onClick={() => openPackJourney(ownedMediaKind, null, null, isAllUploads)}>Add Pack</Button>
+            <Button actionDomain={isAllUploads ? "general" : ownedMediaKind} variant="primary" leadingIcon={<Folder />} onClick={() => openPackJourney(ownedMediaKind, null, null, isAllUploads)}>Add Pack</Button>
           </div>
           {isMyStemsPresets && <p className="owned-media__hint">Private only. Only you and people you explicitly share with can access the pack.</p>}
           </section>
-          {isAllUploads && <DubSearchToolbar query={allUploadsQuery}>
+          <MyDubsTemplate key={ownedMediaKind ?? "all"} mediaKind={isAllUploads ? "all" : ownedMediaKind} title={ownedMediaTitle}
+            searchControls={isAllUploads ? <DubSearchToolbar query={allUploadsQuery}
+              activeCount={getDubSearchFilterCount(allUploadsFilters, ["worldwide", "private", "alist"]) + (allUploadsQuery.trim() ? 1 : 0)}>
             {(onSearch) => <DubSearch mediaKind={ownedMediaKind ?? "all"} showMediaKindFilter
               query={allUploadsQuery} onQueryChange={setAllUploadsQuery}
               filters={allUploadsFilters} onFiltersChange={setAllUploadsFilters} onSearch={onSearch}
@@ -1676,8 +1775,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
               resultLabel="releases"
               isSearching={ownedPacksLoading}
               resultCount={ownedMediaResultCount} />}
-          </DubSearchToolbar>}
-          <MyDubsTemplate key={ownedMediaKind ?? "all"} mediaKind={isAllUploads ? "all" : ownedMediaKind} title={ownedMediaTitle}
+          </DubSearchToolbar> : undefined}
             collectionSearch={isAllUploads ? { query: allUploadsQuery, filters: allUploadsFilters, onClear: clearAllUploadsFilters } : undefined}
             dubs={ownedMedia}
             packs={ownedPacks.filter((pack) => !ownedMediaKind || pack.kind === ownedMediaKind)}
@@ -1815,7 +1913,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
           onSendMessage={sendToRecipient}
         />
       )}
-      {stemUpload && state.account?.canUpload && <StemBundleUpload initialRecipient={stemUpload.recipient}
+      {stemUpload && state.account?.canUpload && <StemBundleUpload initialRecipient={stemUpload.recipient} conversation={stemUpload.conversation}
         buddies={state.buddies} groups={groups.filter((group) => !group.archived).map((group) => ({ id: `group:${group.id}`, name: group.name }))}
         onSend={(recipient, pack, requestId) => sendMessage(recipient, `Shared a Stems/Presets bundle: ${pack.title}`, undefined, pack.id, true, requestId)}
         onCreateGroup={(name, userIds, pack, requestId) => createGroupConversation(name, userIds, {
@@ -1830,7 +1928,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
         isOpen={isUploadOpen && state.account?.canUpload === true}
         onModeChangeClose={() => {
           setIsUploadOpen(false); setUploadPackMounted(false); setUploadFormDirty(false); setPackJourneyDirty(false);
-          setCreatePack(false); setPendingPackDub(null); setPendingEditPack(null); setShareDubTargetId(null);
+          setCreatePack(false); setPendingPackDub(null); setPendingEditPack(null); setUploadConversation(null);
         }}
         openRequest={uploadOpenRequest}
         closeDisabled={Boolean(uploadProgress) || isUploadSubmitting || packJourneyBusy}
@@ -1838,7 +1936,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
           if (!uploadProgress && !isUploadSubmitting && !packJourneyBusy) {
             if ((packJourneyDirty || uploadFormDirty) && !window.confirm("Leave the editor? Unsaved edits and files not yet uploaded will be lost. Saved files remain in the pack.")) return;
             setIsUploadOpen(false);
-            setShareDubTargetId(null);
+            setUploadConversation(null);
             setUploadPackMounted(false); setPackJourneyDirty(false); setUploadFormDirty(false);
             setCreatePack(false); setPendingPackDub(null); setPendingEditPack(null);
           }
@@ -1864,11 +1962,11 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
         {uploadMode === "dub" && <div onChangeCapture={() => setUploadFormDirty(true)} onClickCapture={(event) => {
           if (event.target instanceof Element && event.target.closest("button[aria-pressed]")) setUploadFormDirty(true);
         }}><ModalFooterOutlet><DubUploadForm
-          key={uploadMediaKind} initialMediaKind={uploadMediaKind} lockMediaKind
+          key={`${uploadMediaKind}-${uploadConversation?.id ?? "standalone"}`} initialMediaKind={uploadMediaKind} lockMediaKind
           artists={state.artists}
           buddies={state.buddies}
           aListMembers={aListMembers}
-          initialBuddyIds={shareDubTargetId ? [shareDubTargetId] : []}
+          conversation={uploadConversation ?? undefined}
           onSubmit={handleShareDub}
           submissionError={uploadError}
           uploadProgress={uploadProgress}
@@ -1876,12 +1974,13 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
             if (uploadFormDirty && !window.confirm("Discard this upload? Unsaved details and selected files will be lost.")) return;
             setIsUploadOpen(false);
             setUploadFormDirty(false);
-            setShareDubTargetId(null);
+            setUploadConversation(null);
           }}
         /></ModalFooterOutlet></div>}
         <div hidden={uploadMode !== "pack"}>
           {uploadPackMounted ? <PackWorkspace key={packJourneyRequest} username={state.member.username}
-            onPrivatePublished={handlePrivatePublished} renderDeliveryResult={renderDeliveryResults}
+            conversation={uploadConversation ?? undefined}
+            onPrivatePublished={(media, selection) => handlePrivatePublished(media, selection, uploadConversation ?? undefined)} renderDeliveryResult={renderDeliveryResults}
             mediaKind={packJourneyKind} {...packPlaybackControls}
             dubs={myDubs} artists={state.artists} buddies={state.buddies} playback={state} communityPacks={state.packs}
             onPlay={togglePlayback} onPlayAll={playPack} onSeek={seekPlaybackProgress} onVolume={setVolume}
@@ -1919,7 +2018,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
                 aListApproved={member.aListApproved}
                 detail={member.genre}
                 onOpenProfile={(username) => { setIsStartConversationOpen(false); openProfile(username); }}
-                action={<Button onClick={() => void startConversation(member.username)} size="small" variant="secondary">Message</Button>}
+                action={<Button actionDomain="general" onClick={() => void startConversation(member.username)} size="small" variant="primary">Message</Button>}
               />
             ))
           ) : (

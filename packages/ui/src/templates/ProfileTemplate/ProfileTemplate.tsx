@@ -121,19 +121,21 @@ export function ProfileTemplate({
           </div>
           {isOwnProfile ? (
             <Button
+              actionDomain="general"
               leadingIcon={<MoreActions />}
               onClick={onEditProfile}
               size="small"
-              variant="secondary"
+              variant="primary"
             >
               Edit profile
             </Button>
           ) : (
             <Button
+              actionDomain="general"
               leadingIcon={<MessageCircle />}
               onClick={onMessage}
               size="small"
-              variant="secondary"
+              variant="primary"
             >
               Message
             </Button>

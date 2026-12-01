@@ -7,6 +7,24 @@
 
 export type Presence = "online" | "away" | "offline";
 export type MediaKind = "dub" | "stems-presets" | "vocal";
+export type ActionDomain = MediaKind | "general";
+export const artistTypes = ["producer", "vocalist"] as const;
+export type ArtistType = typeof artistTypes[number];
+export const artistTypeDetails: Record<ArtistType, { label: string; mediaKind: "dub" | "vocal"; description: string }> = {
+  producer: { label: "Producer", mediaKind: "dub", description: "Create and share dubs, tracks and stems." },
+  vocalist: { label: "Vocalist", mediaKind: "vocal", description: "Share vocals, hooks and acapellas." },
+};
+
+export interface ConversationRecipient {
+  id: string;
+  name: string;
+}
+
+export interface ConversationSearchMatch {
+  buddyId: string;
+  text: string;
+  sentAt: string;
+}
 
 /** Owner-only account data; never part of a public member profile. */
 export interface AccountDetails {
@@ -14,6 +32,7 @@ export interface AccountDetails {
   pendingEmail: string | null;
   emailVerified: boolean;
   isArtist: boolean;
+  artistType: ArtistType | null;
   canUpload: boolean;
   canOptOut: boolean;
 }

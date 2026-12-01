@@ -5,12 +5,22 @@ import type { Dub } from "../communityTypes";
 import type { DubPack, GroupConversation } from "../../types/domain";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { formatLocalTimestamp } from "../templateFormatters";
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+function openSharePicker(kind: "dub" | "vocal" | "stems-presets" = "dub") {
+  const trigger = screen.getByRole("button", { name: "Share" });
+  fireEvent.click(trigger);
+  const option = screen.getByRole("menuitem", { name: kind === "dub" ? "Dubs" : kind === "vocal" ? "Vocals" : "Stems/Presets" });
+  expect(option).toHaveClass("button--audio-muted", `media-kind--${kind}`);
+  fireEvent.click(option);
+  return trigger;
+}
 
 describe("Messenger friends and threads", () => {
   function props(): MessengerTemplateProps {
@@ -139,6 +149,143 @@ describe("Messenger friends and threads", () => {
       author: { userId: "ben", username: "ben", displayName: "Ben" } }], hasMoreMessages: false,
   });
 
+  it("filters friends by name or username before pagination and keeps the active draft", () => {
+    const data = props();
+    const friends = Array.from({ length: 30 }, (_, index) => ({
+      ...data.buddies[0], id: `friend-${index}`, displayName: `Friend ${index}`, username: `handle${index}`,
+    }));
+    render(<MessengerTemplate {...data} buddies={[...data.buddies, ...friends]} initialBuddyId="ben" />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Message Ben" }), { target: { value: "Saved draft" } });
+    const input = screen.getByRole("searchbox", { name: "Search friends" });
+    fireEvent.change(input, { target: { value: " HANDLE29 " } });
+    const list = () => within(screen.getByRole("region", { name: "Friends", exact: true }));
+    expect(list().getAllByRole("button")).toHaveLength(1);
+    expect(list().getByRole("button", { name: "Chat with Friend 29" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Message Ben" })).toHaveValue("Saved draft");
+    fireEvent.change(input, { target: { value: "no match" } });
+    expect(list().getByText("No matching friends.")).toBeVisible();
+    fireEvent.change(input, { target: { value: "" } });
+    expect(list().getAllByRole("button")).toHaveLength(20);
+  });
+
+  it("puts unread friends before pagination with the shared styling and clears it when read", () => {
+    const data = props();
+    const buddies = Array.from({ length: 27 }, (_, index) => ({
+      ...data.buddies[0], id: `friend-${index}`, displayName: `Friend ${index}`, username: `handle${index}`,
+      unread: index >= 25 ? index - 24 : 0,
+    }));
+    const { rerender } = render(<MessengerTemplate {...data} buddies={buddies} />);
+    const friends = () => within(screen.getByRole("region", { name: "Friends", exact: true }));
+    const rows = friends().getAllByRole("button");
+    expect(rows).toHaveLength(20);
+    expect(rows.slice(0, 3).map((row) => row.getAttribute("aria-label"))).toEqual([
+      "Chat with Friend 25", "Chat with Friend 26", "Chat with Friend 0",
+    ]);
+    expect(rows[0]).toHaveClass("conversation-link--unread");
+    expect(rows[1]).toHaveAccessibleDescription("2 unread");
+    expect(within(rows[1]).getByLabelText("2 unread messages")).toHaveClass("badge--solid", "messenger__unread");
+    const search = screen.getByRole("searchbox", { name: "Search friends" });
+    fireEvent.change(search, { target: { value: "handle26" } });
+    rerender(<MessengerTemplate {...data} buddies={buddies.map((buddy) => ({ ...buddy, unread: 0 }))} />);
+    const read = friends().getByRole("button", { name: "Chat with Friend 26" });
+    expect(read).not.toHaveClass("conversation-link--unread");
+    expect(read).not.toHaveAttribute("aria-describedby");
+    expect(within(read).queryByLabelText("2 unread messages")).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(friends().getAllByRole("button")[0]).toHaveAccessibleName("Chat with Friend 0");
+  });
+
+  it("shows older matching message previews without changing the selected conversation", async () => {
+    const onSearchMessages = vi.fn(async () => [{ buddyId: "ben", text: "Needle in older history", sentAt: "2026-01-01T12:00:00Z" }]);
+    render(<MessengerTemplate {...props()} initialBuddyId="clara" onSearchMessages={onSearchMessages} />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search messages" }), { target: { value: " Needle " } });
+    expect(screen.getByRole("status")).toHaveTextContent("Searching message history");
+    const threads = within(screen.getByRole("region", { name: "Conversations", exact: true }));
+    await waitFor(() => expect(threads.getByText("Needle in older history")).toBeVisible());
+    expect(onSearchMessages).toHaveBeenCalledWith("needle", expect.any(AbortSignal));
+    expect(threads.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByRole("textbox", { name: "Message Clara" })).toBeVisible();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search messages" }), { target: { value: "" } });
+    expect(within(screen.getByRole("region", { name: "Conversations", exact: true })).getByText("Hello from Ben")).toBeVisible();
+  });
+
+  it("ignores stale history results and surfaces search errors", async () => {
+    let finishOld: ((matches: { buddyId: string; text: string; sentAt: string }[]) => void) | undefined;
+    const onSearchMessages = vi.fn((query: string) => query === "old"
+      ? new Promise<{ buddyId: string; text: string; sentAt: string }[]>((resolve) => { finishOld = resolve; })
+      : Promise.reject(new Error("History search unavailable")));
+    render(<MessengerTemplate {...props()} onSearchMessages={onSearchMessages} />);
+    const input = screen.getByRole("searchbox", { name: "Search messages" });
+    fireEvent.change(input, { target: { value: "old" } });
+    await waitFor(() => expect(onSearchMessages).toHaveBeenCalledOnce());
+    fireEvent.change(input, { target: { value: "new" } });
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("History search unavailable"));
+    await act(async () => finishOld?.([{ buddyId: "ben", text: "Stale history result", sentAt: "2026-01-01T12:00:00Z" }]));
+    expect(screen.queryByText("Stale history result")).not.toBeInTheDocument();
+    expect(screen.queryByText("No matching conversations or messages.")).not.toBeInTheDocument();
+  });
+
+  it("mixes groups and direct threads in unread/newest order and labels unread counts", () => {
+    const data = props();
+    data.buddies = data.buddies.map((buddy) => ({ ...buddy, unread: buddy.id === "clara" ? 3 : buddy.id === "amber" ? 1 : 0 }));
+    data.conversations = data.buddies.map((buddy, index) => ({
+      buddyId: buddy.id, messages: [{ id: buddy.id, sender: "them" as const, text: buddy.displayName,
+        sentAt: `2026-11-17T${[10, 13, 14][index]}:00:00Z` }],
+    }));
+    const groups = [group(), { ...group(), id: "read-group", name: "Read group", unread: 0,
+      messages: [{ ...group().messages[0], sentAt: "2026-11-17T15:00:00Z" }] }];
+    const { rerender } = render(<MessengerTemplate {...data} groupConversations={groups} />);
+    const threads = within(screen.getByRole("region", { name: "Conversations", exact: true }));
+    const names = () => threads.getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+    expect(names()).toEqual([
+      "Open conversation with Clara", "Open group conversation Studio", "Open conversation with Amber",
+      "Open group conversation Read group", "Open conversation with Ben",
+    ]);
+    const unread = threads.getByRole("button", { name: "Open conversation with Clara" });
+    expect(unread).toHaveClass("conversation-link--unread");
+    expect(unread).toHaveAccessibleDescription("3 unread");
+    expect(within(unread).getByLabelText("3 unread messages")).toHaveTextContent("3 unread");
+    expect(within(unread).getByLabelText("3 unread messages")).toHaveClass("badge--solid");
+    expect(within(threads.getByRole("button", { name: "Open group conversation Studio" }))
+      .getByLabelText("2 unread messages")).toHaveClass("badge--solid");
+    rerender(<MessengerTemplate {...data} buddies={data.buddies.map((buddy) => ({ ...buddy, unread: 0 }))} groupConversations={groups} />);
+    expect(names()[0]).toBe("Open group conversation Studio");
+    expect(threads.getByRole("button", { name: "Open conversation with Clara" })).not.toHaveClass("conversation-link--unread");
+  });
+
+  it("paginates groups and direct conversations together without truncating either list", async () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    const groups = Array.from({ length: 23 }, (_, index) => ({ ...group(), id: `studio-${index}`, name: `Studio ${index}` }));
+    render(<MessengerTemplate {...props()} groupConversations={groups} />);
+    const threads = screen.getByRole("region", { name: "Conversations", exact: true });
+    expect(within(threads).getAllByRole("button")).toHaveLength(20);
+    fireEvent.scroll(threads);
+    await waitFor(() => expect(within(threads).getAllByRole("button")).toHaveLength(24));
+    expect(within(threads).getByRole("button", { name: "Open group conversation Studio 22" })).toBeVisible();
+    expect(within(threads).getByRole("button", { name: "Open conversation with Ben" })).toBeVisible();
+  });
+
+  it.each(["ben", "group:studio"])("loads older messages for %s and retains full message and preview timestamps", async (id) => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    const data = props();
+    const load = vi.fn(async () => ({ messages: [], hasMoreMessages: false }));
+    const groups = [{ ...group(), hasMoreMessages: true }];
+    const reply = { id: "reply", sender: "you" as const, text: "Reply", sentAt: "2026-11-17T13:00:00Z" };
+    groups[0].messages.push(reply);
+    data.conversations[1].messages.push(reply);
+    data.conversations[1].hasMoreMessages = true;
+    render(<MessengerTemplate {...data} groupConversations={groups} initialBuddyId={id} onLoadOlderMessages={load} />);
+    const messages = screen.getByRole("log", { name: "Conversation messages" });
+    fireEvent.scroll(messages);
+    await waitFor(() => expect(load).toHaveBeenCalledWith(id, id === "ben" ? "hello" : "group-message"));
+    const timestamp = "2026-11-17T12:00:00Z";
+    expect(messages.querySelector("time")).toHaveAttribute("datetime", timestamp);
+    expect(messages.querySelector("time")).toHaveTextContent(formatLocalTimestamp(timestamp));
+    const preview = screen.getByRole("button", { name: id === "ben" ? "Open conversation with Ben" : "Open group conversation Studio" });
+    expect(preview.querySelector("time")).toHaveTextContent(formatLocalTimestamp(reply.sentAt));
+    expect(messages.querySelectorAll("time")[1]).toHaveTextContent(formatLocalTimestamp(reply.sentAt));
+  });
+
   it("selects Conversations after creation and explains the creator's pending, empty thread", () => {
     const data = { ...props(), initialBuddyId: "", conversations: [] };
     const view = render(<MessengerTemplate {...data} />);
@@ -180,7 +327,12 @@ describe("Messenger friends and threads", () => {
     await waitFor(() => expect(respond).toHaveBeenCalledWith(invite, true));
     fireEvent.click(screen.getByRole("button", { name: "New group", exact: true }));
     expect(create).toHaveBeenCalledWith();
-    fireEvent.click(screen.getByRole("button", { name: "Create group", exact: true }));
+    const friends = screen.getByRole("tabpanel", { name: "Friends", exact: true });
+    const createButton = within(friends).getByRole("button", { name: "Create group", exact: true });
+    expect(createButton.closest(".messenger__friend-list")).toBeNull();
+    fireEvent.click(createButton);
+    expect(create).toHaveBeenLastCalledWith();
+    fireEvent.click(screen.getByRole("button", { name: "Create group with Ben", exact: true }));
     expect(create).toHaveBeenCalledWith("ben");
   });
 
@@ -188,7 +340,7 @@ describe("Messenger friends and threads", () => {
     render(<MessengerTemplate {...props()} groupConversations={[{ ...group(), archived: true }]} initialBuddyId="group:studio" onUnsendMessage={vi.fn()} />);
     expect(within(screen.getByRole("log")).getByText("Group hello")).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Message Studio" })).toHaveAttribute("readonly");
-    expect(screen.getByRole("button", { name: "Share one of My Dubs" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Share" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Unsend message" })).not.toBeInTheDocument();
   });
 
@@ -198,14 +350,13 @@ describe("Messenger friends and threads", () => {
       items: [], totalBytes: 0, createdAt: "2026-11-10", updatedAt: "2026-11-10" };
     const send = vi.fn(async () => true);
     const upload = vi.fn();
+    const open = vi.fn();
     render(<MessengerTemplate {...props()} groupConversations={[group()]} initialBuddyId="group:studio"
-      shareableStemBundles={[pack]} onSendPack={send} onUploadStemBundle={upload} />);
-    const share = screen.getByRole("button", { name: "Share Stems/Presets", exact: true });
-    expect(share).toHaveClass("button--audio-muted");
-    fireEvent.click(share);
-    fireEvent.click(screen.getByRole("button", { name: "Upload new" }));
-    expect(upload).toHaveBeenCalledWith("group:studio");
-    fireEvent.click(share);
+      shareableStemBundles={[pack]} onSendPack={send} onUploadNew={upload} onOpenSharedPack={open} />);
+    openSharePicker("stems-presets");
+    fireEvent.click(screen.getByRole("button", { name: "Upload New" }));
+    expect(upload).toHaveBeenCalledWith("group:studio", "stems-presets", "pack");
+    openSharePicker("stems-presets");
     expect(screen.queryByRole("button", { name: "Choose existing" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search bundles to share" }), { target: { value: "toolkit" } });
     fireEvent.click(screen.getByRole("button", { name: "Share Toolkit", exact: true }));
@@ -215,10 +366,11 @@ describe("Messenger friends and threads", () => {
     fireEvent.click(dialog.getByRole("checkbox", { name: /Grant all current group members/ }));
     fireEvent.click(submit);
     await waitFor(() => expect(send).toHaveBeenCalledWith("group:studio", pack, true));
+    expect(open).not.toHaveBeenCalled();
   });
 });
 
-it.each(["dub", "vocal"] as const)("shares and renders a %s pack through the Messenger picker", async (kind) => {
+it.each(["dub", "vocal", "stems-presets"] as const)("shares and renders a %s pack without opening it automatically", async (kind) => {
   const pack: DubPack = { id: "pack", title: "Toolkit", description: "", kind, status: "published",
     distribution: "private", aListPublic: false, licence: "Original works", ownerUsername: "you", ownerDisplayName: "You",
     items: [], totalBytes: 0, createdAt: "2026-11-10", updatedAt: "2026-11-10" };
@@ -236,23 +388,51 @@ it.each(["dub", "vocal"] as const)("shares and renders a %s pack through the Mes
     chatConnectionStatus="connected" nowPlayingId={null} isPlaying={false}
     onOpenProfile={vi.fn()} onPlay={vi.fn()} onStartConversation={vi.fn()}
     onSelectConversation={vi.fn()} onLoadOlderMessages={vi.fn(async () => null)} onSendMessage={vi.fn(async () => true)}
+    shareableStemBundles={kind === "stems-presets" ? [pack] : []}
     onSendPack={onSendPack} onPlayPack={vi.fn()} onOpenPack={vi.fn()} onOpenSharedPack={onOpenSharedPack} />);
-  const label = kind === "vocal" ? "Vocal" : "Dub";
-  expect(screen.getByRole("article", { name: `${label} Pack: Toolkit` })).toBeVisible();
+  const label = kind === "vocal" ? "Vocal" : kind === "dub" ? "Dub" : "Stems/Presets";
+  expect(screen.getByRole("article", { name: `${label} ${kind === "stems-presets" ? "Bundle" : "Pack"}: Toolkit` }))
+    .toHaveClass("dub-card--message", `media-kind--${kind}`);
   expect(within(screen.getByRole("log", { name: "Conversation messages" })).getByText("Shared pack")).toBeVisible();
-  const trigger = screen.getByRole("button", { name: kind === "vocal" ? "Share Vocal" : "Share one of My Dubs" });
-  expect(trigger).toHaveClass("button--audio", `media-kind--${kind}`);
-  fireEvent.click(trigger);
-  const picker = screen.getByRole("region", { name: kind === "vocal" ? "Vocals available to share" : "My Dubs available to share" });
-  expect(within(picker).getByText(kind === "vocal" ? "Solo vocal" : "Solo dub")).toBeVisible();
-  expect(within(picker).queryByText(kind === "vocal" ? "Solo dub" : "Solo vocal")).not.toBeInTheDocument();
+  openSharePicker(kind);
+  const picker = screen.getByRole("region", { name: kind === "vocal" ? "Vocals available to share" : kind === "dub" ? "My Dubs available to share" : "Share Stems/Presets" });
+  if (kind !== "stems-presets") {
+    expect(within(picker).getByText(kind === "vocal" ? "Solo vocal" : "Solo dub")).toBeVisible();
+    expect(within(picker).queryByText(kind === "vocal" ? "Solo dub" : "Solo vocal")).not.toBeInTheDocument();
+    expect(within(picker).queryByRole("button", { name: "Share Toolkit" })).not.toBeInTheDocument();
+    expect(within(picker).queryByRole("tab", { name: kind === "vocal" ? "Dubs" : "Vocals" })).not.toBeInTheDocument();
+    fireEvent.click(within(picker).getByRole("tab", { name: "Packs" }));
+    expect(within(picker).queryByText(kind === "vocal" ? "Solo vocal" : "Solo dub")).not.toBeInTheDocument();
+  }
+  expect(within(picker).getByRole("article")).toHaveClass("dub-card--compact", `media-kind--${kind}`);
   fireEvent.click(within(picker).getByRole("button", { name: "Share Toolkit" }));
-  const dialog = screen.getByRole("dialog", { name: `Share ${label} Pack` });
-  expect(within(dialog).getByRole("button", { name: "Send pack" })).toBeDisabled();
+  const dialog = screen.getByRole("dialog", { name: `Share ${label} ${kind === "stems-presets" ? "Bundle" : "Pack"}` });
+  expect(within(dialog).getByRole("article")).toHaveClass("dub-card--compact");
+  const sendLabel = kind === "stems-presets" ? "Send bundle" : "Send pack";
+  expect(within(dialog).getByRole("button", { name: sendLabel })).toBeDisabled();
   fireEvent.click(within(dialog).getByRole("checkbox", { name: /Grant selected friends access/ }));
-  fireEvent.click(within(dialog).getByRole("button", { name: "Send pack" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: sendLabel }));
   await waitFor(() => expect(onSendPack).toHaveBeenCalledWith("friend", pack, true));
-  await waitFor(() => expect(onOpenSharedPack).toHaveBeenCalledWith("friend", pack));
+  expect(onOpenSharedPack).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("log")).getByRole("button", { name: kind === "stems-presets" ? "Open bundle" : "Open pack" }));
+  expect(onOpenSharedPack).toHaveBeenCalledWith("friend", pack);
+});
+
+it.each(["dub", "vocal", "stems-presets"] as const)("opens a conversation upload for %s in its selected format and keeps a rejected upload entry open", (kind) => {
+  const upload = vi.fn().mockReturnValue(false);
+  render(<MessengerTemplate buddies={[{ id: "friend", username: "ben", displayName: "Ben", presence: "online", genre: "", role: "", bio: "", groups: [] }]}
+    conversations={[]} dubs={[]} initialBuddyId="friend" chatConnectionStatus="connected" nowPlayingId={null} isPlaying={false}
+    onOpenProfile={vi.fn()} onPlay={vi.fn()} onStartConversation={vi.fn()} onSelectConversation={vi.fn()}
+    onLoadOlderMessages={vi.fn(async () => null)} onSendMessage={vi.fn(async () => true)} onUploadNew={upload} />);
+  openSharePicker(kind);
+  fireEvent.click(screen.getByRole("button", { name: "Upload New" }));
+  expect(upload).toHaveBeenLastCalledWith("friend", kind, kind === "stems-presets" ? "pack" : "single");
+  expect(screen.getByRole("button", { name: "Upload New" })).toBeVisible();
+  if (kind !== "stems-presets") {
+    fireEvent.click(screen.getByRole("tab", { name: "Packs", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Upload New" }));
+    expect(upload).toHaveBeenLastCalledWith("friend", kind, "pack");
+  }
 });
 
 describe("MessengerTemplate message submission", () => {
@@ -330,10 +510,35 @@ describe("MessengerTemplate message submission", () => {
 });
 
 describe("MessengerTemplate shared dubs", () => {
+  it.each(["dub", "vocal"] as const)("shares a %s without opening it and retains explicit playback and Open", async (mediaKind) => {
+    const dub: Dub = { id: "audio", title: "Shared audio", artist: "You", uploader: "you", uploaderDisplayName: "You",
+      uploadedAt: "2026-11-01", bpm: 174, genre: "Jungle", duration: "03:30", likes: 0, downloads: 0,
+      artwork: "", message: "", mediaKind, distribution: "worldwide" };
+    const send = vi.fn(async () => true), open = vi.fn(), play = vi.fn(), single = vi.fn();
+    render(<MessengerTemplate
+      buddies={[{ id: "friend", username: "amber", displayName: "Amber", presence: "online", genre: "", role: "", bio: "", groups: [] }]}
+      conversations={[{ buddyId: "friend", messages: [{ id: "message", sender: "them", text: `Shared a dub: ${dub.title}`, dubId: dub.id, sentAt: "2026-11-01" }] }]}
+      dubs={[dub]} shareableDubs={[dub]} initialBuddyId="friend" chatConnectionStatus="connected" nowPlayingId={null} isPlaying={false}
+      onOpenProfile={vi.fn()} onPlay={play} onPlaySingle={single} onOpenSharedDub={open} onStartConversation={vi.fn()}
+      onSelectConversation={vi.fn()} onLoadOlderMessages={vi.fn(async () => null)} onSendMessage={send} />);
+    const card = within(screen.getByRole("log")).getByRole("article", { name: dub.title });
+    expect(card).toHaveClass("dub-card--message", `media-kind--${mediaKind}`);
+    expect(open).not.toHaveBeenCalled();
+    openSharePicker(mediaKind);
+    fireEvent.click(screen.getByRole("button", { name: "Share Shared audio with Amber" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: /available to share/ })).not.toBeInTheDocument());
+    expect(send).toHaveBeenCalledWith("friend", "Shared a dub: Shared audio", dub.id);
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(within(card).getByRole("button", { name: `Open ${mediaKind}: ${dub.title}` }));
+    expect(open).toHaveBeenCalledWith("friend", dub);
+    fireEvent.click(within(card).getByRole("button", { name: "Play" }));
+    expect(single).toHaveBeenCalledWith(dub);
+    expect(play).not.toHaveBeenCalled();
+  });
+
   it("reserves the playback column and shrinks the waveform between timestamps", () => {
     const style = document.createElement("style");
-    style.textContent = readFileSync(resolve("src", "organisms", "Organisms.css"), "utf8")
-      + readFileSync(resolve("src", "templates", "MessengerTemplate", "MessengerTemplate.css"), "utf8");
+    style.textContent = readFileSync(resolve("src", "organisms", "Organisms.css"), "utf8");
     document.head.append(style);
     try {
       const findRule = (selector: string) => {
@@ -342,13 +547,51 @@ describe("MessengerTemplate shared dubs", () => {
         ) as CSSStyleRule;
         return rule.style;
       };
-      const player = ".shared-dub__player.audio-player--inline";
-      expect(findRule(player).getPropertyValue("grid-template-columns")).toBe("2rem minmax(0, 1fr)");
+      const player = ".organism-card.audio-player--inline";
+      expect(findRule(player).getPropertyValue("grid-template-columns")).toBe("auto minmax(0, 1fr) auto");
       expect(findRule(".audio-player--inline .transport-controls").getPropertyValue("width")).toBe("2rem");
       const timeline = findRule(".audio-player--inline .audio-player__timeline");
       expect(timeline.getPropertyValue("display")).toBe("grid");
       expect(timeline.getPropertyValue("grid-column")).toBe("2");
       expect(timeline.getPropertyValue("grid-template-columns")).toBe("auto minmax(0, 1fr) auto");
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("keeps unread styling distinct during hover and selection", () => {
+    const style = document.createElement("style");
+    style.textContent = readFileSync(resolve("src", "templates", "MessengerTemplate", "MessengerTemplate.css"), "utf8");
+    document.head.append(style);
+    try {
+      const findRule = (selector: string) => (Array.from(style.sheet?.cssRules ?? []).find(
+        (rule) => rule instanceof CSSStyleRule && rule.selectorText.replace(/\s+/g, " ") === selector,
+      ) as CSSStyleRule).style;
+      expect(findRule(".messenger .conversation-link--unread").getPropertyValue("background")).toBe("var(--unread-surface)");
+      expect(findRule(".messenger .conversation-link--unread:hover, .messenger .conversation-link--unread.is-selected")
+        .getPropertyValue("background")).toBe("var(--unread-surface-hover)");
+      expect(findRule(".messenger .conversation-link--unread.is-selected").getPropertyValue("border-color")).toBe("var(--focus-ring)");
+      expect(findRule(".messenger .conversation-link--group.conversation-link--unread").getPropertyValue("border-inline-start-width")).toBe("3px");
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("combines search and tools on short mobile screens without duplicate headings", () => {
+    const style = document.createElement("style");
+    style.textContent = readFileSync(resolve("src", "templates", "MessengerTemplate", "MessengerTemplate.css"), "utf8");
+    document.head.append(style);
+    try {
+      const mobile = Array.from(style.sheet?.cssRules ?? []).find(
+        (rule) => rule instanceof CSSMediaRule && rule.conditionText === "(max-width: 760px) and (max-height: 600px)",
+      ) as CSSMediaRule;
+      const findRule = (selector: string) => (Array.from(mobile.cssRules).find(
+        (rule) => rule instanceof CSSStyleRule && rule.selectorText === selector,
+      ) as CSSStyleRule).style;
+      expect(findRule(".messenger__friends .messenger__sidebar-head").getPropertyValue("display")).toBe("none");
+      expect(findRule(".messenger__threads .messenger__sidebar-header").getPropertyValue("display")).toBe("grid");
+      expect(findRule(".messenger__threads .messenger__sidebar-head").getPropertyValue("grid-row")).toBe("1");
+      expect(findRule(".messenger__threads .messenger__list-search").getPropertyValue("grid-row")).toBe("1");
     } finally {
       style.remove();
     }
@@ -371,20 +614,16 @@ describe("MessengerTemplate shared dubs", () => {
       const headers = findRule(".messenger__sidebar-head, .chat-panel__header");
       expect(headers.getPropertyValue("height")).toBe("4.5rem");
       expect(headers.getPropertyValue("box-sizing")).toBe("border-box");
-      expect(headers.getPropertyValue("box-shadow")).toBe("var(--shadow-edge-bottom)");
+      expect(headers.getPropertyValue("box-shadow")).toBe("none");
       expect(headers.getPropertyValue("margin")).toBe("0");
-      expect(headers.getPropertyValue("padding")).toBe("0.75rem 1.125rem");
-      expect(headers.getPropertyValue("border-bottom")).toBe("0");
-      const conversationHeader = findRule(".chat-panel__header");
-      expect(conversationHeader.getPropertyValue("padding")).toBe("0.25rem 0.75rem 0.5rem");
-      expect(conversationHeader.getPropertyValue("height")).toBe("auto");
-      expect(conversationHeader.getPropertyValue("min-height")).toBe("3.5rem");
+      expect(headers.getPropertyValue("padding")).toBe("var(--inset-toolbar-block) var(--inset-toolbar-inline)");
+      expect(headers.getPropertyValue("border-bottom")).toBe("1px solid var(--border-default)");
       expect(findRule(".messenger__sidebar").getPropertyValue("padding")).toBe("0");
-      expect(findRule(".messenger__conversation-list").getPropertyValue("padding")).toBe("0.75rem");
-      expect(findRule(".messenger__conversation-list").getPropertyValue("gap")).toBe("0.5rem");
-      expect(findRule(".conversation-link").getPropertyValue("background")).toBe("var(--surface-canvas)");
-      expect(findRule(".conversation-link").getPropertyValue("box-shadow")).toBe("inset 0 0 0 1px var(--border-default), var(--shadow-input)");
-      expect(findRule(".conversation-link.is-selected").getPropertyValue("box-shadow")).toBe("inset 0 0 0 1px var(--audio-active), var(--shadow-input)");
+      expect(findRule(".messenger__conversation-list").getPropertyValue("padding")).toBe("var(--inset-compact)");
+      expect(findRule(".messenger__conversation-list").getPropertyValue("gap")).toBe("var(--spacing-2)");
+      expect(findRule(".conversation-link").getPropertyValue("background")).toBe("var(--surface-raised)");
+      expect(findRule(".conversation-link").getPropertyValue("box-shadow")).toBe("none");
+      expect(findRule(".conversation-link.is-selected").getPropertyValue("border-color")).toBe("var(--focus-ring)");
       expect(findRule(".chat-panel__header .conversation-link__profile").getPropertyValue("text-overflow")).toBe("ellipsis");
     } finally {
       style.remove();
@@ -409,9 +648,9 @@ describe("MessengerTemplate shared dubs", () => {
       onOpenProfile={open} onPlay={vi.fn()} onStartConversation={vi.fn()}
       onSelectConversation={vi.fn()} onLoadOlderMessages={vi.fn(async () => null)} onSendMessage={vi.fn(async () => true)}
     />);
-    fireEvent.click(screen.getByRole("button", { name: "Share one of My Dubs" }));
+    openSharePicker();
     const picker = mobile
-      ? screen.getByRole("dialog", { name: "Share dubs and packs" })
+      ? screen.getByRole("dialog", { name: "My Dubs available to share" })
       : screen.getByRole("region", { name: "My Dubs available to share" });
     const card = within(picker).getByRole("article");
     expect(card).toHaveClass("dub-card", "dub-card--compact", "dub-card--private");
@@ -437,23 +676,23 @@ describe("MessengerTemplate shared dubs", () => {
       onOpenProfile={vi.fn()} onPlay={vi.fn()} onStartConversation={vi.fn()} onSelectConversation={vi.fn()}
       onLoadOlderMessages={vi.fn(async () => null)} onSendMessage={vi.fn(async () => true)}
     />);
-    const trigger = screen.getByRole("button", { name: "Share one of My Dubs" });
-    expect(trigger).toHaveClass("button", "button--audio", "media-kind--dub", "button--small");
-    expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
-    fireEvent.click(trigger);
-    const dialog = screen.getByRole("dialog", { name: "Share dubs and packs" });
+    const trigger = openSharePicker();
+    expect(trigger).toHaveClass("button", "button--primary", "button--small");
+    expect(trigger).toHaveAttribute("data-action-domain", "general");
+    expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    const dialog = screen.getByRole("dialog", { name: "My Dubs available to share" });
     fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search My Dubs to share" }), { target: { value: "jungle" } });
     act(() => { mobile = false; listener?.(); });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "My Dubs available to share" })).toBeVisible();
     expect(screen.getByRole("searchbox", { name: "Search My Dubs to share" })).toHaveValue("jungle");
     act(() => { mobile = true; listener?.(); });
-    const reopened = screen.getByRole("dialog", { name: "Share dubs and packs" });
+    const reopened = screen.getByRole("dialog", { name: "My Dubs available to share" });
     expect(within(reopened).getByRole("searchbox")).toHaveValue("jungle");
     fireEvent(reopened, new Event("cancel", { bubbles: false, cancelable: true }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(trigger).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(trigger);
+    openSharePicker();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -515,11 +754,11 @@ describe("MessengerTemplate shared dubs", () => {
       conversations={[]} dubs={[dub, publicDub]} shareableDubs={[dub, publicDub]} initialBuddyId="friend" chatConnectionStatus="connected" nowPlayingId={null} isPlaying={false}
       onOpenProfile={vi.fn()} onPlay={vi.fn()} onStartConversation={vi.fn()} onSelectConversation={vi.fn()} onLoadOlderMessages={vi.fn(async () => null)} onSendMessage={vi.fn(async () => true)}
     />);
-    fireEvent.click(screen.getByRole("button", { name: "Share one of My Dubs" }));
+    openSharePicker();
     expect(screen.queryByRole("button", { name: "Share Restricted with Amber" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Share Public with Amber" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Chat with Ben" }));
-    fireEvent.click(screen.getByRole("button", { name: "Share one of My Dubs" }));
+    openSharePicker();
     expect(screen.getByRole("button", { name: "Share Restricted with Ben" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Share Public with Ben" })).toBeVisible();
   });
@@ -541,7 +780,7 @@ describe("MessengerTemplate shared dubs", () => {
     expect(row).toHaveAttribute("aria-current", "true");
     fireEvent.click(within(row).getByText("Ben"));
     fireEvent.click(within(row).getByText("Hello"));
-    fireEvent.click(within(row).getByText("2"));
+    fireEvent.click(within(row).getByLabelText("2 unread messages"));
     expect(select).toHaveBeenCalledTimes(4);
     expect(open).not.toHaveBeenCalled();
     expect(within(row).queryByRole("button")).not.toBeInTheDocument();
@@ -562,7 +801,7 @@ describe("MessengerTemplate shared dubs", () => {
       onOpenProfile={vi.fn()} onPlay={vi.fn()} onStartConversation={vi.fn()}
       onSelectConversation={vi.fn()} onLoadOlderMessages={vi.fn(async () => null)} onSendMessage={send}
     />);
-    fireEvent.click(screen.getByRole("button", { name: "Share one of My Dubs" }));
+    openSharePicker();
     expect(screen.queryByRole("button", { name: "Share My Release with Amber" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Share My Release again with Amber" }));
     await waitFor(() => expect(send).toHaveBeenCalledWith("friend-1", "Shared a dub: My Release", "dub"));
@@ -576,7 +815,7 @@ describe("MessengerTemplate shared dubs", () => {
       artwork: "whitelabel", message: "Ready to send",
     };
     const foreignDub: Dub = { ...ownDub, id: "foreign", title: "Someone Else's", uploader: "other" };
-    const onCreateAndShareDub = vi.fn();
+    const onUploadNew = vi.fn();
     const onSendMessage = vi.fn(async () => true);
     render(<MessengerTemplate
       buddies={[{ id: "friend-1", username: "amber", displayName: "Amber", presence: "online", genre: "Jungle", role: "DJ", bio: "", groups: [], avatarUrl: "/amber.png" }]}
@@ -590,7 +829,7 @@ describe("MessengerTemplate shared dubs", () => {
       onOpenProfile={vi.fn()}
       onPlay={vi.fn()}
       onStartConversation={vi.fn()}
-      onCreateAndShareDub={onCreateAndShareDub}
+      onUploadNew={onUploadNew}
       onSelectConversation={vi.fn()}
       onLoadOlderMessages={vi.fn(async () => null)}
       onSendMessage={onSendMessage}
@@ -599,38 +838,36 @@ describe("MessengerTemplate shared dubs", () => {
     for (const avatar of screen.getAllByRole("img", { name: "Amber" })) {
       expect(avatar.querySelector("img")).toHaveAttribute("src", "/amber.png");
     }
-    const trigger = screen.getByRole("button", { name: "Share one of My Dubs" });
-    fireEvent.click(trigger);
+    const trigger = openSharePicker();
     expect(screen.getByText("My Release")).toBeInTheDocument();
     expect(screen.queryByText("Someone Else's")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit My Release" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete My Release" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Share Dub" })).not.toBeInTheDocument();
-    const uploadButton = screen.getByRole("button", { name: "Upload and share a dub" });
+    const uploadButton = screen.getByRole("button", { name: "Upload New" });
     expect(uploadButton).toHaveClass("button--primary");
     expect(uploadButton.querySelector("svg")).toBeInTheDocument();
-    expect(uploadButton).not.toHaveTextContent("Upload");
     fireEvent.click(uploadButton);
-    expect(onCreateAndShareDub).toHaveBeenCalledWith("friend-1");
-    await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
+    expect(onUploadNew).toHaveBeenCalledWith("friend-1", "dub", "single");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "My Dubs available to share" })).not.toBeInTheDocument());
 
-    fireEvent.click(trigger);
+    openSharePicker();
     fireEvent.click(screen.getByRole("button", { name: "Share My Release with Amber" }));
     expect(onSendMessage).toHaveBeenCalledWith("friend-1", "Shared a dub: My Release", "my-dub");
-    await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "My Dubs available to share" })).not.toBeInTheDocument());
 
     fireEvent.click(trigger);
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "false");
 
-    fireEvent.click(trigger);
+    openSharePicker();
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("region", { name: "My Dubs available to share" })).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
 
-    fireEvent.click(trigger);
+    openSharePicker();
     fireEvent.pointerDown(document.body);
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("region", { name: "My Dubs available to share" })).not.toBeInTheDocument();
   });
 
   it("plays and downloads a shared dub inside its conversation", () => {
@@ -670,26 +907,23 @@ describe("MessengerTemplate shared dubs", () => {
     expect(screen.getAllByText("320 kbps avg").length).toBeGreaterThan(0);
     const player = screen.getByRole("region", { name: "Audio player: Jungle Drop" });
     expect(player).not.toHaveClass("audio-player--playable");
-    const details = within(player).getByRole("region", { name: "Track details" });
-    expect(details).toHaveClass("track-metadata--inline");
-    expect(details).toHaveAttribute("tabindex", "0");
+    const card = screen.getByRole("article", { name: "Jungle Drop" });
+    expect(card).toHaveClass("dub-card--message", "media-kind--dub");
+    const details = card.querySelector<HTMLElement>(".dub-card__metadata-tags")!;
     for (const tag of ["Jungle", "Rollers", "174 BPM", "WAV", "320 kbps avg"]) {
-      expect(within(details).getByText(tag)).toHaveClass("track-tag--dark");
+      expect(within(details).getByText(tag)).toHaveClass("track-tag");
     }
-    expect(within(details).getByLabelText("Audio file details")).toHaveClass("track-file-metadata--inline");
-    const download = within(player).getByRole("button", { name: "Download Jungle Drop" });
-    expect(download.parentElement).toBe(details.parentElement);
-    expect(details.nextElementSibling).toBe(download);
+    expect(within(card).getByLabelText("Audio file details")).toBeVisible();
+    const download = within(card).getByRole("button", { name: "Download Jungle Drop" });
+    expect(download.closest(".dub-card__playlist-footer")).toContainElement(details);
     expect(player.querySelector(".audio-player__end-action")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     fireEvent.click(screen.getByRole("button", { name: "Download Jungle Drop" }));
-    const inlineControls = screen
-      .getByRole("region", { name: "Audio player: Jungle Drop" })
-      .querySelectorAll(".transport-controls__play, .audio-player__timeline, .shared-dub__download");
+    const inlineControls = card.querySelectorAll(".transport-controls__play, .audio-player__timeline, .dub-card__download");
     expect(inlineControls).toHaveLength(3);
     expect(inlineControls[0]).toHaveClass("transport-controls__play");
     expect(inlineControls[1]).toHaveClass("audio-player__timeline");
-    expect(inlineControls[2]).toHaveClass("shared-dub__download");
+    expect(inlineControls[2]).toHaveClass("dub-card__download");
     expect(onPlay).toHaveBeenCalledWith(dub);
     expect(onDownload).toHaveBeenCalledWith(dub);
   });
@@ -708,12 +942,12 @@ describe("MessengerTemplate shared dubs", () => {
       onSelectConversation={vi.fn()} onLoadOlderMessages={vi.fn(async () => null)}
       onSendMessage={vi.fn(async () => false)}
     />);
-    fireEvent.click(screen.getByRole("button", { name: "Share one of My Dubs" }));
+    openSharePicker();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search My Dubs to share" }), { target: { value: "missing" } });
     expect(screen.getByText("No dubs match your search.")).toBeVisible();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search My Dubs to share" }), { target: { value: "release" } });
     fireEvent.click(screen.getByRole("button", { name: "Share My Release with Amber" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not send this dub");
-    expect(screen.getByRole("button", { name: "Share one of My Dubs" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("region", { name: "My Dubs available to share" })).toBeVisible();
   });
 });

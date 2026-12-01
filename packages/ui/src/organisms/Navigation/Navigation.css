@@ -64,3 +64,105 @@
 .navigation__items--nested .navigation__icon > svg { height: 1.125rem; width: 1.125rem; }
 .navigation__items--nested .navigation__label { flex: 1; min-width: 0; }
 .navigation__items[hidden] { display: none; }
+
+@media (max-width: 1050px) {
+  .navigation--sidebar {
+    align-items: center;
+    box-sizing: border-box;
+    gap: var(--spacing-4);
+    padding: var(--spacing-4) var(--spacing-1);
+    width: auto;
+  }
+
+  .navigation--sidebar .navigation__brand,
+  .navigation--sidebar .navigation__section-label,
+  .navigation--sidebar .navigation__label,
+  .navigation--sidebar .button__label,
+  .navigation--sidebar .navigation__section-chevron,
+  .navigation--sidebar .member-identity__copy {
+    display: none;
+  }
+
+  .navigation--sidebar .navigation__sections {
+    align-items: stretch;
+    box-sizing: border-box;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--spacing-3);
+    min-height: 0;
+    overflow-y: auto;
+    padding-block: var(--spacing-1);
+    width: 100%;
+  }
+
+  .navigation--sidebar .navigation__section {
+    display: grid;
+    justify-items: center;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .navigation--sidebar .navigation__section:has(> .navigation__section-label) {
+    border-top: 1px solid var(--border-default);
+    padding-top: var(--spacing-3);
+  }
+
+  .navigation--sidebar .navigation__items:not([hidden]) {
+    align-items: center;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-1);
+    width: 100%;
+  }
+
+  .navigation--sidebar .navigation__items--nested {
+    border: 0;
+    margin: var(--spacing-2) 0 0;
+    padding: 0;
+  }
+
+  .navigation--sidebar .navigation__item,
+  .navigation--sidebar .navigation__section-toggle,
+  .navigation--sidebar .navigation__action {
+    box-sizing: border-box;
+    flex: none;
+    gap: 0;
+    height: 2.75rem;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: var(--spacing-2);
+    position: relative;
+    width: 2.75rem;
+  }
+
+  .navigation--sidebar .navigation__icon,
+  .navigation--sidebar .button__icon {
+    flex: none;
+    height: 1.125rem;
+    width: 1.125rem;
+  }
+
+  .navigation--sidebar .navigation__badge {
+    position: absolute;
+    right: 0;
+    top: 0;
+  }
+
+  .navigation--sidebar .navigation__footer {
+    flex: none;
+    padding-bottom: 0;
+    width: 100%;
+  }
+
+  .navigation--sidebar .member-identity {
+    justify-content: center;
+  }
+
+  .navigation--sidebar .navigation__profile-avatar {
+    display: grid;
+    height: 2.75rem;
+    place-items: center;
+    width: 2.75rem;
+  }
+}

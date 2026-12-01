@@ -91,10 +91,10 @@ it("colors tabs per media kind and tears a dragged tab out of the strip", () => 
   expect(screen.getByRole("tablist")).toHaveClass("media-kind--dub");
 });
 
-it("shares raised collection styling and supports automatic selection with roving keyboard focus", () => {
+it.each(["tabs", "pills"] as const)("supports automatic selection with roving keyboard focus (%s)", (variant) => {
   function Tabs() {
     const [selected, setSelected] = useState("files");
-    return <CollectionTabs label="Collection view" selectedId={selected} onSelect={setSelected}
+    return <CollectionTabs variant={variant} label="Collection view" selectedId={selected} onSelect={setSelected}
       tabs={[{ id: "files", label: "Dubs", panelId: "results" }, { id: "packs", label: "Packs", panelId: "results" }]} />;
   }
   render(<Tabs />);

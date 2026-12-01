@@ -8,7 +8,7 @@ import { FriendPicker } from "../FriendPicker/FriendPicker";
 import { PrivateDeliveryField, privateDeliveryValid } from "../PrivateDeliveryField/PrivateDeliveryField";
 import { ReleaseAudienceField } from "../ReleaseAudienceField/ReleaseAudienceField";
 import type { UploadProgressState } from "../notificationTypes";
-import type { Buddy, Dub, PrivateDeliverySelection } from "../../types/domain";
+import type { Buddy, ConversationRecipient, Dub, PrivateDeliverySelection } from "../../types/domain";
 import { useAsyncSubmission } from "../../utils/useAsyncSubmission";
 import "../Molecules.css";
 
@@ -39,6 +39,7 @@ export interface DubUploadFormProps {
   buddies?: Buddy[];
   aListMembers?: Buddy[];
   initialBuddyIds?: string[];
+  conversation?: ConversationRecipient;
 }
 
 export function DubUploadForm({
@@ -53,6 +54,7 @@ export function DubUploadForm({
   buddies = [],
   aListMembers = [],
   initialBuddyIds = [],
+  conversation,
 }: DubUploadFormProps) {
   const isEditing = Boolean(initialDub);
   const [mediaKind, setMediaKind] = useState<"dub" | "vocal">(initialDub?.mediaKind === "vocal" ? "vocal" : initialMediaKind);
@@ -66,14 +68,14 @@ export function DubUploadForm({
   const [distribution, setDistribution] = useState<"worldwide" | "private" | "alist">("worldwide");
   const [buddyIds, setBuddyIds] = useState<string[]>(initialBuddyIds);
   const [privateDelivery, setPrivateDelivery] = useState<PrivateDeliverySelection>(initialBuddyIds.length ? { mode: "individual", buddyIds: initialBuddyIds } : { mode: "none" });
-  const effectiveDistribution = isEditing ? initialDub?.distribution : distribution;
+  const effectiveDistribution = isEditing ? initialDub?.distribution : conversation ? "private" : distribution;
   const restrictedAList = effectiveDistribution === "alist";
   const eligibleRecipients = restrictedAList ? aListMembers : buddies;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isSubmitting) return;
-    if (!isEditing && distribution === "private" && !privateDeliveryValid(privateDelivery)) {
+    if (!isEditing && !conversation && distribution === "private" && !privateDeliveryValid(privateDelivery)) {
       setFileError("Choose recipients and a group name before publishing.");
       return;
     }
@@ -97,11 +99,11 @@ export function DubUploadForm({
       tags,
       bpm: bpmValue ? Number(bpmValue) : undefined,
       message: String(formData.get("message") ?? ""),
-      distribution: isEditing ? initialDub?.distribution : distribution,
+      distribution: effectiveDistribution,
       aListPublic: effectiveDistribution === "alist" ? false : undefined,
-      buddyIds: isEditing ? buddyIds.filter((id) => eligibleRecipients.some((buddy) => buddy.id === id))
+      buddyIds: conversation ? [] : isEditing ? buddyIds.filter((id) => eligibleRecipients.some((buddy) => buddy.id === id))
         : distribution === "private" ? (privateDelivery.mode === "individual" ? privateDelivery.buddyIds : []) : undefined,
-      privateDelivery: !isEditing && distribution === "private" ? privateDelivery : undefined,
+      privateDelivery: !conversation && !isEditing && distribution === "private" ? privateDelivery : undefined,
       audioFile: selectedAudioFile,
       artworkFile:
         artworkFile instanceof File && artworkFile.size > 0
@@ -145,12 +147,12 @@ export function DubUploadForm({
             ))}
           </select>
         </label>
-        {!isEditing && (
+        {!isEditing && !conversation && (
           <ReleaseAudienceField className="dub-upload-form__field" value={distribution} onChange={setDistribution} />
         )}
-        {!isEditing && distribution === "private" && (
+        {!isEditing && effectiveDistribution === "private" && (
           <PrivateDeliveryField buddies={buddies} title={title}
-            value={privateDelivery} onChange={setPrivateDelivery} disabled={isSubmitting} />
+            value={privateDelivery} onChange={setPrivateDelivery} disabled={isSubmitting} conversation={conversation} />
         )}
         {isEditing && <p>Distribution: {initialDub?.distribution === "alist" ? "A-List" : initialDub?.distribution === "private" ? "Private" : "Worldwide"} (cannot be changed after upload)</p>}
         {isEditing && (
@@ -163,6 +165,7 @@ export function DubUploadForm({
         )}
         <div className="dub-upload-form__row">
           <TagSelector
+            actionDomain={noun}
             label="Tags"
             options={["Jump Up", "Rollers", "Dancefloor", "Jungle", "Liquid", "Neurofunk", "Vocal", "Deep", "Minimal", "Techstep", "Atmospheric", "Old School"]}
             onChange={setTags}
@@ -222,8 +225,8 @@ export function DubUploadForm({
       <Button disabled={isSubmitting} form={formId} onClick={onCancel} type="button" variant="secondary">
         Cancel
       </Button>
-      <Button disabled={isSubmitting || (!isEditing && distribution === "private" && !privateDeliveryValid(privateDelivery))} form={formId} loading={isSubmitting} type="submit">
-        {isSubmitting ? `${isEditing ? "Saving" : lockMediaKind ? "Adding" : "Sharing"} ${noun}` : (isEditing ? "Save changes" : lockMediaKind ? `Add ${mediaKind === "vocal" ? "Vocal" : "Dub"}` : `Share ${noun}`)}
+      <Button actionDomain={noun} disabled={isSubmitting || (!conversation && !isEditing && distribution === "private" && !privateDeliveryValid(privateDelivery))} form={formId} loading={isSubmitting} type="submit">
+        {isSubmitting ? `${isEditing ? "Saving" : lockMediaKind ? "Adding" : "Sharing"} ${noun}` : conversation ? "Upload and send" : (isEditing ? "Save changes" : lockMediaKind ? `Add ${mediaKind === "vocal" ? "Vocal" : "Dub"}` : `Share ${noun}`)}
       </Button>
     </ModalFooter>
     </>

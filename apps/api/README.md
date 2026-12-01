@@ -22,6 +22,18 @@ roles and A-List status never grant this capability.
 Email verification enables password recovery only; accounts without an email sign
 in with their generated username and can add a recovery email in Account settings.
 
+Artist registration accepts `artistType: "producer" | "vocalist"`; omitted/null
+choices default to Producer when `isArtist` is true. A type without artist access
+is rejected. New listeners have a null preference. Existing artists without this
+optional JSON/JSONB field default to Producer without rewriting their public role.
+
+An explicit type save sets the public member and associated artist role to
+**Producer** or **Vocalist** in the same transaction. The preference itself is
+owner-only. `PATCH /api/account` accepts `{ artistType }` for an artist, or
+`{ isArtist: true, artistType? }` when enabling access. Opting out keeps the
+preference for later re-enabling. Public profile role edits do not change the
+preference or grant uploads; neither type restricts access to a media category.
+
 Configure these on the API service using deployment secrets/settings:
 
 - `RESEND_API_KEY`: Resend transactional email secret.
@@ -37,10 +49,10 @@ after deployment; captured-mail tests do not establish DNS/provider deliverabili
 
 | Route | Contract |
 | --- | --- |
-| `POST /api/register` | `{ displayName, email?, password, isArtist? }`; starts a session; omitted/blank email needs no mail service; supplied email is validated and queues verification |
+| `POST /api/register` | `{ displayName, email?, password, isArtist?, artistType? }`; starts a session; omitted/blank email needs no mail service; supplied email is validated and queues verification |
 | `POST /api/login` | Existing `{ username, password }`; `username` accepts email or username, case-insensitively |
-| `GET /api/account` | Owner-only email/pending-email/verification, artist and upload/opt-out capabilities |
-| `PATCH /api/account` | `{ email, password }` confirms current password before queuing an address change; or `{ isArtist }` |
+| `GET /api/account` | Owner-only email/pending-email/verification, artist type and upload/opt-out capabilities |
+| `PATCH /api/account` | `{ email, password }` confirms current password before queuing an address change; `{ isArtist, artistType? }` changes artist access; `{ artistType }` saves an enabled artist's type and public role |
 | `POST /api/account/verification` | Signed in: targets own pending/unverified email; signed out: `{ email }`; generic 202 |
 | `POST /api/account/verify` | `{ token }`; explicit single-use activation, 24-hour expiry |
 | `POST /api/forgot-password` | `{ email }`; identical generic 202 for unknown, unverified and eligible accounts |
@@ -928,6 +940,14 @@ The authenticated `GET /api/conversations/:buddyId/messages` endpoint returns
 the newest page; pass `?before=<message-id>` to fetch the page immediately
 before that message. Responses include `hasMoreMessages` so clients can stop
 requesting history when they reach the beginning of the conversation.
+
+Authenticated `GET /api/conversations/search?q=<text>` searches full direct and
+accepted group histories, not only the latest page. Queries must contain 1–200
+characters after trimming. The response is `{ matches: [{ buddyId, text, sentAt }] }`,
+with the latest matching visible message per conversation; groups use
+`group:<id>` identifiers. It excludes other users' direct histories, groups
+without current membership, unsent messages and inaccessible attachment text.
+The client also filters conversation identities and keeps list pagination.
 
 `POST /api/conversations/:buddyId/messages` accepts `{text, packId}` to attach a
 published Dub Pack or Stems/Presets Pack. `dubId` and `packId` are mutually exclusive.

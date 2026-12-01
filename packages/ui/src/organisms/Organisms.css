@@ -279,6 +279,16 @@
   margin: 0;
 }
 
+.invite-card--embedded {
+  gap: var(--spacing-2);
+  min-width: 0;
+  padding: 0;
+}
+
+.invite-card--embedded > .button {
+  justify-self: start;
+}
+
 .navigation {
   display: flex;
   flex-direction: column;
@@ -327,13 +337,6 @@
 
 .navigation__sections {
   gap: 1rem;
-}
-
-.navigation__section-label {
-  color: var(--text-secondary);
-  font-size: var(--type-size-micro);
-  padding: 0.25rem 0.5rem;
-  text-transform: uppercase;
 }
 
 .navigation__section-footer {
@@ -823,13 +826,13 @@
   display: none;
 }
 
-.audio-player--inline {
+.organism-card.audio-player--inline {
   align-items: center;
   display: grid;
   gap: 0.5rem;
   grid-template-columns: auto minmax(0, 1fr) auto;
   min-width: 0;
-  padding: 0.625rem;
+  padding: var(--inset-compact);
 }
 
 .audio-player--inline .now-playing {
@@ -994,33 +997,6 @@
     grid-column: auto;
   }
 
-}
-
-@media (max-width: 1050px) {
-  .navigation--sidebar {
-    align-items: center;
-    padding: 1rem 0.5rem;
-    width: auto;
-  }
-
-  .navigation--sidebar .navigation__brand,
-  .navigation--sidebar .navigation__section-label,
-  .navigation--sidebar .navigation__label,
-  .navigation--sidebar .navigation__badge,
-  .navigation--sidebar .navigation__footer {
-    display: none;
-  }
-
-  .navigation--sidebar .navigation__sections,
-  .navigation--sidebar .navigation__items {
-    align-items: center;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .navigation--sidebar .navigation__item {
-    justify-content: center;
-  }
 }
 
 @media (max-width: 520px) {

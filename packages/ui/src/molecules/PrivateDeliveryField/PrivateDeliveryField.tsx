@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { FriendPicker } from "../FriendPicker/FriendPicker";
 import { RadioCard } from "../RadioCard/RadioCard";
 import { Button } from "../../atoms/Button/Button";
-import type { Buddy, PrivateDeliverySelection } from "../../types/domain";
+import type { Buddy, ConversationRecipient, PrivateDeliverySelection } from "../../types/domain";
 import "./PrivateDeliveryField.css";
 
 export function privateDeliveryValid(value: PrivateDeliverySelection): boolean {
@@ -10,14 +10,16 @@ export function privateDeliveryValid(value: PrivateDeliverySelection): boolean {
     || (value.buddyIds.length >= 2 && value.buddyIds.length <= 19 && Boolean(value.name.trim()) && value.name.trim().length <= 80)));
 }
 
-export function PrivateDeliveryResult({ title, pending, groupName, invited, sent, failed, onRetry, onOpen, onDismiss }: {
+export function PrivateDeliveryResult({ title, pending, groupName, conversationName, invited, sent, failed, onRetry, onOpen, onDismiss }: {
   title: string; pending: boolean; groupName?: string; invited?: number; sent: number; failed: number;
   onRetry: () => void; onOpen?: () => void; onDismiss: () => void;
+  conversationName?: string;
 }) {
   return <section className="private-delivery audience--private" aria-label={`Delivery for ${title}`} aria-busy={pending}>
     <strong>{title} is published</strong>
-    <p role={failed ? "alert" : "status"}>{pending ? (groupName ? "Creating your conversation and sending invitations..." : "Sending individual messages...")
+    <p role={failed ? "alert" : "status"}>{pending ? (conversationName ? `Sending to ${conversationName}...` : groupName ? "Creating your conversation and sending invitations..." : "Sending individual messages...")
       : failed ? `${sent ? `${sent} sent. ` : ""}Delivery could not be completed. Retry without publishing or uploading again.`
+      : conversationName ? `Sent to ${conversationName}.`
       : groupName ? `"${groupName}" is ready. ${invited} friends invited. They can access this release now; conversation history requires acceptance.`
       : `Sent separately to ${sent} ${sent === 1 ? "friend" : "friends"}.`}</p>
     <div className="private-delivery__actions">
@@ -34,10 +36,11 @@ export function privateDeliverySummary(value: PrivateDeliverySelection): string 
   return `Create "${value.name.trim()}" and invite ${value.buddyIds.length} friends after publishing.`;
 }
 
-export function PrivateDeliveryField({ value, onChange, buddies, title, pack = false, disabled = false, bundleGroups }: {
+export function PrivateDeliveryField({ value, onChange, buddies, title, pack = false, disabled = false, bundleGroups, conversation }: {
   value: PrivateDeliverySelection; onChange: (value: PrivateDeliverySelection) => void;
   buddies: Buddy[]; title: string; pack?: boolean; disabled?: boolean;
   bundleGroups?: { options: Array<{ id: string; name: string }>; selected: string | null | undefined; onSelect: (id: string | null | undefined) => void };
+  conversation?: ConversationRecipient;
 }) {
   const id = useId();
   const [savedIds, setSavedIds] = useState(value.mode === "none" ? [] : value.buddyIds);
@@ -48,6 +51,12 @@ export function PrivateDeliveryField({ value, onChange, buddies, title, pack = f
   const existing = bundleGroups != null && typeof bundleGroups.selected === "string";
   const choosingGroup = bundleGroups != null && bundleGroups.selected === undefined;
   const groupSelected = existing || choosingGroup || value.mode === "group";
+  if (conversation) return <section className="private-delivery private-delivery--field audience--private" aria-label="Private delivery">
+    <fieldset className="private-delivery__choices"><legend>Send to</legend>
+      <p><strong>Private only.</strong> {bundleGroups ? "This bundle" : pack ? "This pack" : "This track"} will be sent automatically to <strong>{conversation.name}</strong> after {bundleGroups ? "uploading" : "publishing"}.</p>
+      <p>Only this conversation receives the upload. It will not appear in public vaults.</p>
+    </fieldset>
+  </section>;
   function chooseMode(mode: PrivateDeliverySelection["mode"]) {
     bundleGroups?.onSelect(null);
     const buddyIds = selected.filter((entry) => friends.some((buddy) => buddy.id === entry));

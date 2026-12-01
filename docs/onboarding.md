@@ -10,7 +10,28 @@ The initial welcome offer uses the same frosted overlay as walkthrough steps,
 keeping the welcome card and its Get started/Not now controls clear. Dismissing
 the offer removes the overlay; a failed dismissal save retains the offer for
 retry. The existing per-account, per-platform acknowledgment determines whether
-it returns on later logins. No lesson starts automatically.
+it returns on later logins. Normal sign-in does not start a lesson automatically.
+
+### Artist registration entry
+
+The registration hero keeps artist access optional and unchecked by default.
+Checking it reveals reusable colour-coded Producer (Dub turquoise) and Vocalist
+(Vocal violet) radio cards, with Producer selected initially. The saved type is
+editable in Account settings and also sets the public role to Producer/Vocalist;
+it does not change media permissions or require email verification.
+
+After artist signup, valid account/tutorial progress is loaded and the existing
+media introduction starts once with the chosen domain first: Dubs for Producer,
+Vocals for Vocalist. The other domain groups remain available. Startup failures
+show retry/skip actions; no uploads, playback or lesson completion are fabricated.
+Changing type recommends the next introduction without reordering an active run,
+restarting a guide or resetting completed steps. Existing artists without a saved
+type retain the Producer default and their established public role until a save.
+
+Artist signup from a shared Dub/Pack starts onboarding first, retaining the
+original destination. Completing or stopping the guide reveals an **Open shared
+release** action instead of redirecting automatically. Collapsing the coach does
+not count as stopping. Listener signup keeps the existing direct shared return.
 
 The guide observes typed activity from the real controls and successful operation
 boundaries. It does not infer success from a submit-button click or a DOM mutation.
@@ -40,8 +61,9 @@ actions do not reveal results. Window results are scoped to the interacted subje
 If results are below the fold, their own scroll viewport reveals them once without
 moving keyboard focus or repeatedly overriding deliberate scrolling.
 
-The introductory lesson now has three distinct domain journeys: Dubs, Samples,
-then Vocals. Each visits its discovery vault, own uploads and received shares.
+The introductory lesson has three distinct domain journeys: Dubs, Stems/Presets
+and Vocals, with the artist's preferred domain first when starting a new run.
+Each visits its discovery vault, own uploads and received shares.
 Vault, upload and received-share steps require visiting their actual collections.
 Every collection combines standalone singles and packs without release-type
 tabs; no lesson requires clicking a removed Files/Packs control. The guide

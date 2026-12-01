@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Check, DownloadSolid as Download, Heart, MessageSolid as MessageCircle, Plus, WindowRestore } from "@craft/icons";
+import { Check, DownloadSolid as Download, FolderOpen, Heart, MessageSolid as MessageCircle, Plus, WindowRestore } from "@craft/icons";
 import { Avatar } from "../../atoms/Avatar/Avatar";
 import { AListBadge } from "../../atoms/AListBadge/AListBadge";
 import { Button } from "../../atoms/Button/Button";
@@ -9,7 +9,7 @@ import { CardActions } from "../../molecules/CardActions/CardActions";
 import { NowPlaying } from "../../molecules/NowPlaying/NowPlaying";
 import { TrackFileMetadata } from "../../molecules/TrackFileMetadata/TrackFileMetadata";
 import { AudioPlayer, type AudioPlayerProps } from "../AudioPlayer/AudioPlayer";
-import type { Dub, MediaKind } from "../../types/domain";
+import type { Dub, DubPack, MediaKind } from "../../types/domain";
 import { formatLocalTimestamp, formatRelativeTime } from "../../utils/formatters";
 import { TrackArtwork } from "../../molecules/TrackArtwork/TrackArtwork";
 import "../../foundations/MediaPalette.css";
@@ -19,7 +19,7 @@ import "./DubCard.css";
 
 export interface DubCardProps {
   dub: Dub;
-  variant?: "default" | "playlist";
+  variant?: "default" | "playlist" | "message";
   mediaKind?: MediaKind;
   trackNumber?: number;
   musicalKey?: string;
@@ -89,7 +89,7 @@ export interface CompactDubCardProps {
 
 export function CompactDubCard({ dub, action, onOpenProfile, shared = false }: CompactDubCardProps) {
   return (
-    <article className={`dub-card dub-card--compact${dub.distribution === "alist" ? " dub-card--alist" : dub.distribution === "private" ? " dub-card--private" : ""}`}>
+    <article className={`dub-card dub-card--compact media-kind--${dub.mediaKind ?? "dub"}${dub.distribution === "alist" ? " dub-card--alist" : dub.distribution === "private" ? " dub-card--private" : ""}`}>
       <NowPlaying
         artist={dub.artist}
         artistAListApproved={dub.artistAListApproved}
@@ -105,6 +105,23 @@ export function CompactDubCard({ dub, action, onOpenProfile, shared = false }: C
       </div>
     </article>
   );
+}
+
+export function CompactDubPackCard({ pack, action, onOpenProfile }: {
+  pack: DubPack; action?: ReactNode; onOpenProfile?: (username: string) => void;
+}) {
+  return <article aria-label={`${pack.kind === "stems-presets" ? "Bundle" : "Pack"}: ${pack.title}`}
+    className={`dub-card dub-card--compact media-kind--${pack.kind}${pack.distribution === "alist" ? " dub-card--alist" : pack.distribution === "private" ? " dub-card--private" : ""}`}>
+    <NowPlaying title={pack.title} artist={pack.ownerDisplayName} isPlaying={false}
+      artworkContent={pack.artworkUrl ? <img src={pack.artworkUrl} alt="" />
+        : pack.items[0] ? <TrackArtwork dub={pack.items[0].dub} /> : <FolderOpen aria-hidden="true" />}
+      onArtistClick={onOpenProfile ? () => onOpenProfile(pack.ownerUsername) : undefined} />
+    <div className="dub-card__compact-footer">
+      <DistributionTag distribution={pack.distribution} />
+      <span className="dub-card__compact-shared">{pack.items.length} audio{pack.presets?.length ? ` / ${pack.presets.length} preset ZIPs` : ""}</span>
+      {action}
+    </div>
+  </article>;
 }
 
 export function DubCard(props: DubCardProps | DubCardCollectionProps) {
@@ -166,6 +183,7 @@ function TrackDubCard({
   const mobile = useMobileLayout();
   const actions = manageable && onEdit && onDelete ? (
     <DubActionsMenu
+      mediaKind={mediaKind}
       iconOnly
       onAddToPack={onAddToPack ? () => onAddToPack(dub) : undefined}
       onDelete={() => onDelete(dub)}
@@ -177,25 +195,26 @@ function TrackDubCard({
      
       <Button
         key="download"
+        actionDomain={mediaKind}
         disabled={downloadDisabled}
-        aria-label={mobile ? (hasLiked ? "Download again" : "Download and like") : undefined}
+        aria-label={variant === "message" ? `Download ${dub.title}` : mobile ? (hasLiked ? "Download again" : "Download and like") : undefined}
         className={`dub-card__download${mobile && !hasLiked ? " dub-card__download--mobile-label" : ""}`}
         leadingIcon={hasLiked ? <Check /> : <Download />}
         onClick={() => onDownload(dub)}
         size="small"
-        variant={hasLiked ? "secondary" : "primary"}
+        variant="primary"
       >
-        {(!mobile || !hasLiked) && (hasLiked ? "Download again" : "Download · Like")}
+        {variant === "message" ? "Download" : (!mobile || !hasLiked) && (hasLiked ? "Download again" : "Download · Like")}
       </Button>,
       onShareWithFriend && (
-        <Button key="share" aria-label={`Share ${dub.title}`} leadingIcon={<MessageCircle />} onClick={() => onShareWithFriend(dub)} size="small" variant="secondary">
+        <Button key="share" actionDomain="general" aria-label={`Share ${dub.title}`} leadingIcon={<MessageCircle />} onClick={() => onShareWithFriend(dub)} size="small" variant="primary">
           {!mobile && "Share"}
         </Button>
       ),
-      variant !== "playlist" && onOpenDub && (
-        <Button key="open" aria-label={`Open ${dub.mediaKind === "vocal" ? "vocal" : dub.mediaKind === "stems-presets" ? "stems-presets" : "dub"}: ${dub.title}`}
+      variant !== "playlist" && onOpenDub && false && (
+        <Button key="open" actionDomain={mediaKind} aria-label={`Open ${dub.mediaKind === "vocal" ? "vocal" : dub.mediaKind === "stems-presets" ? "stems-presets" : "dub"}: ${dub.title}`}
           title="Open in workspace without starting playback" leadingIcon={<WindowRestore />}
-          onClick={() => onOpenDub(dub)} size="small" variant="secondary">
+          onClick={() => onOpenDub(dub)} size="small" variant="primary">
           
         </Button>
       ),
@@ -224,9 +243,9 @@ function TrackDubCard({
     </span>
   );
 
-  if (variant === "playlist") {
+  if (variant === "playlist" || variant === "message") {
     return (
-      <article aria-label={dub.title} className={`dub-card dub-card--playlist media-kind--${mediaKind}${isCurrentTrack ? " dub-card--current" : ""}${dub.distribution === "alist" ? " dub-card--alist" : dub.distribution === "private" ? " dub-card--private" : ""}`}>
+      <article aria-label={dub.title} className={`dub-card dub-card--playlist${variant === "message" ? " dub-card--message" : ""} media-kind--${mediaKind}${isCurrentTrack ? " dub-card--current" : ""}${dub.distribution === "alist" ? " dub-card--alist" : dub.distribution === "private" ? " dub-card--private" : ""}`}>
         <div className="dub-card__playlist-track">
           {trackNumber !== undefined && <span className="dub-card__track-number" aria-label={`Track ${trackNumber}`}>{trackNumber}</span>}
           <fieldset className="dub-card__playlist-player" disabled={playbackDisabled} aria-label={`Playback for ${dub.title}`}>
@@ -244,6 +263,12 @@ function TrackDubCard({
               onSeek={!playbackDisabled && onSeek ? (time) => onSeek(time, dub) : undefined}
               onSeekProgress={!playbackDisabled && onSeekProgress ? (progress) => onSeekProgress(progress, dub) : undefined}
               volume={volume}
+              shuffle={shuffle}
+              repeat={repeat}
+              onPrevious={onPrevious}
+              onNext={onNext}
+              onShuffleChange={onShuffleChange}
+              onRepeatChange={onRepeatChange}
               onVolumeChange={onVolumeChange}
               contextLabel={isCurrentTrack ? (isPlaying ? "Now playing" : "Paused") : undefined}
               track={{
@@ -259,6 +284,7 @@ function TrackDubCard({
         </div>
         <div className="dub-card__playlist-footer">
           <div className="dub-card__metadata-tags">
+            {variant === "message" && (dub.tags?.length ? dub.tags : [dub.genre]).filter(Boolean).map((tag) => <TrackTag key={tag}>{tag}</TrackTag>)}
             {dub.bpm > 0 && <TrackTag>{dub.bpm} BPM</TrackTag>}
             {musicalKey && <TrackTag>{musicalKey}</TrackTag>}
             <TrackFileMetadata audioFileName={dub.audioFileName} bitrateKbps={dub.bitrateKbps} fileType={dub.audioFormat} />

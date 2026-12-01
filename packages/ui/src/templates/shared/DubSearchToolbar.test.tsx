@@ -5,9 +5,40 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEmptyDubSearchFilters, DubSearch } from "../../organisms/DubSearch/DubSearch";
 import { DubSearchToolbar } from "./DubSearchToolbar";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("DubSearchToolbar", () => {
+  it("returns active Stems results to the top without scrolling the outer page", () => {
+    const content = (query: string) => <div className="dashboard-template">
+      <div className="collection-header"><DubSearchToolbar query={query}>{() => <span>Search</span>}</DubSearchToolbar></div>
+      <div className="dashboard-template__body">
+        <div className="library-template--stems"><div className="scroll-viewport" role="tabpanel">Results</div></div>
+      </div>
+    </div>;
+    const { container, rerender } = render(content(""));
+    const outer = container.querySelector<HTMLElement>(".dashboard-template__body")!;
+    const panel = screen.getByRole("tabpanel");
+    outer.scrollTop = 100;
+    panel.scrollTop = 400;
+    rerender(content("Jungle"));
+    expect(panel.scrollTop).toBe(0);
+    expect(outer.scrollTop).toBe(100);
+  });
+
+  it("uses a collapsed solid mobile search button and preserves query state when reopened", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    render(<DubSearchToolbar query="Jungle" activeCount={2}>{() => <input aria-label="Search" defaultValue="Jungle" />}</DubSearchToolbar>);
+    const toggle = screen.getByRole("button", { name: "Search and filters, 2 active" });
+    expect(toggle).toHaveClass("button--secondary");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("textbox", { name: "Search" })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.getByRole("textbox", { name: "Search" })).toHaveValue("Jungle");
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(screen.getByRole("textbox", { name: "Search" })).toHaveValue("Jungle");
+  });
+
   it("returns dashboard results to the top when inline sticky filters change", () => {
     const content = (query: string) => <div className="dashboard-template">
       <div className="scroll-viewport dashboard-template__body">
@@ -110,7 +141,14 @@ describe("DubSearchToolbar", () => {
       expect(base.style.getPropertyValue("position")).toBe("sticky");
       expect(base.style.getPropertyValue("top")).toBe("0");
       expect(base.style.getPropertyValue("box-shadow")).toBe("");
-      expect(toolbar.style.getPropertyValue("box-shadow")).toBe("0 0.25rem 0.5rem rgb(0 0 0 / 45%), 0 0.75rem 2rem rgb(0 0 0 / 40%)");
+      expect(toolbar.style.getPropertyValue("background")).toBe("transparent");
+      expect(toolbar.style.getPropertyValue("box-shadow")).toBe("none");
+      const panel = rules.find((rule) => rule instanceof CSSStyleRule && rule.selectorText === ".dub-search-toolbar--vault > .dub-search-toolbar__content:not([hidden])") as CSSStyleRule;
+      expect(panel.style.getPropertyValue("background")).toBe("var(--surface-canvas)");
+      expect(panel.style.getPropertyValue("padding")).toBe("var(--spacing-3)");
+      const container = rules.find((rule) => rule instanceof CSSStyleRule && rule.selectorText === ".dashboard-template .dashboard-template__collection-header:has(.dub-search-toolbar__content:not([hidden]))") as CSSStyleRule;
+      expect(container.style.getPropertyValue("background")).toBe("var(--surface-canvas)");
+      expect(container.style.getPropertyValue("box-shadow")).toBe("var(--shadow-floating)");
       expect(toggle.style.getPropertyValue("position")).toBe("absolute");
       const tabCss = readFileSync(resolve("src", "atoms", "EdgeTab", "EdgeTab.css"), "utf8");
       expect(tabCss).toContain("background: var(--surface-canvas)");
@@ -122,12 +160,9 @@ describe("DubSearchToolbar", () => {
       expect(minimized.style.getPropertyValue("display")).toBe("none");
       expect(compactInput.style.getPropertyValue("min-height")).toBe("2rem");
       expect(compactButton.style.getPropertyValue("min-height")).toBe("2rem");
-      const intro = rules.find((rule) => rule instanceof CSSStyleRule && rule.selectorText.includes(".latest-dubs-template:has(> .dub-search-toolbar--minimized) > .page-intro")) as CSSStyleRule;
-      expect(intro.selectorText).toContain(".latest-dubs-template__title");
-      expect(intro.selectorText).toContain(".latest-dubs-template__priority");
-      expect(intro.selectorText).toContain(".library-template:has(> .dub-search-toolbar--minimized) > .page-intro");
-      expect(intro.style.getPropertyValue("position")).toBe("absolute");
-      expect(intro.style.getPropertyValue("clip-path")).toBe("inset(50%)");
+      const heading = rules.find((rule) => rule instanceof CSSStyleRule && rule.selectorText === ".collection-header h1") as CSSStyleRule;
+      expect(heading.style.getPropertyValue("font-size")).toBe("var(--type-size-heading)");
+      expect(heading.style.getPropertyValue("margin")).toBe("0");
       expect(tabCss).toContain(".button.edge-tab:focus:not(:focus-visible)");
       expect(tabCss).toContain(".button.edge-tab:not(:disabled):hover");
     } finally {

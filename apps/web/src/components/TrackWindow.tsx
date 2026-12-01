@@ -35,7 +35,7 @@ export function TrackWindow({ dub, entry, stack, state, onActivate, onClose, onA
       onShuffleChange={(shuffle) => onSettings(id, { shuffle }, [dub])} onRepeatChange={(repeat) => onSettings(id, { repeat }, [dub])}
       onPrevious={() => { if (onActivateQueue([dub], id)) onSeek(0, dub); }}
       onNext={() => { if (onActivateQueue([dub], id)) onSeek(0, dub); }} />
-    <Button variant="secondary" onClick={() => onDownload(dub)}>Download {dub.mediaKind === "vocal" ? "vocal" : dub.mediaKind === "stems-presets" ? "stems-presets" : "track"}</Button>
+    <Button actionDomain={dub.mediaKind ?? "dub"} variant="primary" onClick={() => onDownload(dub)}>Download {dub.mediaKind === "vocal" ? "vocal" : dub.mediaKind === "stems-presets" ? "stems-presets" : "track"}</Button>
   </>;
   const title = `${dub.mediaKind === "vocal" ? "Vocal" : dub.mediaKind === "stems-presets" ? "Stems/Presets" : "Track"}: ${dub.title}`;
   return presentation === "dialog" ? <Modal isOpen title={title} onClose={onClose}>{content}</Modal>

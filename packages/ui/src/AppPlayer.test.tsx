@@ -67,6 +67,19 @@ afterEach(() => {
 });
 
 describe("app footer player", () => {
+  it.each(["simple", "explorer"])("keeps the full desktop footer player without layout controls in %s mode", (mode) => {
+    vi.stubGlobal("innerWidth", 1440);
+    const data = community([dub], "one");
+    mocks.community.mockReturnValue({ ...data, state: { ...data.state, windowWorkspace: { ...data.state.windowWorkspace, mode } } });
+    render(<App />);
+    const player = screen.getByRole("region", { name: "Audio player: Night Drive" });
+    expect(player).toHaveClass("app-player--desktop-full");
+    expect(player).not.toHaveClass("app-player--collapsed", "audio-player--minimized");
+    expect(within(player).queryByRole("group", { name: "Audio player layout controls" })).not.toBeInTheDocument();
+    expect(within(player).getByRole("slider", { name: "Volume" })).toBeInTheDocument();
+    expect(within(player).getByRole("slider", { name: "Night Drive playback progress" })).toBeInTheDocument();
+  });
+
   it.each([900, 1440])("keeps desktop playback in the footer and docks only the pack tracklist at %ipx", (width) => {
     vi.stubGlobal("innerWidth", width);
     const data = community([dub], "one");
@@ -86,10 +99,8 @@ describe("app footer player", () => {
     expect(screen.queryByRole("button", { name: "Close audio player" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Choose player position" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Move audio player/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Collapse audio player" }));
-    expect(player()).toHaveClass("app-player--collapsed");
-    expect(screen.getByRole("button", { name: "Expand audio player" })).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(screen.getByRole("button", { name: "Expand audio player" }));
+    expect(within(player()).queryByRole("button", { name: /Collapse|Minimize|Fullscreen audio player/ })).not.toBeInTheDocument();
+    expect(player().querySelector(".audio-player__chrome")).not.toBeInTheDocument();
     expect(player()).not.toHaveClass("app-player--collapsed");
     mocks.community.mockReturnValue({ ...data, togglePlayback, state: { ...data.state, packs: [pack], queuePackId: pack.id } });
     app.rerender(<App />);
@@ -102,8 +113,7 @@ describe("app footer player", () => {
     expect(player()).not.toContainElement(queue);
     expect(sidebar.querySelector(".app-player-tracklist")).toHaveClass("audio-player--controller", "media-kind--stems-presets");
     expect(player()).toHaveClass("media-kind--stems-presets");
-    fireEvent.click(screen.getByRole("button", { name: "Collapse audio player" }));
-    expect(player()).toHaveClass("app-player--collapsed");
+    expect(player()).not.toHaveClass("app-player--collapsed");
     expect(document.querySelector(".workspace-root")).not.toHaveClass("workspace-root--sidebar-collapsed");
     expect(queue).toBeVisible();
     expect(within(queue).getByRole("list")).toBeVisible();
@@ -141,7 +151,7 @@ describe("app footer player", () => {
         fireEvent.click(screen.getByRole("button", { name: "Choose player position" }));
       } else {
         expect(screen.queryByRole("button", { name: "Choose player position" })).not.toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Collapse audio player" })).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Collapse audio player" })).not.toBeInTheDocument();
       }
     };
     expectFooter();
@@ -454,7 +464,7 @@ describe("app footer player", () => {
     expect(player.style.getPropertyValue("--floating-player-top")).toBe("500px");
   });
 
-  it("reserves right-bar space for desktop footer resizing and collapse, and clears it on mobile or removal", () => {
+  it("reserves right-bar space for desktop footer resizing and clears it on mobile or removal", () => {
     vi.stubGlobal("innerWidth", 1440);
     const observers: { callback: ResizeObserverCallback; targets: Element[] }[] = [];
     vi.stubGlobal("ResizeObserver", class {
@@ -476,7 +486,7 @@ describe("app footer player", () => {
     observers.filter(observer => observer.targets.includes(player)).forEach(observer => observer.callback([], {} as ResizeObserver));
     expect(workspace.style.getPropertyValue("--workspace-footer-height")).toBe("210px");
     height = 44;
-    fireEvent.click(screen.getByRole("button", { name: "Collapse audio player" }));
+    observers.filter(observer => observer.targets.includes(player)).forEach(observer => observer.callback([], {} as ResizeObserver));
     expect(workspace.style.getPropertyValue("--workspace-footer-height")).toBe("44px");
     vi.stubGlobal("innerWidth", 390);
     fireEvent(window, new Event("resize"));

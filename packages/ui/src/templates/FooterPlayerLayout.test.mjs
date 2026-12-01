@@ -40,6 +40,29 @@ function mobileRuleFor(css, selector) {
 }
 
 describe("footer player tab layout", () => {
+  it("docks the community rail without exterior gaps and clears the player tab inside its scrollport", () => {
+    const railCss = readFileSync(resolve("..", "..", "apps", "web", "src", "components", "CommunityRail.css"), "utf8");
+    const panelCss = readFileSync(resolve("src", "organisms", "CommunityPanel", "CommunityPanel.css"), "utf8");
+    const desktop = "(min-width: 761px)";
+    const body = mediaRuleFor(railCss, ".community-dashboard-template .dashboard-template__body.dashboard-template__body--split", desktop);
+    expect(body.getPropertyValue("gap")).toBe("0");
+    const rail = mediaRuleFor(railCss, ".community-dashboard-template .dashboard-template__body--split > .dashboard-template__community", desktop);
+    expect(rail.getPropertyValue("padding")).toBe("0");
+    expect(rail.getPropertyValue("margin-block-end")).toBe("var(--circle-footer-inset)");
+    const viewport = ruleFor(panelCss, ".community-panel--composed.community-panel--sidebar .community-panel__viewport");
+    expect(viewport.getPropertyValue("scroll-padding-block-end")).toBe("calc(var(--inset-standard) + var(--community-panel-footer-clearance, 0px))");
+    expect(viewport.getPropertyValue("padding")).toContain(viewport.getPropertyValue("scroll-padding-block-end"));
+  });
+
+  it("keeps compact navigation controls sized within the icon rail without reopening collapsed menus", () => {
+    const css = readFileSync(resolve("src", "organisms", "Navigation", "Navigation.css"), "utf8");
+    const controls = mediaRuleFor(css, ".navigation--sidebar .navigation__item, .navigation--sidebar .navigation__section-toggle, .navigation--sidebar .navigation__action", "(max-width: 1050px)");
+    expect(controls.getPropertyValue("box-sizing")).toBe("border-box");
+    expect(controls.getPropertyValue("width")).toBe("2.75rem");
+    expect(controls.getPropertyValue("min-height")).toBe("2.75rem");
+    expect(ruleFor(css, ".navigation__items[hidden]").getPropertyValue("display")).toBe("none");
+    expect(mediaRuleFor(css, ".navigation--sidebar .navigation__items:not([hidden])", "(max-width: 1050px)").getPropertyValue("display")).toBe("flex");
+  });
   it("keeps pack browsing single-column even in wide vault containers", () => {
     const css = readFileSync(resolve("src", "templates", "LatestDubsTemplate", "LatestDubsTemplate.css"), "utf8");
     const rules = Array.from(css.matchAll(/\.feed-list\.vault-pack-grid\s*\{([^}]+)\}/g));
@@ -556,7 +579,7 @@ describe("footer player tab layout", () => {
       .toBe("calc(2rem + var(--mobile-floating-player-clearance))");
     expect(messengerCss).not.toContain(`${context} .share-a-dub {`);
     expect(messengerCss).not.toContain("var(--mobile-floating-player-clearance)");
-    expect(mobileRuleFor(messengerCss, ".community-dashboard-template--has-player.community-dashboard-template--messenger.community-dashboard-template--player-minimized .share-a-dub").getPropertyValue("padding")).toBe("0.5rem 0.75rem");
+    expect(ruleFor(messengerCss, ".community-dashboard-template--has-player.community-dashboard-template--messenger.community-dashboard-template--player-minimized:not(.community-dashboard-template--player-docked) .chat-compose, .community-dashboard-template--has-player.community-dashboard-template--messenger.community-dashboard-template--player-minimized:not(.community-dashboard-template--player-docked) .messenger__sidebar").getPropertyValue("padding-bottom")).toBe("0.75rem");
   });
 
   it("extends the scroll viewport behind the footer tab without hiding the end of the content", () => {
@@ -571,19 +594,21 @@ describe("footer player tab layout", () => {
   it("keeps the mobile message input compact", () => {
     const css = readFileSync(resolve("src", "templates", "MessengerTemplate", "MessengerTemplate.css"), "utf8");
     expect(ruleFor(css, ".messenger__sidebar-head, .chat-panel__header").getPropertyValue("background")).toBe("var(--surface-canvas)");
-    const input = mobileRuleFor(css, ".chat-compose input");
+    const input = ruleFor(readFileSync(resolve("src", "molecules", "ChatComposer", "ChatComposer.css"), "utf8"), ".chat-compose textarea");
     expect(input.getPropertyValue("font-size")).toBe("var(--type-size-body)");
-    expect(input.getPropertyValue("min-height")).toBe("2.5rem");
-    expect(input.getPropertyValue("padding")).toBe("0.375rem 0.625rem");
+    expect(input.getPropertyValue("min-height")).toBe("2.75rem");
+    expect(input.getPropertyValue("max-height")).toBe("min(8rem, 25dvh)");
+    expect(input.getPropertyValue("padding")).toBe("var(--spacing-2) var(--spacing-3)");
     const messages = mobileRuleFor(css, ".chat-message");
     expect(messages.getPropertyValue("margin")).toBe("0 0.75rem");
     expect(messages.getPropertyValue("max-width")).toBe("calc(100% - 1.5rem)");
   });
 
-  it("uses the control surface for shared dub messages without changing text bubbles", () => {
+  it("uses shared media-card surfaces without adding a second message background", () => {
     const css = readFileSync(resolve("src", "templates", "CommunityPageTemplates.css"), "utf8");
-    expect(ruleFor(css, ".shared-dub-message").getPropertyValue("background")).toBe("var(--surface-control)");
-    expect(ruleFor(css, ".shared-dub__player").getPropertyValue("background")).toBe("transparent");
+    expect(ruleFor(css, ".shared-dub-message").getPropertyValue("background")).toBe("");
+    const foundations = readFileSync(resolve("src", "foundations", "DistributionSurfaces.css"), "utf8");
+    expect(ruleFor(foundations, ".dub-card:not(.dub-card--alist)").getPropertyValue("background")).toBe("var(--media-selection-surface)");
     expect(ruleFor(css, ".chat-message__content > p").getPropertyValue("background")).toBe("var(--surface-control)");
   });
 
@@ -596,19 +621,16 @@ describe("footer player tab layout", () => {
     expect(ruleFor(readFileSync(resolve("src", "templates", "CommunityPageTemplates.css"), "utf8"), ".conversation-link").getPropertyValue("width")).toBe("100%");
   });
 
-  it("places the mobile share control below the input without fitting it around the floating player", () => {
+  it("keeps the inline composer in one footer row with player clearance", () => {
     const css = readFileSync(resolve("src", "templates", "MessengerTemplate", "MessengerTemplate.css"), "utf8");
-    expect(mobileRuleFor(css, ".chat-compose").getPropertyValue("grid-row")).toBe("3");
-    expect(mobileRuleFor(css, ".share-a-dub").getPropertyValue("grid-row")).toBe("4");
+    expect(ruleFor(css, ".chat-panel").getPropertyValue("grid-template-rows")).toBe("auto minmax(0, 1fr) auto");
+    expect(ruleFor(css, ".share-a-dub").getPropertyValue("grid-row")).toBe("3");
     const expanded = ".community-dashboard-template--has-player.community-dashboard-template--messenger";
-    expect(mobileRuleFor(css, `${expanded} .share-a-dub`).getPropertyValue("padding-bottom")).toBe("calc(0.5rem + var(--app-player-tab-height))");
+    expect(ruleFor(css, `${expanded} .chat-compose`).getPropertyValue("padding-bottom")).toBe("calc(0.75rem + var(--app-player-tab-height))");
     const context = ".community-dashboard-template--has-player.community-dashboard-template--messenger.community-dashboard-template--player-docked";
     expect(css).not.toContain(`${context} .share-a-dub {`);
-    const moved = ".community-dashboard-template--has-player.community-dashboard-template--messenger.community-dashboard-template--player-minimized";
-    expect(mobileRuleFor(css, `${moved} .share-a-dub`).getPropertyValue("padding")).toBe("0.5rem 0.75rem");
-    expect(ruleFor(css, ".shared-dub__player.audio-player--inline .audio-player__timeline").getPropertyValue("grid-column"))
-      .toBe("2");
-    expect(ruleFor(css, ".shared-dub__metadata").getPropertyValue("flex")).toBe("1");
+    const composer = readFileSync(resolve("src", "molecules", "ChatComposer", "ChatComposer.css"), "utf8");
+    expect(ruleFor(composer, ".chat-compose__actions").getPropertyValue("display")).toBe("flex");
   });
 
   it("stacks a compact identity and adaptable waveform between mobile controls", () => {

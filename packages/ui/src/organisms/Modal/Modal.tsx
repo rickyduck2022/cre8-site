@@ -84,7 +84,7 @@ function BlockingModal({
       aria-labelledby={titleId}
       className={cn("modal", nonModal && "modal--non-modal", className)}
       onKeyDown={(event) => {
-        if (nonModal && event.key === "Escape") { event.preventDefault(); requestClose(); }
+        if (event.key === "Escape") { event.preventDefault(); requestClose(); }
       }}
       onCancel={(event) => {
         event.preventDefault();

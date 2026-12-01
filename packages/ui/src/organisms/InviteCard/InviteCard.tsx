@@ -7,6 +7,7 @@ export interface InviteCardProps {
   description?: string;
   actionLabel?: string;
   actionVariant?: ButtonVariant;
+  variant?: "default" | "embedded";
   onInvite?: () => void;
   className?: string;
 }
@@ -14,6 +15,7 @@ export interface InviteCardProps {
 export function InviteCard({
   actionLabel = "Invite a friend",
   actionVariant = "secondary",
+  variant = "default",
   className,
   description = "Bring your people together and share new sounds.",
   onInvite,
@@ -21,11 +23,11 @@ export function InviteCard({
 }: InviteCardProps) {
   return (
     <section
-      className={["organism-card", "invite-card", className]
+      className={[variant === "default" && "organism-card", "invite-card", variant === "embedded" && "invite-card--embedded", className]
         .filter(Boolean)
         .join(" ")}
     >
-      <UserPlus className="invite-card__icon" aria-hidden="true" />
+      {variant === "default" && <UserPlus className="invite-card__icon" aria-hidden="true" />}
       <div>
         <div className="invite-card__title">{title}</div>
         <p className="invite-card__description">{description}</p>

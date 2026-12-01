@@ -57,6 +57,71 @@
 }
 .media-kind--vocal { --media-accent: var(--audio-vocal-active); }
 .media-kind--stems-presets { --media-accent: var(--audio-stems-presets-active); }
+[data-action-domain] {
+  --action-domain-accent: var(--action-primary);
+  --action-domain-hover: var(--action-primary-hover);
+  --action-domain-pressed: var(--action-primary-pressed);
+  --action-domain-text: var(--text-on-accent);
+  --action-domain-surface: color-mix(in srgb, var(--action-domain-accent) 9%, var(--surface-canvas));
+  --action-domain-border: color-mix(in srgb, var(--action-domain-accent) 35%, var(--border-default));
+  --action-domain-shadow: var(--shadow-control);
+  --action-domain-shadow-hover: var(--shadow-control);
+  --focus-ring: var(--text-primary);
+}
+[data-action-domain="dub"] { --action-domain-accent: var(--action-dub); }
+[data-action-domain="vocal"] { --action-domain-accent: var(--action-vocal); }
+[data-action-domain="stems-presets"] { --action-domain-accent: var(--action-stems-presets); }
+[data-action-domain]:not([data-action-domain="general"]) {
+  --action-domain-hover: color-mix(in srgb, var(--action-domain-accent) 90%, var(--audio-highlight));
+  --action-domain-pressed: color-mix(in srgb, var(--action-domain-accent) 85%, var(--text-on-accent));
+}
+label.radio-card[data-action-domain]:has(> input.radio-card__input) {
+  background: var(--action-domain-surface);
+  border-color: var(--action-domain-border);
+}
+label.radio-card[data-action-domain]:has(> input:checked) {
+  background: var(--action-domain-accent);
+  border-color: var(--action-domain-accent);
+  color: var(--action-domain-text);
+}
+label.radio-card[data-action-domain]:has(> input:enabled):hover {
+  border-color: var(--action-domain-accent);
+}
+label.radio-card[data-action-domain] > input.radio-card__input {
+  accent-color: var(--action-domain-accent);
+}
+label.radio-card[data-action-domain]:has(> input:checked) .radio-card__content small {
+  color: inherit;
+}
+.button.button--primary[data-action-domain],
+.action.action--primary[data-action-domain],
+.tag-selector__options > button[data-action-domain][aria-pressed="true"],
+.dub-search .button.dub-search__chip[data-action-domain][aria-pressed="true"],
+.audio-player .transport-controls .button.button--primary.transport-controls__play[data-action-domain],
+.audio-player .transport-controls .button.transport-controls__button[data-action-domain][aria-pressed="true"] {
+  background: var(--action-domain-accent);
+  border-color: var(--action-domain-accent);
+  box-shadow: var(--action-domain-shadow);
+  color: var(--action-domain-text);
+}
+.button.button--primary[data-action-domain]:hover:not(:disabled),
+.action.action--primary[data-action-domain]:hover:not(:disabled),
+.tag-selector__options > button[data-action-domain][aria-pressed="true"]:hover:not(:disabled),
+.dub-search .button.dub-search__chip[data-action-domain][aria-pressed="true"]:hover:not(:disabled),
+.audio-player .transport-controls .button.button--primary.transport-controls__play[data-action-domain]:hover:not(:disabled),
+.audio-player .transport-controls .button.transport-controls__button[data-action-domain][aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--action-domain-hover);
+  border-color: var(--action-domain-hover);
+  box-shadow: var(--action-domain-shadow-hover);
+}
+.button.button--primary[data-action-domain]:active:not(:disabled),
+.action.action--primary[data-action-domain]:active:not(:disabled),
+.tag-selector__options > button[data-action-domain][aria-pressed="true"]:active:not(:disabled),
+.dub-search .button.dub-search__chip[data-action-domain][aria-pressed="true"]:active:not(:disabled),
+.audio-player .transport-controls .button.button--primary.transport-controls__play[data-action-domain]:active:not(:disabled) {
+  background: var(--action-domain-pressed);
+  border-color: var(--action-domain-pressed);
+}
 .media-kind--vocal,
 .media-kind--stems-presets {
   --audio-active: var(--media-accent);
@@ -64,18 +129,6 @@
   --surface-media-section: color-mix(in srgb, var(--media-accent) 10%, var(--surface-canvas));
   --shadow-control-audio: 0 0.125rem 0.375rem rgb(0 0 0 / 25%), 0 0 0.5rem color-mix(in srgb, var(--media-accent) 25%, transparent);
   --shadow-control-audio-hover: 0 0.125rem 0.375rem rgb(0 0 0 / 25%), 0 0 0.75rem color-mix(in srgb, var(--media-accent) 25%, transparent);
-}
-.navigation__section-toggle.button--audio {
-  background: var(--media-accent);
-  border-color: var(--media-accent);
-  color: var(--text-on-accent);
-}
-.navigation__section-toggle.button--audio:hover:not(:disabled) {
-  background: var(--media-accent-hover);
-  border-color: var(--media-accent-hover);
-}
-.navigation__section-toggle.button--audio:active:not(:disabled) {
-  background: var(--media-accent-pressed);
 }
 .navigation .navigation__items--nested .navigation__item[class*="media-kind--"] {
   background: transparent;

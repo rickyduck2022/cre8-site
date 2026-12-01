@@ -28,3 +28,21 @@ instructions or errors. The older
 UI fonts. `--font-mono` similarly prefers IBM Plex Mono and falls back to system
 monospace fonts. Neither font is downloaded by the app. See the Typography
 foundation in Storybook for examples.
+
+## Padding roles
+
+Shared component padding uses the `--inset-*` roles exported by `@craft/tokens`:
+
+| Role | Use |
+| --- | --- |
+| `--inset-compact` | 12px compact media cards and list rows |
+| `--inset-standard` | 16px standard cards and panels |
+| `--inset-toolbar-block` / `--inset-toolbar-inline` | 12px vertical / 16px horizontal toolbar padding |
+| `--inset-page-inline` | Responsive page gutters, 16px–32px |
+
+The outer component owns its inset; avoid double-padding nested artwork, identity
+and action regions. Preserve structural dimensions, control hit areas, safe-area
+and measured footer offsets. These are site-wide foundations; the initial
+migration covers shared media cards, collection gutters, the player and Messenger,
+not every legacy web/admin component. Numeric spacing tokens remain appropriate
+for gaps and compact input padding.

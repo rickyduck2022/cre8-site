@@ -4,6 +4,14 @@ export * from "./SolidMediaIcons";
 
 type IconComponent = React.FC<IconProps>;
 
+export const User: IconComponent = (props) =>
+  React.createElement(IconBase, { ...withIconColor(props),
+    children: React.createElement(React.Fragment, null,
+      React.createElement("circle", { cx: 12, cy: 8, r: 4 }),
+      React.createElement("path", { d: "M5 21v-2a7 7 0 0 1 14 0v2" }),
+    ),
+  });
+
 export const Microphone: IconComponent = (props) =>
   React.createElement(IconBase, { ...withIconColor(props),
     children: [

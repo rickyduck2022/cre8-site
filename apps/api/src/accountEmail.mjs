@@ -4,12 +4,22 @@ export function normalizeEmail(value) {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 }
 
+export function validArtistType(value) {
+  return value === "producer" || value === "vocalist";
+}
+
+export function accountArtistType(user) {
+  if (user.artistType != null && !validArtistType(user.artistType)) throw new Error("Invalid stored artist type.");
+  return user.artistType ?? (user.isArtist === true ? "producer" : null);
+}
+
 export function accountDetails(data, user) {
   return {
     email: user.email ?? null,
     pendingEmail: user.pendingEmail ?? null,
     emailVerified: Boolean(user.emailVerifiedAt),
     isArtist: user.isArtist === true,
+    artistType: accountArtistType(user),
     canUpload: user.isArtist === true,
     canOptOut: !data.dubs.some((dub) => dub.uploaderId === user.id)
       && !data.packs.some((pack) => pack.ownerId === user.id),

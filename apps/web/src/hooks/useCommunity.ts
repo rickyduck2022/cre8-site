@@ -23,6 +23,7 @@ import type {
   GroupInvitation,
   GroupAction,
   ConversationTarget,
+  ConversationSearchMatch,
 } from "@craft/ui";
 import { uploadFile } from "../services/uploadFile";
 import { readAudioDurationSeconds } from "../services/readAudioDuration";
@@ -347,11 +348,13 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
 
   async function registerAccount(values: AccountRegistrationValues, inviteToken?: string) {
     setError("");
-    await requestApi("/api/register", {
+    const result = await requestApi<{ user: { id: string } }>("/api/register", {
       method: "POST",
       body: jsonBody({ ...values, inviteToken }),
     });
-    await refreshCommunity();
+    const snapshot = await refreshCommunity();
+    if (snapshot.member?.id !== result.user.id) throw new Error("The registered account could not be loaded. Sign in again.");
+    return result.user.id;
   }
 
   async function logout() {
@@ -643,6 +646,13 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     }
   }
 
+  const searchMessages = useCallback(async (query: string, signal: AbortSignal): Promise<ConversationSearchMatch[]> => {
+    const result = await requestApi<{ matches: ConversationSearchMatch[] }>(
+      `/api/conversations/search?q=${encodeURIComponent(query)}`, { signal },
+    );
+    return result.matches;
+  }, []);
+
   async function loadOlderMessages(buddyId: string, beforeId: string): Promise<ChatMessagePage | null> {
     const ownerId = state.member?.id;
     try {
@@ -908,6 +918,7 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     createGroupConversation,
     changeGroupConversation,
     loadOlderMessages,
+    searchMessages,
     sendMessage,
     sendPackMessage: (buddyId: string, pack: DubPack, confirmAccess: boolean) =>
       sendMessage(buddyId, `Shared a ${pack.kind === "vocal" ? "Vocal" : pack.kind === "stems-presets" ? "Stems/Presets" : "Dub"} Pack: ${pack.title}`, undefined, pack.id, confirmAccess),

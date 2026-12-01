@@ -60,6 +60,30 @@ const interactiveLessons: TutorialLesson[] = [{
       ] },
   ],
 }];
+it("waits for real progress and startup readiness before handling a one-shot request", async () => {
+  const started = vi.fn();
+  const ended = vi.fn();
+  const guide = setup({ progress: null, loading: true, startRequest: { id: "signup", lessonId: "media" }, onStartHandled: started, onWalkthroughEnd: ended });
+  expect(screen.getByRole("status")).toHaveTextContent("Preparing");
+  guide.update({ loading: false, progress: { dismissed: true, completed: [] }, startReady: false });
+  expect(started).not.toHaveBeenCalled();
+  guide.update({ startReady: true });
+  expect(screen.getByRole("heading", { name: "Find a vault" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Next step" }));
+  fireEvent.click(screen.getByRole("button", { name: "Finish lesson" }));
+  await waitFor(() => expect(ended).toHaveBeenCalledOnce());
+  expect(started).toHaveBeenCalledOnce();
+});
+it("surfaces an unavailable signup lesson and permits an explicit skip", () => {
+  const started = vi.fn();
+  const ended = vi.fn();
+  setup({ startRequest: { id: "signup", lessonId: "upload" }, onStartHandled: started, onWalkthroughEnd: ended });
+  expect(screen.getByRole("alert")).toHaveTextContent("This tutorial is unavailable");
+  expect(started).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Skip onboarding" }));
+  expect(started).toHaveBeenCalledOnce();
+  expect(ended).toHaveBeenCalledOnce();
+});
 it("shows the step workflow, lesson position and next ordered action without changing completion", () => {
   const props = setup({ lessons: interactiveLessons, isOpen: true });
   fireEvent.click(screen.getByRole("button", { name: "Start Interactive browsing" }));

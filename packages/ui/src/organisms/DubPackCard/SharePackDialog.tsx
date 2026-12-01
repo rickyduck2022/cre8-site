@@ -5,7 +5,8 @@ import { FriendPicker } from "../../molecules/FriendPicker/FriendPicker";
 import { ModalFooter } from "../../molecules/ModalFooter/ModalFooter";
 import { Modal } from "../Modal/Modal";
 import { useAsyncSubmission } from "../../utils/useAsyncSubmission";
-import { DubPackIdentity, packTypeLabel } from "./DubPackCard";
+import { packTypeLabel } from "./DubPackCard";
+import { CompactDubPackCard } from "../DubCard/DubCard";
 import type { Buddy, DubPack } from "../../types/domain";
 
 export function canSharePack(pack: DubPack, username: string) {
@@ -43,7 +44,7 @@ export function SharePackDialog({ pack, buddies, onClose, onSend, initialBuddyId
     });
   }
   return <Modal isOpen className="pack-share" title={`Share ${packTypeLabel(pack.kind)}`} onClose={() => submission.requestClose(onClose)}>
-    <DubPackIdentity pack={pack} compact />
+    <CompactDubPackCard pack={pack} />
     <p>Send this {noun} to a friend in Messenger.</p>
     <FriendPicker buddies={eligible} selectedIds={selected} onChange={setSelected} disabled={submission.pending} disabledIds={sent} />
     {privatePack && <label className="share-pack__confirmation"><input type="checkbox" checked={confirmAccess} disabled={submission.pending}
@@ -52,7 +53,7 @@ export function SharePackDialog({ pack, buddies, onClose, onSend, initialBuddyId
     {submission.error && <p role="alert">{submission.error}</p>}
     <ModalFooter>
       <Button variant="secondary" disabled={submission.pending} onClick={onClose}>Done</Button>
-      <Button leadingIcon={<MessageCircle aria-hidden="true" />} loading={submission.pending}
+      <Button actionDomain="general" leadingIcon={<MessageCircle aria-hidden="true" />} loading={submission.pending}
         disabled={submission.pending || !selected.length || (privatePack && !confirmAccess)} onClick={() => void send()}>Send {noun}</Button>
     </ModalFooter>
   </Modal>;

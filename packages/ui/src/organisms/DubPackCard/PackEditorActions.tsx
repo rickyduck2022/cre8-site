@@ -2,9 +2,11 @@ import { useState } from "react";
 import { Button } from "../../atoms/Button/Button";
 import { CardActions } from "../../molecules/CardActions/CardActions";
 import { useAsyncSubmission } from "../../utils/useAsyncSubmission";
+import type { MediaKind } from "../../types/domain";
 import "./DubPackCard.css";
 
-export function PackEditorActions({ title, onEdit, onDelete, disabled = false }: {
+export function PackEditorActions({ title, mediaKind, onEdit, onDelete, disabled = false }: {
+  mediaKind?: MediaKind;
   title: string;
   onEdit?: () => void;
   onDelete?: () => Promise<void>;
@@ -15,7 +17,7 @@ export function PackEditorActions({ title, onEdit, onDelete, disabled = false }:
   if (!onEdit && !onDelete) return null;
   return <div className="pack-editor-actions">
     <CardActions title={`${title} controls`} label="Pack controls" layout="grid" separated>
-      {onEdit && <Button size="small" variant="secondary" disabled={disabled || deletion.pending} onClick={onEdit}>Edit pack</Button>}
+      {onEdit && <Button actionDomain={mediaKind} size="small" variant={mediaKind ? "primary" : "secondary"} disabled={disabled || deletion.pending} onClick={onEdit}>Edit pack</Button>}
       {onDelete && <Button size="small" variant="secondary" disabled={disabled || deletion.pending}
         aria-expanded={confirming} onClick={() => setConfirming(!confirming)}>Delete pack</Button>}
     </CardActions>

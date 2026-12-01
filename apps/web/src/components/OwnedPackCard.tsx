@@ -44,9 +44,10 @@ export function OwnedPackCard(props: OwnedPackCardProps) {
           onClick={() => props.pendingDub && void props.onAddPendingDub?.(pack, props.pendingDub)}>
           {alreadyAdded ? `Already in ${noun}` : "Add selected dub"}
         </Button>}
-        <Button variant="primary" leadingIcon={<Folder aria-hidden="true" />} onClick={() => props.onOpenPack(pack)}>Open {noun}</Button>
+        <Button actionDomain={pack.kind} variant="primary" leadingIcon={<Folder aria-hidden="true" />} onClick={() => props.onOpenPack(pack)}>Open {noun}</Button>
       </CardActions></>}>
     {pack.ownerUsername === props.username && <PackEditorActions title={pack.title}
+      mediaKind={pack.kind}
       disabled={props.pending} onEdit={() => props.onEditPack(pack)} onDelete={() => props.onDeletePack(pack)} />}
     {props.pendingDub && pack.ownerUsername === props.username && !compatible
       && <p className="pack-muted">This {noun} has an incompatible media type or audience.</p>}

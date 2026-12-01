@@ -1,0 +1,58 @@
+.audio-player--inline {
+  container: inline-player / inline-size;
+}
+
+.audio-player--inline .now-playing {
+  gap: var(--spacing-4);
+}
+
+.audio-player--inline .now-playing__artwork {
+  height: 2rem;
+  width: 2rem;
+}
+
+.audio-player--inline .now-playing__title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.audio-player--inline .now-playing__artist {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.audio-player--inline .now-playing__artist-name,
+.audio-player--inline .now-playing__context {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audio-player--inline .now-playing__artist .alist-badge {
+  flex: none;
+}
+
+@container inline-player (max-width: 12rem) {
+  .audio-player--inline .audio-player__timeline {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .audio-player--inline .audio-player__time:first-child {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .audio-player--inline .audio-player__time:last-child {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .audio-player--inline .audio-player__waveform {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

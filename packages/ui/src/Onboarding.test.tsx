@@ -25,6 +25,78 @@ function server() {
   return { fetcher, get: () => saved, set: (value: ReturnType<typeof empty>) => { saved = value; } };
 }
 const props = () => ({ ownerId: "me", isOpen: false, onOpenChange: vi.fn(), onAction: vi.fn() });
+it.each(["dubs", "vocals"])("starts the %s introduction once, freezes its ordering and keeps skipped actions incomplete", async (group) => {
+  const api = server();
+  let mobile = false;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal("matchMedia", () => ({
+    matches: mobile, addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }));
+  const started = vi.fn();
+  const ended = vi.fn();
+  const navigate = vi.fn();
+  const base = { ...props(), startRequest: { id: "signup", lessonId: "media" as const }, onStartHandled: started, onWalkthroughEnd: ended, onNavigateStep: navigate };
+  const view = render(<Tutorials {...base} preferredGroupId={group} />);
+  const title = group === "vocals" ? "Vocals: explore the vault" : "Dubs: explore the vault";
+  expect(await screen.findByRole("heading", { name: title })).toBeVisible();
+  expect(started).toHaveBeenCalledOnce();
+  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ journey: expect.objectContaining({ destination: group }) }));
+  view.rerender(<Tutorials {...base} preferredGroupId={group === "vocals" ? "dubs" : "vocals"} />);
+  act(() => { mobile = true; listeners.forEach((listener) => listener()); });
+  await waitFor(() => expect(api.get().mobile.dismissed).toBe(true));
+  expect(screen.getByRole("heading", { name: title })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Hide guide" }));
+  expect(ended).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Show guide" }));
+  fireEvent.click(screen.getByRole("button", { name: "Skip lesson" }));
+  expect(ended).toHaveBeenCalledOnce();
+  expect(api.get().desktop.completed).toEqual([]);
+  expect(api.get().mobile.completed).toEqual([]);
+  expect(started).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("region", { name: "Welcome to cre8" })).not.toBeInTheDocument();
+});
+
+it("keeps failed signup-onboarding preparation explicit and supports retry without restarting", async () => {
+  const api = server();
+  api.fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ error: "Guide offline" }), { status: 503 }));
+  const started = vi.fn();
+  render(<Tutorials {...props()} startRequest={{ id: "signup", lessonId: "media" }} preferredGroupId="vocals" onStartHandled={started} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Guide offline");
+  expect(started).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Retry starting onboarding" }));
+  expect(await screen.findByRole("heading", { name: "Vocals: explore the vault" })).toBeVisible();
+  expect(started).toHaveBeenCalledOnce();
+});
+it("does not start after a failed dismissal save and allows skipping without fabricated progress", async () => {
+  const api = server();
+  api.fetcher.mockImplementationOnce(async () => new Response(JSON.stringify(empty())));
+  api.fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ error: "Save offline" }), { status: 503 }));
+  const started = vi.fn();
+  const ended = vi.fn();
+  render(<Tutorials {...props()} startRequest={{ id: "signup", lessonId: "media" }} onStartHandled={started} onWalkthroughEnd={ended} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Save offline");
+  expect(started).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Skip onboarding" }));
+  expect(ended).toHaveBeenCalledOnce();
+  expect(api.get().desktop.dismissed).toBe(false);
+  expect(api.get().desktop.completed).toEqual([]);
+});
+it("isolates a new signup owner from an outstanding previous-owner dismissal", async () => {
+  const api = server();
+  let completeOldSave!: (response: Response) => void;
+  api.fetcher.mockImplementationOnce(async () => new Response(JSON.stringify(empty())));
+  api.fetcher.mockImplementationOnce(() => new Promise<Response>((resolve) => { completeOldSave = resolve; }));
+  const started = vi.fn();
+  const base = { ...props(), startRequest: { id: "signup", lessonId: "media" as const }, onStartHandled: started };
+  const view = render(<Tutorials {...base} />);
+  await waitFor(() => expect(api.fetcher).toHaveBeenCalledTimes(2));
+  view.rerender(<Tutorials {...base} ownerId="new-owner" preferredGroupId="vocals" />);
+  expect(await screen.findByRole("heading", { name: "Vocals: explore the vault" })).toBeVisible();
+  await act(async () => { completeOldSave(new Response(JSON.stringify({ ...empty(), desktop: { dismissed: true, completed: ["media"] } }))); });
+  expect(started).toHaveBeenCalledOnce();
+  expect(screen.getByRole("heading", { name: "Vocals: explore the vault" })).toBeVisible();
+});
 it("offers welcome once for each platform and reloads saved dismissals", async () => {
   const api = server();
   let mobile = false;

@@ -27,6 +27,7 @@ export interface TutorialStep {
   visual?: Array<{ icon: "music" | "stems-presets-vault" | "vocals" | "search" | "play" | "folder" | "upload" | "access" | "message" | "download" | "minimize" | "restore" | "done"; label: string }>;
 }
 export interface TutorialLesson { id: TutorialLessonId; title: string; summary: string; steps: TutorialStep[] }
+export interface TutorialStartRequest { id: string; lessonId: TutorialLessonId }
 export interface TutorialGuideProps {
   lessons: TutorialLesson[];
   progress: TutorialProgress | null;
@@ -42,6 +43,12 @@ export interface TutorialGuideProps {
   onAction: (action: string) => void;
   onStepChange?: (step: TutorialStep | null) => void;
   onNavigateStep?: (step: TutorialStep) => void;
+  startRequest?: TutorialStartRequest;
+  preferredGroupId?: string;
+  onStartHandled?: () => void;
+  onWalkthroughEnd?: () => void;
+  startReady?: boolean;
+  showWelcome?: boolean;
 }
 
 const lessonVisuals = {
@@ -75,9 +82,13 @@ function LessonVisual({ id }: { id: TutorialLessonId }) {
   </div>;
 }
 
-export function TutorialGuide({ lessons, progress, isOpen, onOpenChange, loading, busy, pauseForSpace, error, onRetry, onDismiss, onComplete, onAction, onStepChange, onNavigateStep }: TutorialGuideProps) {
+export function TutorialGuide({ lessons, progress, isOpen, onOpenChange, loading, busy, pauseForSpace, error, onRetry, onDismiss, onComplete, onAction, onStepChange, onNavigateStep, startRequest, preferredGroupId, onStartHandled, onWalkthroughEnd, startReady = true, showWelcome = true }: TutorialGuideProps) {
   const mobile = useMobileLayout();
-  const [lessonId, setLessonId] = useState<TutorialLessonId | null>(null);
+  const [lesson, setLesson] = useState<TutorialLesson | null>(null);
+  const lessonId = lesson?.id;
+  const handledStart = useRef<string | null>(null);
+  const [startError, setStartError] = useState("");
+  const guideError = error || startError;
   const [stepIndex, setStepIndex] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
   const [spacePaused, setSpacePaused] = useState(false);
@@ -92,7 +103,6 @@ export function TutorialGuide({ lessons, progress, isOpen, onOpenChange, loading
   const automaticProgress = useRef(() => {});
   const coachTitle = useRef<HTMLHeadingElement>(null);
   const coachBody = useRef<HTMLDivElement>(null);
-  const lesson = lessons.find((entry) => entry.id === lessonId);
   const step = lesson?.steps[stepIndex];
   const completed = progress?.completed ?? [];
   const nextLesson = lessons.find((entry) => !completed.includes(entry.id));
@@ -158,12 +168,27 @@ export function TutorialGuide({ lessons, progress, isOpen, onOpenChange, loading
   useEffect(() => {
     if (pauseForSpace) { setCollapsed(true); setSpacePaused(true); }
   }, [pauseForSpace]);
+  useEffect(() => {
+    if (!startRequest || !startReady || loading || busy || !progress || handledStart.current === startRequest.id) return;
+    if (!start(startRequest.lessonId)) return;
+    handledStart.current = startRequest.id;
+    onStartHandled?.();
+  }, [startRequest?.id, startReady, loading, busy, progress, lessons, onStartHandled]);
   function start(id: TutorialLessonId) {
+    const entry = lessons.find((entry) => entry.id === id);
+    if (!entry) { setStartError("This tutorial is unavailable. Choose another lesson."); return false; }
+    const preferred = entry.steps.filter((step) => preferredGroupId && step.group?.id === preferredGroupId);
+    const ordered = preferred.length ? [...preferred, ...entry.steps.filter((step) => step.group?.id !== preferredGroupId)] : entry.steps;
+    setStartError("");
     setFulfilled({}); setConfirmed(false); setAdvancing(false);
     subjects.current = {}; requirementProgress.current = { count: 0, complete: false };
-    setLessonId(id); setStepIndex(0); setCollapsed(false); setSpacePaused(false); onOpenChange(false);
-    const first = lessons.find((entry) => entry.id === id)?.steps[0];
+    setLesson({ ...entry, steps: ordered }); setStepIndex(0); setCollapsed(false); setSpacePaused(false); onOpenChange(false);
+    const first = ordered[0];
     if (first) onNavigateStep?.(first);
+    return true;
+  }
+  function stop() {
+    setConfirmed(false); setLesson(null); onOpenChange(true); onWalkthroughEnd?.();
   }
   function move(index: number, automatic = false) {
     const next = lesson?.steps[index];
@@ -181,24 +206,29 @@ export function TutorialGuide({ lessons, progress, isOpen, onOpenChange, loading
     if (!lesson || !step?.group) return;
     const next = lesson.steps.findIndex((entry, index) => index > stepIndex && entry.group?.id !== step.group?.id);
     if (next >= 0) move(next);
-    else { setConfirmed(false); setLessonId(null); onOpenChange(true); }
+    else stop();
   }
   async function finish() {
     if (!lesson || completionAttempt.current) return;
-    if (!allDone) { setLessonId(null); onOpenChange(true); return; }
+    if (!allDone) { stop(); return; }
     completionAttempt.current = true;
     try {
-      if (await onComplete(lesson.id)) { setLessonId(null); onOpenChange(true); }
+      if (await onComplete(lesson.id)) stop();
     } finally { completionAttempt.current = false; }
   }
   return <>
-    {!isOpen && !progress && !loading && error && <section className="tutorial-guide" aria-label="Tutorial loading error">
-      <p role="alert">{error}</p><Button size="small" onClick={onRetry}>Retry loading tutorials</Button>
+    {!isOpen && startRequest && (!progress || !startReady || startError) && <section className="tutorial-guide" aria-label="Starting onboarding">
+      {(loading || busy) && <p role="status">Preparing your onboarding...</p>}
+      {guideError && <><p role="alert">{guideError}</p><Button size="small" disabled={loading || busy} onClick={onRetry}>Retry starting onboarding</Button>
+        <Button size="small" variant="tertiary" disabled={busy} onClick={() => { onStartHandled?.(); onWalkthroughEnd?.(); }}>Skip onboarding</Button></>}
     </section>}
-    {!isOpen && !lesson && progress && !progress.dismissed && <section className="tutorial-guide tutorial-guide--welcome" aria-label="Welcome to cre8">
+    {!isOpen && !lesson && !startRequest && (!progress || startError || !showWelcome) && !loading && guideError && <section className="tutorial-guide" aria-label="Tutorial loading error">
+      <p role="alert">{guideError}</p><Button size="small" onClick={onRetry}>Retry loading tutorials</Button>
+    </section>}
+    {showWelcome && !startRequest && !isOpen && !lesson && progress && !progress.dismissed && <section className="tutorial-guide tutorial-guide--welcome" aria-label="Welcome to cre8">
       <h2>Make yourself at home</h2>
       <p>Learn the music, windows and workflows with six short, optional walkthroughs. Your {mobile ? "mobile" : "desktop"} progress is saved separately.</p>
-      {error && <p role="alert">{error}</p>}
+      {guideError && <p role="alert">{guideError}</p>}
       <div className="tutorial-guide__actions">
         <Button size="small" disabled={busy} onClick={() => { void onDismiss().then((saved) => { if (saved) onOpenChange(true); }); }}>Get started</Button>
         <Button size="small" variant="tertiary" disabled={busy} onClick={() => { void onDismiss(); }}>Not now</Button>
@@ -217,7 +247,7 @@ export function TutorialGuide({ lessons, progress, isOpen, onOpenChange, loading
       </section>
       <p className="tutorial-guide__hint">You stay in control. No automatic uploads, messages or workspace changes. Skipped actions do not mark a lesson complete.</p>
       {loading && <p role="status">Loading your tutorial progress...</p>}
-      {error && <p role="alert">{error}</p>}
+      {guideError && <p role="alert">{guideError}</p>}
       {!progress && !loading && <Button onClick={onRetry}>Retry loading progress</Button>}
       {lesson && <Button variant="secondary" onClick={resume}>Resume {lesson.title}</Button>}
       {!lesson && nextLesson && <Button disabled={busy || loading || !progress} onClick={() => start(nextLesson.id)}>Next up: {nextLesson.title}</Button>}
@@ -267,7 +297,7 @@ export function TutorialGuide({ lessons, progress, isOpen, onOpenChange, loading
         <p className="tutorial-guide__hint" role="status" aria-live="polite">
           {confirmed ? "Step complete! Moving on..." : outsideJourney ? "You are outside this step's collection. Use Return to this step to continue, or skip." : required.length ? "Complete the actions to continue automatically, or skip. Nothing is submitted for you." : "Read this concept, then continue when ready."}
         </p>
-        {error && <p role="alert">{error}</p>}
+        {guideError && <p role="alert">{guideError}</p>}
         <div className="tutorial-guide__actions">
           <Button size="small" variant="tertiary" disabled={busy || stepIndex === 0} onClick={() => move(stepIndex - 1)}>Back</Button>
           {stepIndex < lesson.steps.length - 1 ? <>
@@ -275,9 +305,9 @@ export function TutorialGuide({ lessons, progress, isOpen, onOpenChange, loading
             <Button size="small" variant="tertiary" disabled={busy} onClick={() => move(stepIndex + 1)}>Skip step</Button>
           </> : <>
             <Button size="small" disabled={busy || !ready || confirmed} onClick={() => { void finish(); }}>{busy ? "Saving..." : previousDone ? "Finish lesson" : "Finish walkthrough"}</Button>
-            {required.length > 0 && <Button size="small" variant="tertiary" disabled={busy} onClick={() => { setLessonId(null); onOpenChange(true); }}>Skip step</Button>}
+            {required.length > 0 && <Button size="small" variant="tertiary" disabled={busy} onClick={stop}>Skip step</Button>}
           </>}
-          <Button size="small" variant="tertiary" disabled={busy} onClick={() => { setLessonId(null); onOpenChange(true); }}>Skip lesson</Button>
+          <Button size="small" variant="tertiary" disabled={busy} onClick={stop}>Skip lesson</Button>
           {step.group && <Button size="small" variant="tertiary" disabled={busy} onClick={skipGroup}>Skip {step.group.label} journey</Button>}
         </div>
       </div>}

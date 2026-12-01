@@ -12,8 +12,18 @@ When first publishing a private track or pack, choose **Keep private**,
 **Create group conversation**, or **Send individually**. The choice cards show
 only the settings for the selected option, with recipient counts and limits
 next to **Choose friends**. In the bundle form, **Group conversation** lets you
-create a group or choose an existing one. Opening the form from a group in
-Messenger preselects that conversation. Saving a pack draft or uploading
+create a group or choose an existing one. Messenger's **Share** menu offers
+**Dubs**, **Vocals** and **Stems/Presets** with matching media icons
+and compact file/bundle cards. Dubs and Vocals each offer files and **Packs**
+tabs, without a second media-type toggle.
+
+**Upload New** locks the media type, Private audience and destination to the
+active individual or group conversation. The files tab opens a single upload;
+the Packs tab opens a private pack draft; Stems/Presets opens the multi-file
+bundle modal. Completed tracks/bundles and published packs send automatically
+to that captured conversation. Delivery failures remain retryable there without
+uploading or publishing again. Other upload entry points retain their audience
+and recipient choices. Saving a pack draft or uploading
 pack files never sends messages or invitations. Group delivery
 explicitly grants the selected friends access to this release, including all
 current pack files, but they must accept the invitation to read its conversation.
@@ -95,19 +105,53 @@ Switching between mobile and desktop resets the active walkthrough to that
 platform's checklist without merging completion.
 See [interactive onboarding](onboarding.md) for action contracts and improvement ideas.
 
-### Your Circle on desktop
+### Your Circle
 
 The right rail stays in view as you scroll signed-in desktop pages and scrolls
-independently below its heading. When the desktop vault has enough vertical space,
+independently below its heading and navigation. It docks flush to the right edge,
+fills the space between the app header and footer, without an exterior gap or
+obsolete desktop player-tab clearance. When the desktop vault has enough vertical space,
 the release list scrolls beneath the vault heading and search controls. On
 desktops with a mouse or trackpad, both
 scrollbars are visually hidden until you hover over or focus their column,
 without resizing the content. Contrast preferences keep the usual scrollbar
-styling. Messenger keeps its own conversation and
-invitation views. **Group Invitations** uses the same
-Accept and Decline actions as Messenger. **On Your Frequency** suggests members
-you have not added. **In The Studio** shows connected mutual friends, not profile
-status; **Show me online to mutual friends** controls your visibility.
+styling. On mobile, open **More -> Your Space -> Your Circle** for the same
+content and actions in a full-width page. The primary navigation tabs stay
+unchanged. Between 761px and 1050px, the left navigation uses aligned icon-only
+controls with hover labels, visible counts and a profile shortcut. Explore,
+incoming shares, saved vaults and uploaded tracks use distinct search, download,
+bookmark and track-list icons; media menus keep their disc/microphone identity.
+Its media menus and upload actions remain available. A desktop bookmark to
+`#your-circle` opens that page without a duplicate right rail. Friend List
+remains the full contact-management page;
+Messenger keeps its own conversation and invitation views. The left menu places
+**MESSENGER** directly below Stems/Presets, outside Your space, with a contrasting
+unread count. Dubs, Vocals, Stems/Presets and Messenger share the same top-level
+desktop left-navigation structure: Dubs, Vocals and Stems/Presets headers and
+their media subitems use dulled domain variants when inactive and a stronger,
+brighter muted tint when current or focused. Solid primary is reserved for actions
+such as the contextual header Upload. Unselected hover stays subdued. Messenger
+uses the same inactive and brighter selected/focused tints in orange. Other
+non-media links remain subordinate, including their selected states.
+Keyboard focus has a high-contrast outline. Mobile primary navigation keeps
+subdued defaults and primary selected destinations; media submenu sheets follow
+the same inactive/current/focus language. Media headers retain
+their current-destination treatment when their submenu is collapsed; expansion
+remains a separate chevron state.
+
+**Social / Music** tabs sit above the scrolling content and stay in view with
+the heading. Social opens by default and separates pending **Group Invitations**,
+**Online friends**, **Suggested friends** and **Grow your circle** into persistent
+bordered containers with distinct heading areas and consistent full-width section actions.
+The containers own standard 16px header/body insets; friend cards, invitations
+and inline players own compact 12px insets, without extra padding on inner wrappers.
+Switching areas retains the selected music tab and any pending social actions
+or errors; the desktop content scroll resets to the top.
+Group Invitations uses the same
+Accept and Decline component as Messenger. **Online friends**
+shows connected mutual friends, not profile status; **Show me online to mutual
+friends** controls your visibility. **Suggested friends** shows members
+you have not added. Find friends opens Friend List.
 
 The rail uses primary orange buttons for adding a suggested friend and
 inviting someone. **Invite a friend** creates a reusable signup link that expires after seven days.
@@ -117,12 +161,39 @@ after verification. A link does not grant friendship, group access or A-List
 approval. If the original link is unavailable on another device, replace it to
 get a new one without losing your verified signup total.
 
-The rail's **Music** panel has **Recently Played** and **New From Your Circle**
-tabs. Both use the same compact player and playback session as the rest of the
+The rail's **Music** panel has **Recently Played** and **Latest Releases**
+pills, which also stay above the scrolling content. They retain accessible
+panel selection and Arrow/Home/End keyboard navigation. Changing either navigation
+level resets the content scroll. Both use the same compact player and playback session as the rest of the
 app. **Recently Played** syncs private playback history between signed-in devices.
-Clearing it does not change saved music or stop playback. **New From Your Circle**
+Clearing it does not change saved music or stop playback. **Latest Releases**
 lists Worldwide and authorized A-List releases from mutual friends; it does not
 replay Private deliveries or repeat pack tracks as standalone releases.
+
+### Action ownership
+
+Primary actions follow their subject, not the surrounding page: Dub is turquoise,
+Vocal violet, Stems/Presets green, and general/social/Messenger orange. Available
+Open, Play, Download and Edit actions use solid media primary; Share/Send is solid
+orange even inside a media card. Upload, Save and Publish follow the chosen media
+kind, including combined **Publish and send**. A standalone Send stays orange.
+Mixed libraries, Messenger and Your Circle preserve each contained item's domain.
+The header Upload action follows the current media area, including its shared,
+uploaded and personal-vault views. Dubs/Vocals open the upload chooser with that
+type preselected; Stems/Presets opens its private bundle flow directly. General
+areas retain the orange action and unrestricted upload chooser.
+
+Cards, metadata, disclosure, cancellation and window utilities use quieter
+surfaces. A-List keeps gold release/access identity, but its media actions use
+their subject colour. Access, unread, presence and errors remain distinct status
+concerns with explicit labels/icons.
+
+Shared controls accept an optional `actionDomain` independently of `variant`;
+for example, `Button variant="primary" actionDomain="vocal"`. Styled download
+anchors use the same `data-action-domain` contract while retaining native link
+semantics. Assign ownership to the control so it survives overflow/portal
+rendering; do not overwrite a page's global action colour. General defaults and
+unmigrated consumers retain their existing contracts.
 
 ## Browse the vaults
 
@@ -545,8 +616,10 @@ pointer capture, keyboard movement, viewport clamping and snap previews. The
 mobile mini-player uses the same movement engine with its own header, footer
 and edge-docking policies. Desktop playback controls always stay in the footer.
 Only the active pack's tracklist appears in the right bar alongside workspace controls.
-The global player can collapse and expand in place, but cannot pop out, close,
-drag or become a grouped window. Legacy saved Player windows restore their track
+The global desktop player is always fully expanded in the footer, including
+Simple mode. Collapse, minimize, fullscreen, dragging and alternate docking are
+unavailable; mobile layouts retain their controls and saved preferences. Pack
+playlist expansion remains available. Legacy saved Player windows restore their track
 paused in the global player rather than recreating a floating window.
 Each published, non-empty pack window has its own player by default, initially
 showing the first file without starting playback. During the signed-in session,
@@ -592,6 +665,56 @@ the friend currently opened to start chatting, not every saved friend. Opening
 Messenger without a specific recipient selects the first existing thread, or
 prompts you to choose a friend if there is no history.
 
+Desktop Friends, Messages and active-chat headers share a 72px height and
+12px/16px toolbar inset. Tools are separate from conversation rows; group rows
+and headers have a group icon and explicit Group marker. A persistent **Create
+group** action sits below the scrolling desktop friends list.
+
+Fixed search fields appear above Friends and Messages on desktop and mobile.
+Friends search names and usernames before pagination. Messages search direct
+and group identities and authorized full message histories, including unloaded
+messages; rows show the latest matching message and its timestamp. Clearing
+search restores normal previews without changing the active conversation or
+draft. Search failures are shown explicitly.
+On short mobile screens, the list tabs replace duplicate headings and Messages
+search shares a row with its action tools, preserving room for the scrolling list.
+
+Groups and direct threads share one list sorted unread first, then newest
+activity first within unread/read sections. Unread rows have a visible count
+with an explicit **unread** label and an accessible description. Unread rows
+use a defined blue-tinted surface and border; their solid brand-accent pills
+contrast with the row. Hover/selection retain the unread surface, and selected
+rows keep the separate focus-colored border. Both themes use shared semantic roles.
+Friends with unread messages use that same row variant and unread-count pill.
+They appear before read friends, with filtering and unread-first sorting applied before pagination;
+each section otherwise preserves the existing friend order. Marking a friend
+read removes the unread treatment and restores their normal list position.
+
+The shared infinite-scroll component loads friends and conversations in batches
+of 20, including group conversations in the same pagination limit as direct
+threads. Scrolling upward through messages requests older history and preserves
+the reading position when those messages are prepended; failed loads offer a
+retry. Conversation previews and incoming/outgoing messages show local dates
+and times. Expanding a shared playlist does not scroll ancestor containers;
+its bounded playlist scrolls independently inside the message history.
+
+The composer grows with multiline drafts up to a bounded height, then scrolls
+internally. **Enter** sends; **Shift+Enter** adds a line. The single **Share**
+button sits beside **Send** and opens a keyboard-accessible action menu.
+Shared tracks, packs and preset ZIPs reuse library cards with Dub, Vocal or
+Stems/Presets media colours; A-List releases retain their audience styling.
+Preset ZIP cards show the filename, owner, type, size and download action without
+audio controls. Shared singles, packs and preset cards use the same
+`--inset-compact` content inset and `--spacing-2` section gap, including on mobile,
+so artwork and text do not sit against the card edges.
+Draft preset downloads remain disabled.
+
+This media-tinted surface and border treatment is standard across feed, library,
+owned-upload, playlist, sharing and pack cards, not just Messenger. The shared
+foundation uses the existing media palette, including hover and current-track
+borders. Screen-specific layouts, spacing, actions and access rules are unchanged;
+A-List cards keep their gold audience treatment.
+
 At narrower widths, **Friends / Conversations** tabs share a sidebar. On mobile,
 the chosen chat fills the panel; **Back to Friends** or **Back to Conversations**
 returns to the originating list without discarding drafts. The separate
@@ -606,8 +729,8 @@ instead of duplicating it. Closing it leaves Messenger and its conversation
 available; messages and playback continue to use the shared app state.
 
 Opening a pack, track or sample from a Messenger message opens that media and
-its conversation as a tab group. Sharing through Messenger's picker does the
-same after a successful send. If the conversation already has a window, the
+its conversation as a tab group. Sending or receiving shared media never opens
+it automatically; use the card's explicit **Open** action. If the conversation already has a window, the
 media joins that existing group instead of duplicating the chat. Other tabs
 already in that conversation group stay in place; unrelated source groups are
 not pulled across. Individual tracks and samples have a dedicated window player
@@ -647,7 +770,7 @@ live in the right bar, sharing that column with the active pack tracklist rather
 over content. Desktop windows can move over that bar within the full workspace;
 slim edge guides indicate docking without covering the content with wide outlines.
 The right bar stops above the measured desktop footer player, updating when the
-player resizes or collapses so pinned workspace actions remain visible.
+player resizes so pinned workspace actions remain visible.
 The dependency list scrolls independently of its pinned primary
 action. The tracklist retains its dark controller background to distinguish it
 from workspace browsing. Collapsing the footer player leaves the tracklist and
@@ -995,8 +1118,9 @@ until the setting is successfully saved. Authenticated original playback does no
 display guest-preview restrictions. Download access alone never grants sample or
 vocal reuse rights.
 
-Use **Share pack** on a release card, or **Share a pack** inside Messenger, to
-send either pack type to friends. Received releases use the same expandable
+Use **Share pack** on a release card, or choose **Dubs** or **Vocals** from
+Messenger's **Share** menu and select **Packs**, to send either pack type to
+friends. Received releases use the same expandable
 DubPackCard and scoped playlist. Private sharing is uploader-only and requires
 explicit confirmation before granting access to the current files. Sending adds
 recipients without removing existing grants. Restricted A-List packs can only be
@@ -1010,6 +1134,27 @@ Navigation groups discovery, received music, blue personal
 vaults and uploaded music under **Dubs**, **Samples**, and **Vocals**. The uploaded
 destinations are **My Uploaded Dubs**, **My Uploaded Stems/Presets**, and
 **My Uploaded Vocals**, on desktop and in mobile More.
+The mobile bottom bar contains **Dubs**, **Vocals**, **Stems/Presets**,
+**Messenger** and **More**. Dubs and Vocals open compact bottom sheets with direct
+icon-labelled destinations, current-page highlighting and a separate Upload
+action, without changing the page until a destination is selected. Close, Escape
+or a backdrop click dismisses the sheet and returns focus to its trigger. Stems/Presets
+links directly to its page; **My Profile** remains available in More, not the
+bottom bar. Media buttons, nested destinations and audience accents reuse the
+tablet/desktop navigation components and palettes.
+On mobile, browse pages retain the global app header while their cards scroll
+behind it. Collection headings fill the space beside their controls, and
+Search and filters opens from a solid shared button above
+the list. Its surrounding row is transparent when collapsed; expanded controls
+have a solid, padded background that reaches the app header, with the shared
+floating shadow. Search state, active-filter counts and upload actions remain available;
+desktop headings and layouts are unchanged.
+Owned Stems/Presets bundles use the same spaced card-list layout as received
+bundles and other release lists.
+On mobile, Stems/Presets tabs contain their own scrolling lists. The shared
+search/filter control remains available on both tabs and filters the active
+collection. Upload is an accessible icon-only button at the right of the controls;
+desktop upload labels, collection headings and scrolling are unchanged.
 The existing `#my-dubs` route remains valid; `#my-stems-presets` opens sample
 management directly. `#my-vocals` opens vocal management. All management pages reuse the same searchable, paginated
 cards, statistics, access controls and pack workspace, scoped to the current
@@ -1025,10 +1170,10 @@ Each domain has a received-file page: **Dubs shared with you** under Dubs
 and the direct **Stems/Presets** link (`#stems-presets`) below **Vocals**
 on desktop and in the mobile More menu. Artists can upload audio stems, preset
 ZIPs, or both in one private bundle, with an optional usage note. The same modal
-opens from Messenger with the active conversation selected. Keep the bundle
-private, send it to individual friends or an existing group, or create a group
+opens from Messenger with the active conversation locked for automatic delivery.
+Outside Messenger, keep the bundle private, send it to individual friends or an existing group, or create a group
 and invite friends. Failed deliveries can be retried without uploading the
-files again. Use **Share Stems/Presets** in Messenger to upload new files or
+files again. Choose **Stems/Presets** from Messenger's **Share** menu to upload new files or
 choose an existing bundle, including legacy private packs. The **Shared With
 You** tab lists received bundles, and **Your Bundles** lists your own. The
 previous collaboration bookmark still works. The limits are 50 files,

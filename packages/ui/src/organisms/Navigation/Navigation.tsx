@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type MouseEvent, type ReactNode } from "rea
 import { ChevronDown } from "@craft/icons";
 import { Button } from "../../atoms/Button/Button";
 import { Avatar } from "../../atoms/Avatar/Avatar";
+import { SectionLabel } from "../../atoms/SectionLabel/SectionLabel";
 import { Brand } from "../../molecules/Brand/Brand";
 import type { MediaKind } from "../../types/domain";
 import "../../foundations/MediaPalette.css";
@@ -15,7 +16,7 @@ export interface NavigationItem {
   icon: ReactNode;
   href?: string;
   badge?: string;
-  variant?: "alist" | "private" | "vaults";
+  variant?: "alist" | "private" | "vaults" | "primary";
   mediaKind?: MediaKind;
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }
@@ -32,8 +33,10 @@ export interface NavigationSection {
 }
 
 export interface NavigationProps {
+  domainActions?: boolean;
   sections: NavigationSection[];
   activeItem?: string;
+  defaultExpandedSection?: string;
   userName?: string;
   userAvatarUrl?: string;
   userDetail?: string;
@@ -50,7 +53,9 @@ function isCollapsible(section: NavigationSection) {
 }
 
 export function Navigation({
+  domainActions = false,
   activeItem,
+  defaultExpandedSection,
   className,
   sections,
   logoSrc,
@@ -63,7 +68,7 @@ export function Navigation({
   hideOnMobile = false,
 }: NavigationProps) {
   const activeSection = sections.find((section) => isCollapsible(section) && section.items.some((item) => item.label === activeItem))?.label ?? null;
-  const [expandedSection, setExpandedSection] = useState<string | null>(activeSection);
+  const [expandedSection, setExpandedSection] = useState<string | null>(defaultExpandedSection ?? activeSection);
   useEffect(() => { if (activeSection !== null) setExpandedSection(activeSection); }, [activeSection]);
 
   return (
@@ -72,6 +77,7 @@ export function Navigation({
       className={[
         "organism-card",
         "navigation",
+        domainActions && "navigation--domain-actions",
         `navigation--${variant}`,
         hideOnMobile && "navigation--hide-mobile",
         className,
@@ -85,10 +91,10 @@ export function Navigation({
       <div className="navigation__sections">
         {sections.map((section, sectionIndex) => (
           <NavigationSectionView
+            domainActions={domainActions}
             activeItem={activeItem}
             key={section.label ?? sectionIndex}
             section={section}
-            variant={variant}
             expanded={expandedSection === section.label}
             onToggle={() => setExpandedSection((current) => current === section.label ? null : section.label ?? null)}
           />
@@ -97,7 +103,7 @@ export function Navigation({
       {userName && (
         <div className="navigation__footer">
           <div className="member-identity">
-            {onUserProfile ? <button aria-label={`View ${userName}'s profile`} className="navigation__profile-avatar" onClick={onUserProfile} type="button"><Avatar name={userName} size="small" src={userAvatarUrl} /></button> : <Avatar name={userName} size="small" src={userAvatarUrl} />}
+            {onUserProfile ? <button aria-label={`View ${userName}'s profile`} title={`View ${userName}'s profile`} className="navigation__profile-avatar" onClick={onUserProfile} type="button"><Avatar name={userName} size="small" src={userAvatarUrl} /></button> : <Avatar name={userName} size="small" src={userAvatarUrl} />}
             <span className="member-identity__copy">
               {onUserProfile ? <button className="text-button member-identity__name navigation__profile-name" onClick={onUserProfile} type="button">{userName}</button> : <span className="member-identity__name">{userName}</span>}
               <span className="member-identity__detail">{userDetail}</span>
@@ -110,17 +116,17 @@ export function Navigation({
 }
 
 interface NavigationSectionViewProps {
+  domainActions: boolean;
   section: NavigationSection;
   activeItem?: string;
-  variant: NonNullable<NavigationProps["variant"]>;
   expanded: boolean;
   onToggle: () => void;
 }
 
 function NavigationSectionView({
+  domainActions,
   activeItem,
   section,
-  variant,
   expanded,
   onToggle,
 }: NavigationSectionViewProps) {
@@ -129,8 +135,9 @@ function NavigationSectionView({
   if (section.directLink) {
     const item = section.directLink;
     return <div className="navigation__section">
-      <a href={item.href} onClick={item.onClick} aria-label={item.displayLabel ? item.label : undefined} aria-current={activeItem === item.label ? "page" : undefined}
-        className={`button button--medium button--audio-muted navigation__section-toggle navigation__section-link media-kind--${item.mediaKind}`}>
+      <a href={item.href} onClick={item.onClick} aria-label={item.label} title={item.label} aria-current={activeItem === item.label ? "page" : undefined}
+        data-action-domain={domainActions ? item.mediaKind ?? "general" : undefined}
+        className={`button button--medium button--audio-muted navigation__top-item navigation__section-toggle navigation__section-link media-kind--${item.mediaKind}`}>
         <span className="button__icon" aria-hidden="true">{item.icon}</span>
         <span className="button__label">{item.displayLabel ?? item.label}</span>
       </a>
@@ -140,29 +147,34 @@ function NavigationSectionView({
     <div className="navigation__section">
       {section.variant === "alist" && collapsible ? (
         <button type="button" className="navigation__section-toggle navigation__item navigation__item--alist"
-          aria-label={`${section.label} menu`} aria-expanded={expanded} aria-controls={itemsId} onClick={onToggle}>
+          data-action-domain={domainActions ? section.items.find((item) => item.label === activeItem)?.mediaKind ?? "general" : undefined}
+          data-current={section.items.some((item) => item.label === activeItem) ? "true" : undefined}
+          aria-label={`${section.label} menu`} title={`${section.label} menu`} aria-expanded={expanded} aria-controls={itemsId} onClick={onToggle}>
           <span aria-hidden="true" className="navigation__icon">{section.icon}</span>
           <span className="navigation__label">{section.label}</span>
           <ChevronDown aria-hidden="true" className="navigation__section-chevron" />
         </button>
       ) : collapsible ? (
-        <Button className={`navigation__section-toggle media-kind--${section.mediaKind}`} variant="audio"
-          leadingIcon={section.icon} aria-label={`${section.label} menu`} aria-expanded={expanded} aria-controls={itemsId} onClick={onToggle}>
+        <Button className={`navigation__top-item navigation__section-toggle media-kind--${section.mediaKind}`} variant="audio"
+          actionDomain={domainActions ? section.mediaKind ?? "general" : undefined}
+          data-current={section.items.some((item) => item.label === activeItem) ? "true" : undefined}
+          leadingIcon={section.icon} aria-label={`${section.label} menu`} title={`${section.label} menu`} aria-expanded={expanded} aria-controls={itemsId} onClick={onToggle}>
           <span>{section.label}</span><ChevronDown aria-hidden="true" className="navigation__section-chevron" />
         </Button>
       ) : section.label && (
-        <div className="navigation__section-label">{section.label}</div>
+        <SectionLabel className="navigation__section-label">{section.label}</SectionLabel>
       )}
       <div className={`navigation__items${collapsible ? " navigation__items--nested" : ""}`} id={itemsId} hidden={collapsible && !expanded}>
         {section.items.map((item) => (
           <a
+            data-action-domain={domainActions ? item.mediaKind ?? "general" : undefined}
             aria-current={activeItem === item.label ? "page" : undefined}
-            aria-label={variant === "icons" || item.displayLabel ? item.label : undefined}
-            className={["navigation__item", item.variant && `navigation__item--${item.variant}`, item.mediaKind && `media-kind--${item.mediaKind}`].filter(Boolean).join(" ")}
+            aria-label={item.label}
+            className={["navigation__item", item.variant === "primary" && "navigation__top-item", item.variant && `navigation__item--${item.variant}`, item.mediaKind && `media-kind--${item.mediaKind}`].filter(Boolean).join(" ")}
             href={item.href ?? "#"}
             key={item.label}
             onClick={item.onClick}
-            title={variant === "icons" ? item.label : undefined}
+            title={item.label}
           >
             <span aria-hidden="true" className="navigation__icon">
               {item.icon}
@@ -174,7 +186,8 @@ function NavigationSectionView({
           </a>
         ))}
         {section.action && <Button className="navigation__action" size="small" variant="primary"
-          aria-label={section.action.label} leadingIcon={section.action.icon} onClick={section.action.onClick}>
+          actionDomain={domainActions ? section.mediaKind ?? "general" : undefined}
+          aria-label={section.action.label} title={section.action.label} leadingIcon={section.action.icon} onClick={section.action.onClick}>
           {section.action.displayLabel ?? section.action.label}
         </Button>}
       </div>

@@ -1,5 +1,6 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { cn } from "../../utils/cn";
+import type { ActionDomain } from "../../types/domain";
 import "../../foundations/MediaPalette.css";
 import "./Button.css";
 
@@ -7,6 +8,7 @@ export type ButtonVariant = "primary" | "secondary" | "tertiary" | "audio" | "au
 export type ButtonSize = "small" | "medium" | "large";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  actionDomain?: ActionDomain;
   variant?: ButtonVariant;
   size?: ButtonSize;
   leadingIcon?: ReactNode;
@@ -16,6 +18,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button({
+  actionDomain,
   children,
   className,
   compactOnMobile = false,
@@ -40,6 +43,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   return (
     <button
       ref={ref}
+      data-action-domain={actionDomain}
       aria-busy={loading || undefined}
       className={classes}
       disabled={disabled || loading}

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Button, NowPlaying, ProgressBar, SearchField, TrackArtwork, PrivateDeliveryField, ReleaseAudienceField, privateDeliverySummary, privateDeliveryValid, useReportTutorialActivity, type ArtistOption, type Buddy, type Dub, type OnPrivatePublished, type PrivateDeliverySelection } from "@craft/ui";
+import { Button, NowPlaying, ProgressBar, SearchField, TrackArtwork, PrivateDeliveryField, ReleaseAudienceField, privateDeliverySummary, privateDeliveryValid, useReportTutorialActivity, type ArtistOption, type Buddy, type ConversationRecipient, type Dub, type OnPrivatePublished, type PrivateDeliverySelection } from "@craft/ui";
 import { uploadFile } from "../services/uploadFile";
 import { readAudioDurationSeconds } from "../services/readAudioDuration";
 import { canAddDubToPack, packAudience, packFileCount, packRequest, packTypeLabel, type Pack, type PackDetails } from "../services/packs";
@@ -19,6 +19,7 @@ interface Props {
   onDirtyChange?: (dirty: boolean) => void;
   buddies?: Buddy[];
   onPrivatePublished?: OnPrivatePublished;
+  conversation?: ConversationRecipient;
 }
 interface UploadRow extends PackTrackValues {
   id: number;
@@ -28,12 +29,12 @@ interface UploadRow extends PackTrackValues {
   error?: string;
 }
 
-export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onCommunityChange, creating = false, onBusyChange, onDirtyChange, buddies = [], onPrivatePublished }: Props) {
+export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onCommunityChange, creating = false, onBusyChange, onDirtyChange, buddies = [], onPrivatePublished, conversation }: Props) {
   const reportActivity = useReportTutorialActivity();
   const [pack, setPack] = useState(initial);
   const [details, setDetails] = useState<PackDetails>({
     title: initial.title, description: initial.description, kind: initial.kind,
-    distribution: initial.distribution, aListPublic: initial.aListPublic, licence: initial.licence,
+    distribution: conversation ? "private" : initial.distribution, aListPublic: conversation ? false : initial.aListPublic, licence: initial.licence,
   });
   const [step, setStep] = useState(0);
   const [selectedIds, setSelectedIds] = useState(initial.items.map(({ dub }) => dub.id));
@@ -141,7 +142,7 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
       artworkUploadId = artworkUpload.current.id;
     }
     const { pack: updated } = await packRequest<{ pack: Pack }>(`/api/packs/${pack.id}`, "PATCH", {
-      ...details, dubIds: nextIds, confirmNewAccess: confirmed, artworkUploadId,
+      ...details, ...(conversation ? { kind: initial.kind, distribution: "private", aListPublic: false } : {}), dubIds: nextIds, confirmNewAccess: confirmed, artworkUploadId,
     });
     setPack(updated); setSelectedIds(updated.items.map(({ dub }) => dub.id));
     setDetails({ title: updated.title, description: updated.description, kind: updated.kind,
@@ -284,7 +285,7 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
         <Button onClick={close} disabled={pending} variant="tertiary">Close editor</Button></header>
       {published && <p className="pack-notice">You are editing <strong>{pack.title}</strong>. Saved changes are immediately visible to members who can access this release. Its audience stays unchanged.</p>}
       <nav className="pack-steps" aria-label={creating ? "Pack creation steps" : "Pack editing steps"}>
-        {["Details", "Add files", "Arrange & review"].map((name, index) => <Button key={name}
+        {["Details", "Add files", "Arrange & review"].map((name, index) => <Button actionDomain={details.kind} key={name}
           aria-current={step === index ? "step" : undefined} variant={step === index ? "primary" : "secondary"}
           disabled={pending} onClick={() => goToStep(index)}>{index + 1}. {name}</Button>)}
       </nav>
@@ -298,7 +299,7 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
         <fieldset disabled={pending || Boolean(refreshNeeded)} className="pack-fields">
           {step === 0 && <>
             <div className="pack-field-grid">
-            <label>Pack type<select value={details.kind} onChange={(event) => change("kind", event.currentTarget.value === "vocal" ? "vocal" : event.currentTarget.value === "stems-presets" ? "stems-presets" : "dub")}>
+            <label>Pack type<select value={details.kind} disabled={Boolean(conversation)} onChange={(event) => change("kind", event.currentTarget.value === "vocal" ? "vocal" : event.currentTarget.value === "stems-presets" ? "stems-presets" : "dub")}>
               <option value="dub">Dub Pack</option><option value="stems-presets" disabled={stemsPresetsAudienceLocked}>Stems/Presets</option><option value="vocal">Vocal Pack</option></select></label>
             <p className="pack-muted">Dub Packs accept dubs. Stems/Presets bundles accept stems and vocals and are Private only. Vocal Packs accept only vocals.</p>
             <label>Pack title<input ref={titleInput} required maxLength={100} value={details.title} onChange={(event) => change("title", event.currentTarget.value)} /></label>
@@ -307,12 +308,13 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
             <label>Pack artwork (optional)<input type="file" accept=".jpg,.jpeg,.png,.webp" onChange={(event) => { setArtwork(event.currentTarget.files?.[0] ?? null); setSaved(""); }} /></label>
             {pack.artworkUrl && !artwork && <p className="pack-muted">Current artwork will be kept unless you choose a replacement.</p>}
             <p className="pack-muted">Without custom artwork, the first file's artwork is used.</p>
-            {details.kind === "stems-presets"
+            {conversation ? <PrivateDeliveryField value={delivery} onChange={setDelivery} buddies={buddies} title={details.title} pack conversation={conversation} />
+              : details.kind === "stems-presets"
               ? <p className="pack-notice"><strong>Audience: Private only.</strong> Only you and people you explicitly share with can access this pack.</p>
               : <><ReleaseAudienceField disabled={published || pack.items.length > 0} value={details.distribution}
                 onChange={(value) => change("distribution", value)} />
                 <p className="pack-muted">{published ? "The audience is fixed for this published pack." : pack.items.length ? "Remove all saved files before changing the audience." : "Choose the audience before adding files. Existing dubs must match it."} Publishing never broadens a dub's permissions.</p></>}
-            {!published && details.distribution === "private" && onPrivatePublished && <PrivateDeliveryField value={delivery} onChange={setDelivery}
+            {!conversation && !published && details.distribution === "private" && onPrivatePublished && <PrivateDeliveryField value={delivery} onChange={setDelivery}
               buddies={buddies} title={details.title} pack disabled={pending} />}
             {details.kind !== "dub" && <label>Usage licence<textarea ref={licenceInput} aria-label="Usage licence" aria-invalid={Boolean(error && !details.licence.trim())} maxLength={4000} value={details.licence} onChange={(event) => change("licence", event.currentTarget.value)}
               placeholder="Explain permitted uses, attribution and any restrictions." />
@@ -346,7 +348,7 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
           </>}
           {step === 2 && <>
             <h2>{packFileCount(details.kind, selectedIds.length)} · {packAudience(details)}</h2>
-            {!published && details.distribution === "private" && onPrivatePublished && <p role="status">{privateDeliverySummary(delivery)}</p>}
+            {!published && details.distribution === "private" && onPrivatePublished && <p role="status">{conversation ? `Publish and send to ${conversation.name}.` : privateDeliverySummary(delivery)}</p>}
             <p className="pack-muted">Files play in this order. Drag to reorder, or use Move up and Move down. Metadata edits apply everywhere this dub appears.</p>
             {!selectedIds.length && <div className="pack-empty"><p>Add at least one file before publishing.</p><Button variant="secondary" onClick={() => goToStep(1)}>Add files</Button></div>}
             {pendingRows.length > 0 && <p className="pack-notice">{pendingRows.length} {pendingRows.length === 1 ? "file still needs" : "files still need"} uploading. Return to Add files to upload or remove {pendingRows.length === 1 ? "it" : "them"}.</p>}
@@ -364,7 +366,7 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
                 <div className="pack-toolbar">
                   <Button size="small" variant="secondary" disabled={index === 0} aria-label={`Move ${dub?.title} up`} onClick={() => move(index, -1)}>Move up</Button>
                   <Button size="small" variant="secondary" disabled={index === selectedIds.length - 1} aria-label={`Move ${dub?.title} down`} onClick={() => move(index, 1)}>Move down</Button>
-                  <Button size="small" variant="tertiary" aria-expanded={editingItem === id} aria-label={`Edit details for ${dub?.title ?? "unavailable file"}`} onClick={() => {
+                  <Button actionDomain={dub?.mediaKind ?? details.kind} size="small" variant={editingItem === id ? "tertiary" : "primary"} aria-expanded={editingItem === id} aria-label={`Edit details for ${dub?.title ?? "unavailable file"}`} onClick={() => {
                     if (itemDirty && !window.confirm("Discard unsaved file details? Your saved pack files will remain.")) return;
                     setEditingItem(editingItem === id ? null : id); setItemDirty(false);
                   }}>{editingItem === id ? "Close details" : "Edit details"}</Button>
@@ -389,13 +391,13 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
         {refreshNeeded && <Button variant="secondary" disabled={pending} onClick={() => void run(() => finish(refreshNeeded))}>Retry refresh</Button>}
         <footer className="pack-editor__footer">
           {itemDirty && <p className="pack-muted">Save or close the file details before saving this pack.</p>}
-          <Button variant={published ? "primary" : "secondary"} loading={pending}
+          <Button actionDomain={details.kind} variant="primary" loading={pending}
             disabled={pending || Boolean(refreshNeeded) || (published && !hasChanges) || itemDirty || pendingRows.length > 0 || (published && !selectedIds.length) || (needsConfirmation && !confirmed)}
             onClick={() => void run(async () => { await finish(await save()); })}>Save {published ? "changes" : "draft"}</Button>
           {published && <Button variant="tertiary" disabled={pending} onClick={close}>Cancel</Button>}
           {step > 0 && <Button variant="tertiary" disabled={pending} onClick={() => goToStep(step - 1)}>Previous</Button>}
-          {step < 2 ? <Button type="submit" disabled={pending || Boolean(refreshNeeded)} loading={pending}>Next</Button>
-            : !published && <Button type="submit" disabled={pending || Boolean(refreshNeeded) || (needsConfirmation && !confirmed) || (details.distribution === "private" && !privateDeliveryValid(delivery))} loading={pending}>Publish {details.kind === "stems-presets" ? "bundle" : "pack"}</Button>}
+          {step < 2 ? <Button actionDomain={details.kind} type="submit" disabled={pending || Boolean(refreshNeeded)} loading={pending}>Next</Button>
+            : !published && <Button actionDomain={details.kind} type="submit" disabled={pending || Boolean(refreshNeeded) || (needsConfirmation && !confirmed) || (details.distribution === "private" && !privateDeliveryValid(delivery))} loading={pending}>{conversation ? "Publish and send" : `Publish ${details.kind === "stems-presets" ? "bundle" : "pack"}`}</Button>}
         </footer>
       </form>
     </section>
@@ -424,5 +426,5 @@ function PackItemEditor({ dub, artists, packId, sample, initialKey, onSave, onDi
   }
   return <div className="pack-item-editor">
     <PackTrackFields values={values} artists={artists} sample={sample} editing onChange={(patch) => { setValues((current) => ({ ...current, ...patch })); onDirty(); }} />
-    <Button disabled={pending} loading={pending} onClick={() => void save()}>Save file details</Button></div>;
+    <Button actionDomain={dub.mediaKind ?? "dub"} disabled={pending} loading={pending} onClick={() => void save()}>Save file details</Button></div>;
 }

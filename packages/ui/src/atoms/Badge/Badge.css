@@ -27,6 +27,14 @@
   color: var(--audio-active);
 }
 
+.badge--solid {
+  background: var(--action-primary);
+  box-shadow: var(--shadow-tag);
+  color: var(--text-on-accent);
+  min-height: 1.5rem;
+  padding: var(--spacing-1) var(--spacing-2);
+}
+
 .badge__dot {
   background: currentColor;
   border-radius: 50%;

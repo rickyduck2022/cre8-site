@@ -15,10 +15,16 @@ export function sharedDubIdFromHash(hash: string): string | null {
   return new URLSearchParams(hash.split("?")[1]).get("dub") ?? "";
 }
 
+export function sharedReleaseReturnHash(hash: string): string | null {
+  if (hash.split("?")[0] !== "#sign-in") return null;
+  const query = new URLSearchParams(hash.split("?")[1]);
+  const packId = query.get("pack");
+  if (packId) return `#pack?id=${encodeURIComponent(packId)}`;
+  const dubId = query.get("dub");
+  return dubId ? sharedDubHash(dubId) : null;
+}
+
 export function returnToSharedDub(): void {
-  if (window.location.hash.split("?")[0] !== "#sign-in") return;
-  const packId = new URLSearchParams(window.location.hash.split("?")[1]).get("pack");
-  if (packId) { window.location.hash = `#pack?id=${encodeURIComponent(packId)}`; return; }
-  const dubId = new URLSearchParams(window.location.hash.split("?")[1]).get("dub");
-  if (dubId) window.location.hash = sharedDubHash(dubId);
+  const destination = sharedReleaseReturnHash(window.location.hash);
+  if (destination) window.location.hash = destination;
 }

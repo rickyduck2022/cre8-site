@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DashboardTemplate } from "./DashboardTemplate";
 import { LibraryTemplate } from "../LibraryTemplate/LibraryTemplate";
@@ -20,6 +20,7 @@ describe("DashboardTemplate", () => {
         <LibraryTemplate downloads={[]} />
       </DashboardTemplate>,
     );
+    if (mobile) fireEvent.click(screen.getByRole("button", { name: "Search and filters" }));
     const search = screen.getByRole("searchbox", { name: /Search tracks/ });
     const viewport = screen.getByRole("region", { name: "Page content" });
     if (mobile) {
@@ -30,6 +31,34 @@ describe("DashboardTemplate", () => {
       expect(container.querySelector(".dashboard-template__header")).not.toContainElement(search);
       expect(search.closest(".dub-search-toolbar")).toBeInTheDocument();
     }
+  });
+
+  it("measures changing mobile browse chrome so initial results clear the overlaid header", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    let notifyResize: ResizeObserverCallback | undefined;
+    const disconnect = vi.fn();
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: ResizeObserverCallback) { notifyResize = callback; }
+      observe() {}
+      disconnect() { disconnect(); }
+    });
+    const { container, unmount } = render(<DashboardTemplate navigation={<div />} header={<header className="app-topbar">App header</header>} scrollContent>
+      <LibraryTemplate downloads={[]} />
+    </DashboardTemplate>);
+    const header = container.querySelector<HTMLElement>(".dashboard-template__header")!;
+    const main = container.querySelector<HTMLElement>(".dashboard-template__main")!;
+    const rect = vi.spyOn(header, "getBoundingClientRect");
+    rect.mockReturnValue({ height: 120 } as DOMRect);
+    act(() => notifyResize?.([], {} as ResizeObserver));
+    expect(main.style.getPropertyValue("--dashboard-header-height")).toBe("120px");
+    fireEvent.click(screen.getByRole("button", { name: "Search and filters" }));
+    rect.mockReturnValue({ height: 240 } as DOMRect);
+    act(() => notifyResize?.([], {} as ResizeObserver));
+    expect(main.style.getPropertyValue("--dashboard-header-height")).toBe("240px");
+    unmount();
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(main.style.getPropertyValue("--dashboard-header-height")).toBe("");
+    rect.mockRestore();
   });
 
   it("omits the footer player when none is provided", () => {
@@ -110,6 +139,7 @@ describe("DashboardTemplate", () => {
     viewport.scrollTop = 200;
     fireEvent.scroll(viewport);
     expect(container.querySelector("main")).toHaveClass("dashboard-template--browse-compact");
+    expect(screen.queryByRole("button", { name: "Show app header" })).not.toBeInTheDocument();
     viewport.scrollTop = 130;
     fireEvent.scroll(viewport);
     expect(container.querySelector("main")).not.toHaveClass("dashboard-template--browse-compact");

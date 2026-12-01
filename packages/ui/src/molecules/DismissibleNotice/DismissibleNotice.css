@@ -4,7 +4,6 @@
   align-items: flex-start;
   background: var(--notice-surface);
   border: 1px solid var(--notice-border);
-  border-radius: 0.5rem;
   color: var(--text-secondary);
   display: flex;
   font-size: var(--type-size-label);

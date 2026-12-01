@@ -1,0 +1,17 @@
+.action-menu { display: inline-flex; }
+.action-menu__popover {
+  background: var(--surface-raised);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-floating);
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--spacing-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--spacing-1);
+  position: fixed;
+  width: min(14rem, calc(100vw - 1rem));
+  z-index: var(--layer-popover);
+}
+.action-menu__popover .button { justify-content: flex-start; min-height: 2.75rem; }

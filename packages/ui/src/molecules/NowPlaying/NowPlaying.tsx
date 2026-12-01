@@ -29,6 +29,7 @@ export function NowPlaying({
   showArtwork = true,
   title,
 }: NowPlayingProps) {
+  const artistContent = <><span className="now-playing__artist-name">{artist}</span>{artistAListApproved && <AListBadge />}</>;
   return (
     <div
       className={[
@@ -52,18 +53,19 @@ export function NowPlaying({
           </span>
         ))}
       <span className="now-playing__copy">
-        {contextLabel && <span className="now-playing__context">{contextLabel}</span>}
-        <span className="now-playing__title">{title}</span>
+        {contextLabel && <span className="now-playing__context" title={contextLabel}>{contextLabel}</span>}
+        <span className="now-playing__title" title={title}>{title}</span>
         {onArtistClick ? (
           <button
             className="now-playing__artist now-playing__artist-button"
             onClick={onArtistClick}
+            title={artist}
             type="button"
           >
-            {artist}{artistAListApproved && <AListBadge />}
+            {artistContent}
           </button>
         ) : (
-          <span className="now-playing__artist">{artist}{artistAListApproved && <AListBadge />}</span>
+          <span className="now-playing__artist" title={artist}>{artistContent}</span>
         )}
       </span>
       {isPlaying && <Badge dot variant="audio" role="status" aria-label="Now playing" />}

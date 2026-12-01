@@ -7,3 +7,26 @@
     display: inline-flex;
   }
 }
+.chat-compose { align-items: flex-end; border-top: 1px solid var(--border-default); display: flex; gap: var(--spacing-2); padding: var(--inset-toolbar-block) var(--inset-toolbar-inline); }
+.chat-compose textarea {
+  background: var(--surface-canvas);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-input);
+  box-sizing: border-box;
+  color: var(--text-primary);
+  flex: 1;
+  font: inherit;
+  font-size: var(--type-size-body);
+  line-height: 1.5;
+  max-height: min(8rem, 25dvh);
+  min-height: 2.75rem;
+  min-width: 0;
+  outline: none;
+  overflow-y: auto;
+  padding: var(--spacing-2) var(--spacing-3);
+  resize: none;
+}
+.chat-compose textarea:focus { border-color: var(--focus-ring); }
+.chat-compose__actions { align-items: center; display: flex; flex: none; gap: var(--spacing-2); }
+.chat-compose__actions .button { min-height: 2.75rem; min-width: 2.75rem; }

@@ -5,7 +5,7 @@ const meta = {
   title: "Organisms/AccountSettingsDialog",
   component: AccountSettingsDialog,
   args: {
-    account: { email: "member@example.test", pendingEmail: null, emailVerified: false, isArtist: false, canUpload: false, canOptOut: true },
+    account: { email: "member@example.test", pendingEmail: null, emailVerified: false, isArtist: false, artistType: null, canUpload: false, canOptOut: true },
     onUpdate: async () => undefined,
     onResend: async () => undefined,
     onClose: () => undefined,
@@ -14,6 +14,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Member: Story = {};
-export const UnverifiedArtist: Story = { args: { account: { ...meta.args.account, isArtist: true } } };
+export const UnverifiedArtist: Story = { args: { account: { ...meta.args.account, isArtist: true, artistType: "vocalist" } } };
 export const LegacyArtist: Story = { args: { account: { ...meta.args.account, email: null, isArtist: true, canUpload: true, canOptOut: false } } };
 export const PendingEmail: Story = { args: { account: { ...meta.args.account, emailVerified: true, pendingEmail: "new@example.test" } } };

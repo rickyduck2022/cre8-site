@@ -12,3 +12,11 @@ export const Choices: StoryObj<typeof meta> = {
     <RadioCard name="delivery-story" value="group" label="Send to existing group" disabled />
   </fieldset>,
 };
+
+export const ArtistDomains: StoryObj<typeof meta> = {
+  render: () => <fieldset style={{ display: "grid", gap: "var(--spacing-3)", maxWidth: "24rem" }}>
+    <legend>Artist type</legend>
+    <RadioCard name="artist-story" value="producer" label="Producer" description="Create dubs and tracks." actionDomain="dub" defaultChecked />
+    <RadioCard name="artist-story" value="vocalist" label="Vocalist" description="Share vocals and acapellas." actionDomain="vocal" />
+  </fieldset>,
+};

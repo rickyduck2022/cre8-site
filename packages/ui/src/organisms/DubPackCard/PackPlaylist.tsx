@@ -43,7 +43,7 @@ export function PackPlaylist({
   }
   return <div className="pack-playlist">
     {showControls && onActivateQueue && <fieldset className="pack-playlist__controls" disabled={disabled || !tracks.length} aria-label={`${pack.title} playback controls`}>
-      <TransportControls playing={Boolean(current && isPlaying)} shuffle={shuffle} repeat={repeat}
+      <TransportControls actionDomain={pack.kind} playing={Boolean(current && isPlaying)} shuffle={shuffle} repeat={repeat}
         onPlayChange={() => withinPack(() => current ? onPlay(current) : onPlayAll(tracks, pack.id))}
         onPrevious={() => withinPack(() => onPrevious?.())} onNext={() => withinPack(() => onNext?.())}
         onShuffleChange={(value) => withinPack(() => onShuffleChange?.(value))}

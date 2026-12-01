@@ -12,14 +12,15 @@ export interface ArtistCardProps {
   action?: ReactNode;
   onOpenProfile?: (username: string) => void;
   size?: AvatarSize;
+  variant?: "default" | "compact" | "card";
   className?: string;
 }
 
-export function ArtistCard({ name, username, avatarUrl, aListApproved, detail, action, onOpenProfile, size = "small", className }: ArtistCardProps) {
-  const identity = <><strong>{name}{aListApproved && <AListBadge />}</strong><span>@{username}{detail && <> · {detail}</>}</span></>;
+export function ArtistCard({ name, username, avatarUrl, aListApproved, detail, action, onOpenProfile, size = "small", variant = "default", className }: ArtistCardProps) {
+  const identity = <><strong><span className="artist-card__name" title={name}>{name}</span>{aListApproved && <AListBadge />}</strong><span title={`@${username}`}>@{username}{detail && <> · {detail}</>}</span></>;
   const avatar = <Avatar name={name} size={size} src={avatarUrl} />;
   return (
-    <div className={["artist-card", className].filter(Boolean).join(" ")}>
+    <div className={["artist-card", variant !== "default" && "artist-card--compact", variant === "card" && "artist-card--card", className].filter(Boolean).join(" ")}>
       {onOpenProfile ? (
         <button aria-label={`View ${name}'s profile`} className="artist-card__avatar" onClick={() => onOpenProfile(username)} type="button">{avatar}</button>
       ) : avatar}

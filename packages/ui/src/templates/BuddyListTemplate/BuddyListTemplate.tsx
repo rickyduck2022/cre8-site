@@ -186,12 +186,13 @@ export function BuddyListTemplate({
             </Badge>
             <div className="buddy-row__actions">
               <Button
+                actionDomain="general"
                 aria-label={`Message ${buddy.displayName}`}
                 className="app-icon-button"
                 leadingIcon={<MessageCircle />}
                 onClick={() => onOpenChat(buddy.id)}
                 size="small"
-                variant="secondary"
+                variant="primary"
               >
                 <span className="sr-only">Message</span>
               </Button>

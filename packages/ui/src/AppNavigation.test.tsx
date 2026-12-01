@@ -8,6 +8,7 @@ const upload = vi.hoisted(() => ({ addDub: vi.fn(), distribution: "worldwide" as
 const scope = vi.hoisted(() => ({
   approved: false, dubs: [] as Dub[], packs: [] as DubPack[], library: [] as LibraryDownload[],
   likes: new Set<string>(), feed: vi.fn(), search: vi.fn(),
+  circleEnabled: false, respondCircle: vi.fn().mockResolvedValue(true),
 }));
 beforeAll(() => {
   HTMLDialogElement.prototype.show = function () { this.open = true; };
@@ -20,12 +21,20 @@ vi.mock("../../../apps/web/src/hooks/useCommunity", () => ({
     loading: false, unreadCount: 0, notifications: [], activeNotifications: [],
     markConversationRead: vi.fn(),
     addDub: upload.addDub,
+    chatConnectionStatus: "connected",
+    changeGroupConversation: scope.respondCircle,
+    communityRail: scope.circleEnabled ? {
+      data: { onlineFriendIds: [], mutualFriendUsernames: [], sharePresence: true,
+        invite: { expiresAt: null, verifiedSignups: 0 }, history: { revision: 0, entries: [] } },
+      error: undefined, refresh: vi.fn(), record: vi.fn(),
+    } : undefined,
     state: {
       member: { id: "me", username: "me", displayName: "Me", genre: "Jungle", aListApproved: scope.approved },
       account: { email: "me@example.test", pendingEmail: null, emailVerified: true, isArtist: true, canUpload: true, canOptOut: true },
       dubs: scope.dubs, packs: scope.packs, library: scope.library, nowPlayingId: null, sharedDubIds: new Set(), likedDubIds: scope.likes,
       buddies: [{ id: "friend", username: "amber", displayName: "Amber" }],
       suggestedMembers: [], conversations: [],
+      groupInvitations: scope.circleEnabled ? [{ id: "invite", groupId: "studio", name: "Studio", inviter: "Amber" }] : [],
     },
   }),
 }));
@@ -35,7 +44,7 @@ vi.mock("@craft/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@craft/ui")>();
   return {
     ...actual,
-    DashboardTemplate: ({ header, navigation, contentOverlay, children }: { header: ReactNode; navigation: ReactNode; contentOverlay: ReactNode; children: ReactNode }) => <main>{header}{navigation}<div className="dashboard-template__content-overlay">{contentOverlay}</div>{children}</main>,
+    DashboardTemplate: ({ header, navigation, footer, community, contentOverlay, children }: { header: ReactNode; navigation: ReactNode; footer: ReactNode; community: ReactNode; contentOverlay: ReactNode; children: ReactNode }) => <main>{header}{navigation}<div className="dashboard-template__content-overlay">{contentOverlay}</div>{community}{children}{scope.circleEnabled && footer}</main>,
     LatestDubsTemplate: ({ onOpenProfile, ...props }: ComponentProps<typeof actual.LatestDubsTemplate>) => {
       scope.feed(props);
       return <button onClick={() => onOpenProfile("amber")}>Open Amber</button>;
@@ -69,6 +78,41 @@ afterEach(() => {
   scope.approved = false; scope.dubs = []; scope.packs = []; scope.library = []; scope.likes = new Set();
   upload.distribution = "worldwide";
   scope.feed.mockClear(); scope.search.mockClear();
+  scope.circleEnabled = false; scope.respondCircle.mockClear();
+});
+
+it("opens the shared Your Circle page through mobile More with media menus and Stems in the primary bar", async () => {
+  scope.circleEnabled = true;
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+  window.history.replaceState(null, "", "/#dubs");
+  render(<App />);
+  expect(screen.queryByRole("region", { name: "Your Circle" })).not.toBeInTheDocument();
+  const primary = within(screen.getByRole("navigation", { name: "Main sections" }));
+  expect(primary.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#stems-presets", "#messenger"]);
+  expect(primary.getByRole("button", { name: "Dubs menu" })).toBeVisible();
+  expect(primary.getByRole("button", { name: "Vocals menu" })).toBeVisible();
+  expect(primary.queryByRole("link", { name: "My Profile" })).not.toBeInTheDocument();
+  fireEvent.click(primary.getByRole("button", { name: "More" }));
+  const menu = screen.getByRole("dialog", { name: "Navigation" });
+  const entry = within(menu).getByRole("link", { name: "Your Circle" });
+  expect(entry.closest(".navigation__section")).toHaveTextContent("Your space");
+  fireEvent.click(entry);
+  expect(window.location.hash).toBe("#your-circle");
+  expect(screen.getAllByRole("region", { name: "Your Circle" })).toHaveLength(1);
+  expect(screen.queryByRole("region", { name: "Your Circle content" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "Navigation" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Accept invitation to Studio" }));
+  await waitFor(() => expect(scope.respondCircle).toHaveBeenCalledWith("studio", "accept", { invitationId: "invite" }));
+});
+
+it("supports a desktop Circle deep link without duplicating the sidebar", () => {
+  scope.circleEnabled = true;
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
+  window.history.replaceState(null, "", "/#your-circle");
+  render(<App />);
+  expect(screen.getAllByRole("region", { name: "Your Circle" })).toHaveLength(1);
+  expect(screen.queryByRole("region", { name: "Your Circle content" })).not.toBeInTheDocument();
 });
 
 it("restores section, profile and conversation destinations through header history", async () => {
@@ -111,7 +155,7 @@ it("keeps Dubs and Vocals in navigation and links directly to the private Stems/
     ]);
   }
   expect(container.querySelector('a[href="#alist"]')).toBeNull();
-  expect(groups[3].querySelector('a[href="#all-uploads"]')).toHaveTextContent("All Uploads");
+  expect(groups[4].querySelector('a[href="#all-uploads"]')).toHaveTextContent("All Uploads");
   expect(screen.queryByRole("button", { name: /^(A List|My Vaults|My Uploads) menu$/ })).not.toBeInTheDocument();
   expect(container.querySelector('a[href="#alist-dubs"], a[href="#alist-stems-presets"], a[href="#alist-vocals"]')).toBeNull();
   expect(screen.getByRole("heading", { name: "My Stems/Presets Vault" })).toBeVisible();
@@ -120,6 +164,11 @@ it("keeps Dubs and Vocals in navigation and links directly to the private Stems/
   const stems = within(groups[2]).getByRole("link", { name: "Stems/Presets" });
   expect(stems).toHaveTextContent("STEMS/PRESETS");
   expect(stems).toHaveClass("navigation__section-toggle", "button--audio-muted", "media-kind--stems-presets");
+  const messenger = within(groups[3]).getByRole("link", { name: "Messenger" });
+  expect(messenger).toHaveClass("navigation__item--primary");
+  expect(messenger).toHaveTextContent("MESSENGER");
+  expect(groups[2].nextElementSibling).toBe(groups[3]);
+  expect(within(groups[4]).queryByRole("link", { name: "Messenger" })).not.toBeInTheDocument();
   fireEvent.click(stems);
   expect(window.location.hash).toBe("#stems-presets");
   expect(stems).toHaveAttribute("aria-current", "page");
@@ -130,6 +179,28 @@ it("keeps Dubs and Vocals in navigation and links directly to the private Stems/
   expect(screen.getByText(/Ask a collaborator to share a private pack/)).toBeVisible();
   fireEvent.keyDown(shared, { key: "ArrowRight" });
   expect(screen.getByRole("tabpanel", { name: "Your Bundles" })).toHaveTextContent("No bundles yet");
+  fireEvent.click(messenger);
+  expect(messenger).toHaveAttribute("aria-current", "page");
+  expect(stems).not.toHaveAttribute("aria-current");
+});
+
+it("distinguishes navigation destinations from media menus and upload actions by icon shape", () => {
+  window.history.replaceState(null, "", "/#dubs");
+  const { container } = render(<App />);
+  const groups = [...container.querySelectorAll(".navigation > .navigation__sections > .navigation__section")];
+  const shape = (control: Element) => [...control.querySelectorAll("svg path, svg circle, svg rect")]
+    .map((element) => ["d", "cx", "cy", "r", "x", "y", "width", "height"].map((attribute) => element.getAttribute(attribute) ?? "").join(","))
+    .join(";");
+  for (const group of groups.slice(0, 2)) {
+    const controls = [...group.querySelectorAll("a"), group.querySelector(".navigation__section-toggle"), group.querySelector(".navigation__action")];
+    expect(controls).not.toContain(null);
+    const shapes = controls.filter((control): control is Element => control !== null).map(shape);
+    expect(shapes.every(Boolean)).toBe(true);
+    expect(new Set(shapes).size).toBe(controls.length);
+  }
+  const space = groups[3];
+  const shapes = [...space.querySelectorAll("a")].map(shape);
+  expect(new Set(shapes).size).toBe(shapes.length);
 });
 
 it("keeps the old collaboration bookmark working", () => {

@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { PauseSolid as Pause, Play, RepeatSolid as Repeat, ShuffleSolid as Shuffle, SkipBackSolid as SkipBack, SkipForwardSolid as SkipForward } from "@craft/icons";
 import { Button } from "../../atoms/Button/Button";
+import type { ActionDomain } from "../../types/domain";
 import "../Molecules.css";
 
 export interface TransportControlsProps {
+  actionDomain?: ActionDomain;
   variant?: "full" | "minimal";
   playing?: boolean;
   shuffle?: boolean;
@@ -17,6 +19,7 @@ export interface TransportControlsProps {
 }
 
 export function TransportControls({
+  actionDomain,
   variant = "full",
   className,
   onNext,
@@ -59,6 +62,7 @@ export function TransportControls({
       {variant === "full" && (
         <Button
           aria-label={shuffle ? "Disable shuffle" : "Enable shuffle"}
+          actionDomain={actionDomain}
           aria-pressed={shuffle}
           className={`transport-controls__button transport-controls__shuffle${shuffle ? " is-active" : ""}`}
           leadingIcon={<Shuffle aria-hidden="true" />}
@@ -81,13 +85,14 @@ export function TransportControls({
       )}
       <Button
         aria-label={playing ? "Pause" : "Play"}
+        actionDomain={actionDomain}
         className={`transport-controls__play${playing ? " is-playing" : ""}`}
         leadingIcon={
           playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />
         }
         onClick={togglePlaying}
         size="small"
-        variant="secondary"
+        variant={actionDomain ? "primary" : "secondary"}
         type="button"
       />
       {variant === "full" && (
@@ -104,6 +109,7 @@ export function TransportControls({
       {variant === "full" && (
         <Button
           aria-label={repeat ? "Disable repeat" : "Enable repeat"}
+          actionDomain={actionDomain}
           aria-pressed={repeat}
           className={`transport-controls__button transport-controls__repeat${repeat ? " is-active" : ""}`}
           leadingIcon={<Repeat aria-hidden="true" />}

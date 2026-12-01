@@ -1,5 +1,4 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Button } from "../../atoms/Button/Button";
 import { ScrollViewport } from "../../atoms/ScrollViewport/ScrollViewport";
 import "../../atoms/ScrollViewport/ScrollViewport.css";
 import { AppHeader } from "../../organisms/AppHeader/AppHeader";
@@ -45,6 +44,7 @@ export function DashboardTemplate({
   userName = "Meladee",
 }: DashboardTemplateProps) {
   const contentRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
   const isMobile = useMobileLayout();
   const [collectionHeader, setCollectionHeader] = useState<HTMLDivElement | null>(null);
   const [filterHost, setFilterHost] = useState<HTMLDivElement | null>(null);
@@ -72,6 +72,21 @@ export function DashboardTemplate({
     if (scrollContent && contentRef.current) contentRef.current.scrollTop = 0;
     if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
   }, [scrollContent, scrollResetKey]);
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    const main = header?.parentElement;
+    if (!isMobile || !header || !main) return;
+    const measure = () => main.style.setProperty("--dashboard-header-height", `${header.getBoundingClientRect().height}px`);
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    observer?.observe(header);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      main.style.removeProperty("--dashboard-header-height");
+    };
+  }, [isMobile]);
 
   const hasCustomContent = children !== undefined;
   const communityContent =
@@ -105,9 +120,8 @@ export function DashboardTemplate({
         />
       )}
       <div className="dashboard-template__main">
-        <div className="dashboard-template__header" onFocusCapture={() => showChrome(false)}>
+        <div className="dashboard-template__header" ref={headerRef} onFocusCapture={() => showChrome(false)}>
           {header ?? <AppHeader userName={userName} variant="compact" />}
-          {isMobile && compact && <Button className="dashboard-template__show-header" variant="tertiary" size="small" onClick={() => showChrome(false)}>Show app header</Button>}
           {isMobile && <div className="dashboard-template__collection-header" ref={setCollectionHeader} />}
         </div>
         {contentOverlay && <div className="dashboard-template__content-overlay">{contentOverlay}</div>}

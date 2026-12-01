@@ -167,7 +167,7 @@ export function ShareDubDialog({ dub, buddies, friends = buddies, onClose, onFin
           {submission.error && <p className="share-dub-dialog__error" role="alert">{submission.error}</p>}
           <ModalFooter>
             <Button disabled={pending} onClick={close} variant="secondary">Cancel</Button>
-            <Button disabled={!selectedIds.length || pending} form={formId} loading={pending} type="submit">{failed ? "Retry selected" : "Send dub"}</Button>
+            <Button actionDomain="general" disabled={!selectedIds.length || pending} form={formId} loading={pending} type="submit">{failed ? "Retry selected" : "Send dub"}</Button>
           </ModalFooter>
         </>
       ) : (
@@ -199,7 +199,7 @@ export function ShareDubDialog({ dub, buddies, friends = buddies, onClose, onFin
                 </select>
               </label>
               <p className="share-dub-dialog__hint">Your setting applies to every external link for this {noun}. Previews start at the beginning.</p>
-              <Button variant="secondary" disabled={pending || previewSeconds === savedPreviewSeconds} loading={previewSubmission.pending} onClick={() => void savePreview()}>Save preview length</Button>
+              <Button actionDomain={dub.mediaKind ?? "dub"} variant="primary" disabled={pending || previewSeconds === savedPreviewSeconds} loading={previewSubmission.pending} onClick={() => void savePreview()}>Save preview length</Button>
               {previewSeconds !== savedPreviewSeconds && <p className="share-dub-dialog__hint" role="status">Unsaved preview length. Save it before copying the link; guests still hear up to {savedPreviewSeconds} seconds.</p>}
               {previewSubmission.error && <p className="share-dub-dialog__error" role="alert">{previewSubmission.error}</p>}
               {previewSaved && <p role="status">Preview length saved for all external links.</p>}

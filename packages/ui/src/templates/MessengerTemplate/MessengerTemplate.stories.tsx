@@ -80,9 +80,14 @@ const meta = {
     onOpenProfile: () => undefined,
     onPlay: () => undefined,
     onStartConversation: () => undefined,
-    onCreateAndShareDub: () => undefined,
+    onUploadNew: () => undefined,
     onSelectConversation: () => undefined,
     onLoadOlderMessages: async () => true,
+    onSearchMessages: async (query: string) => conversations.flatMap((conversation) => {
+      const message = [...conversation.messages].reverse().find((item) => !item.unsent && item.text.toLocaleLowerCase().includes(query));
+      return message ? [{ buddyId: conversation.buddyId, text: message.text, sentAt: message.sentAt }] : [];
+    }),
+    onCreateGroup: () => undefined,
     onSendMessage: () => true,
   },
 } satisfies Meta<typeof MessengerTemplate>;
@@ -91,6 +96,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+export const UnreadConversation: Story = { args: { buddies: buddies.map((buddy) => buddy.id === "evan" ? { ...buddy, unread: 3 } : buddy) } };
 export const NoConversations: Story = { args: { initialBuddyId: "", conversations: [] } };
 export const ConversationWindow: Story = { args: { conversationOnly: true } };
 

@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { PackEditor } from "../../../apps/web/src/components/PackEditor";
 import { PackView } from "../../../apps/web/src/components/PackView";
 import { PackWorkspace } from "../../../apps/web/src/components/PackWorkspace";
 import { PackWindows } from "../../../apps/web/src/components/PackWindows";
+import { StemBundleUpload } from "../../../apps/web/src/components/StemBundleUpload";
 import { Workspace } from "@craft/ui";
 import type { Pack } from "../../../apps/web/src/services/packs";
 
@@ -29,6 +30,10 @@ const pack: Pack = {
 const artists = [{ id: "artist", name: "Amber" }];
 const editorProps = { pack, dubs: [dub], artists, onSaved: vi.fn(), onClose: vi.fn(), onCommunityChange: vi.fn().mockResolvedValue(undefined) };
 const playback = { nowPlayingId: null, isPlaying: false, currentTime: 0, duration: 0, volume: 0.7, playbackError: null };
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+});
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 it.each(["stems-presets", "dub", "vocal"] as const)("scopes the owned %s workspace and creates that pack type", async (mediaKind) => {
@@ -55,6 +60,31 @@ it.each(["stems-presets", "dub", "vocal"] as const)("scopes the owned %s workspa
 });
 
 describe("Pack editor", () => {
+  it.each(["dub", "vocal"] as const)("creates a private %s draft and locks conversation delivery until publication", async (kind) => {
+    const privateDub = { ...dub, mediaKind: kind, distribution: "private" as const };
+    const draft = { ...pack, kind, distribution: "private" as const, licence: "Original works", items: [{ dub: privateDub }] };
+    const deliver = vi.fn(async () => {});
+    mocks.request.mockImplementation(async (path: string, method: string) => method === "GET" ? { packs: [] }
+      : { pack: path.endsWith("/publish") ? { ...draft, status: "published" } : draft });
+    const workspace = render(<PackWorkspace mediaKind={kind} username="amber" dubs={[privateDub]} artists={artists} buddies={[]} playback={playback}
+      create conversation={{ id: "group:studio", name: "Studio" }} onPrivatePublished={deliver}
+      onPlay={vi.fn()} onPlayAll={vi.fn()} onSeek={vi.fn()} onVolume={vi.fn()}
+      onDownloadDub={vi.fn()} onCommunityChange={vi.fn(async () => {})} />);
+    expect(await screen.findByLabelText("Pack type")).toBeDisabled();
+    expect(screen.queryByRole("combobox", { name: "Distribution" })).not.toBeInTheDocument();
+    expect(screen.getByText(/will be sent automatically to/)).toHaveTextContent("Studio");
+    expect(mocks.request).toHaveBeenCalledWith("/api/packs", "POST", expect.objectContaining({ kind, distribution: "private", aListPublic: false }));
+    workspace.unmount();
+    render(<PackEditor {...editorProps} pack={draft} dubs={[privateDub]} conversation={{ id: "group:studio", name: "Studio" }} onPrivatePublished={deliver} />);
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(screen.getByText("Draft saved.")).toBeVisible());
+    expect(deliver).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "3. Arrange & review" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publish and send" }));
+    await waitFor(() => expect(deliver).toHaveBeenCalledOnce());
+    expect(mocks.request).toHaveBeenCalledWith("/api/packs/pack", "PATCH", expect.objectContaining({ kind, distribution: "private", aListPublic: false }));
+  });
+
   it.each(["dub", "vocal"] as const)("uses the shared exclusive A-List audience for an unapproved artist's %s draft", async (kind) => {
     const empty = { ...pack, kind, licence: "Original works only", items: [] };
     mocks.request.mockResolvedValue({ pack: { ...empty, distribution: "alist" } });
@@ -66,6 +96,33 @@ describe("Pack editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(mocks.request).toHaveBeenCalledWith("/api/packs/pack", "PATCH",
       expect.objectContaining({ kind, distribution: "alist", aListPublic: false })));
+  });
+
+  it.each(["friend", "group:studio"])("uploads multiple stems and presets to %s with a locked destination and retryable delivery", async (recipient) => {
+    const bundle = { ...pack, kind: "stems-presets" as const, distribution: "private" as const, status: "published" as const };
+    const send = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    const create = vi.fn(), close = vi.fn(), saved = vi.fn();
+    mocks.request.mockResolvedValue({ pack: bundle });
+    mocks.upload.mockImplementation(async (file: File) => ({ uploadId: file.name }));
+    mocks.duration.mockResolvedValue(180);
+    render(<StemBundleUpload buddies={[{ id: "friend", userId: "user-ben", username: "ben", displayName: "Ben", presence: "online", genre: "", role: "", bio: "", groups: [] }]}
+      groups={[{ id: "group:studio", name: "Studio" }]} initialRecipient="unrelated" conversation={{ id: recipient, name: "Destination" }}
+      onSend={send} onCreateGroup={create} onClose={close} onSaved={saved} />);
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.getByText(/will be sent automatically to/)).toHaveTextContent("Destination");
+    fireEvent.change(screen.getByLabelText("Audio stems and preset ZIPs"), { target: {
+      files: [new File(["audio"], "stem.wav", { type: "audio/wav" }), new File(["preset"], "preset.zip", { type: "application/zip" })],
+    } });
+    fireEvent.click(screen.getByRole("button", { name: "Upload and send" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Saved privately, not sent.");
+    fireEvent.click(screen.getByRole("button", { name: "Retry sending" }));
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(send.mock.calls[0][0]).toBe(recipient);
+    expect(send.mock.calls[0]).toEqual(send.mock.calls[1]);
+    expect(mocks.upload).toHaveBeenCalledTimes(2);
+    expect(mocks.request).toHaveBeenCalledOnce();
+    expect(saved).toHaveBeenCalledOnce();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("switches the audience to Private when changing an empty Worldwide draft to Stems/Presets", async () => {

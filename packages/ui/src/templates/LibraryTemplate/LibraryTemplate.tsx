@@ -2,7 +2,7 @@ import { Disc3 } from "@craft/icons";
 import { useContext, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Badge } from "../../atoms/Badge/Badge";
-import { DubSearch, createEmptyDubSearchFilters } from "../../organisms/DubSearch/DubSearch";
+import { DubSearch, createEmptyDubSearchFilters, getDubSearchFilterCount } from "../../organisms/DubSearch/DubSearch";
 import { DubCardList, type DubCardListProps } from "../shared/DubCardList";
 import { DubSearchToolbar } from "../shared/DubSearchToolbar";
 import { CollectionHeaderContext } from "../shared/CollectionHeaderContext";
@@ -76,7 +76,9 @@ export function LibraryTemplate({ downloads, tracks, packs = [], activePackId, o
           <p>{vaultKind ? "Your downloaded and liked music, grouped into packs and standalone singles." : fullLibrary ? "Accessible singles and packs, including your uploads and music shared with you." : "Your downloaded music, grouped into packs and standalone singles."}</p></div>
         <Badge>{entries.length} {entries.length === 1 ? "release" : "releases"}</Badge>
       </section>
-      <DubSearchToolbar query={query}>
+      <DubSearchToolbar query={query}
+        activeCount={getDubSearchFilterCount(filters, allDistributions) + (query.trim() ? 1 : 0)}
+        error={invalidRange ? "Minimum values must be less than or equal to maximum values." : null}>
         {(onSearch) => <DubSearch mediaKind={vaultKind ?? (fullLibrary ? "all" : undefined)} showMediaKindFilter={fullLibrary && !vaultKind} query={query} onQueryChange={setQuery} filters={filters} onFiltersChange={setFilters} onSearch={onSearch}
           defaultDistributions={allDistributions} distributionHint={fullLibrary ? "Only music your account can access is included. Filtering never grants access." : "Filter your downloaded files by distribution."}
           fileTypes={[...new Set((tracks ?? collection.map(({ dub }) => dub)).map(dubFileType).filter(Boolean))].sort()}

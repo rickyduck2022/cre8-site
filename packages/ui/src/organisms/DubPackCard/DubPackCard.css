@@ -30,7 +30,7 @@
   display: grid;
   gap: 0.75rem;
   min-width: 0;
-  padding: 1rem;
+  padding: var(--inset-standard);
 }
 .dub-pack-card--current { border-color: var(--audio-active); }
 .pack-editor-actions { display: grid; gap: var(--spacing-3); min-width: 0; }
@@ -78,7 +78,7 @@
   .pack-identity { align-items: start; gap: 0.75rem; }
   .pack-identity h1 { font-size: 1.5rem; }
   .pack-identity .pack-badges { gap: 0.375rem; }
-  .dub-pack-card { padding: 0.75rem; }
+  .dub-pack-card { padding: var(--inset-standard); }
 }
 .share-pack__confirmation {
   display: flex;

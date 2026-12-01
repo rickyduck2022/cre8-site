@@ -7,6 +7,7 @@ import type { NotificationMessage } from "../../molecules/notificationTypes";
 import { SearchField } from "../../molecules/SearchField/SearchField";
 import { NotificationCenter } from "../NotificationCenter/NotificationCenter";
 import { ThemeToggle } from "../../molecules/ThemeToggle/ThemeToggle";
+import type { ActionDomain } from "../../types/domain";
 import "../Organisms.css";
 
 export interface AppHeaderProps {
@@ -16,6 +17,7 @@ export interface AppHeaderProps {
   variant?: "default" | "compact" | "mobile";
   onCreate?: () => void;
   createLabel?: string;
+  createActionDomain?: ActionDomain;
   onEditProfile?: () => void;
   onAccountSettings?: () => void;
   onLogout?: () => void;
@@ -45,6 +47,7 @@ export function AppHeader({
   brandDescriptor,
   onCreate,
   createLabel = "Share a dub",
+  createActionDomain,
   onEditProfile,
   onAccountSettings,
   onLogout,
@@ -118,6 +121,7 @@ export function AppHeader({
           pushSettings={pushSettings}
         />
         <Button
+          actionDomain={createActionDomain}
           aria-label={createLabel}
           compactOnMobile
           leadingIcon={<Upload aria-hidden="true" />}

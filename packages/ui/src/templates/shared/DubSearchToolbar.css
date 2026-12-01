@@ -29,25 +29,55 @@
     row-gap: 0;
   }
 
-  .latest-dubs-template > .page-intro,
-  .latest-dubs-template > .latest-dubs-template__title,
   .latest-dubs-template > .latest-dubs-template__priority,
-  .library-template > .page-intro {
-    margin-bottom: 1.25rem;
+  .collection-header .page-intro .eyebrow,
+  .collection-header .page-intro .vault-label,
+  .collection-header .page-intro p,
+  .collection-header .page-intro img,
+  .collection-header .page-intro .badge,
+  .collection-header .vault-collection-heading .vault-label,
+  .collection-header .vault-collection-heading__detail {
+    display: none;
   }
-
-  .latest-dubs-template:has(> .dub-search-toolbar--minimized) > .page-intro,
-  .latest-dubs-template:has(> .dub-search-toolbar--minimized) > .latest-dubs-template__title,
-  .latest-dubs-template:has(> .dub-search-toolbar--minimized) > .latest-dubs-template__priority,
-  .library-template:has(> .dub-search-toolbar--minimized) > .page-intro {
-    clip: rect(0, 0, 0, 0);
-    clip-path: inset(50%);
-    height: 1px;
+  .dashboard-template .collection-header {
+    align-items: center;
+    column-gap: var(--spacing-2);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+  .collection-header > .page-intro,
+  .collection-header > .latest-dubs-template__title,
+  .collection-header > .vault-collection-heading {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .collection-header h1 {
+    font-size: var(--type-size-heading);
     margin: 0;
-    overflow: hidden;
-    position: absolute;
-    white-space: nowrap;
-    width: 1px;
+    overflow-wrap: anywhere;
+  }
+  .collection-header > .vault-browse-controls,
+  .collection-header .dub-search-toolbar--vault {
+    display: contents;
+  }
+  .collection-header .dub-search-toolbar--vault > .dub-search-toolbar__content {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .collection-header .dub-search-toolbar--vault > .dub-search-toolbar__vault-toggle {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .collection-header .dub-search-toolbar__actions {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .dub-search-toolbar__actions > .button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    padding: var(--spacing-2);
   }
 
   .latest-dubs-template > .feed-list + .pagination,
@@ -56,17 +86,55 @@
   }
 
   .dub-search-toolbar {
-    background: var(--surface-canvas);
-    border-bottom: 1px solid var(--border-default);
-    box-shadow: 0 0.25rem 0.5rem rgb(0 0 0 / 45%), 0 0.75rem 2rem rgb(0 0 0 / 40%);
+    background: transparent;
+    border-bottom: 0;
+    box-shadow: none;
     margin-bottom: 0;
     margin-left: calc(-1 * var(--app-content-inline-padding, 1rem));
     margin-right: calc(-1 * var(--app-content-inline-padding, 1rem));
     padding: 0.5rem var(--app-content-inline-padding, 1rem);
   }
+  .collection-header > .stems-intro {
+    background: transparent;
+    border: 0;
+    padding: 0;
+  }
 
   .dub-search-toolbar__content {
     gap: 0.5rem;
+  }
+  .dashboard-template .dashboard-template__collection-header:has(.dub-search-toolbar__content:not([hidden])) {
+    background: var(--surface-canvas);
+    box-shadow: var(--shadow-floating);
+  }
+  .dub-search-toolbar--vault {
+    display: grid;
+    justify-items: end;
+  }
+  .dub-search-toolbar--vault > .dub-search-toolbar__content {
+    justify-self: stretch;
+    width: 100%;
+  }
+  .dub-search-toolbar--vault > .dub-search-toolbar__content:not([hidden]) {
+    background: var(--surface-canvas);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    box-sizing: border-box;
+    padding: var(--spacing-3);
+  }
+  .collection-header .dub-search-toolbar--vault > .dub-search-toolbar__content {
+    box-sizing: border-box;
+    max-height: min(30dvh, 15rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .dub-search-toolbar--vault > .dub-search-toolbar__content[hidden] { display: none; }
+  .dub-search-toolbar--vault > .dub-search-toolbar__vault-toggle {
+    display: inline-flex;
+    grid-row: 1;
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    padding: var(--spacing-2);
   }
 
   .dub-search-toolbar--minimized .feed-toolbar {

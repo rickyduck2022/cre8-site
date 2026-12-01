@@ -30,6 +30,15 @@ test("community PostgreSQL configuration never falls back to JSON or permissive 
   assert.throws(() => createCommunityPostgres({ connectionString: "postgres://localhost/production", name: valid.COMMUNITY_DATABASE_NAME }));
 });
 
+test("community metadata accepts legacy artist preferences and validates new persisted types", () => {
+  const state = createSeedState();
+  assert.doesNotThrow(() => validateCommunityState(state));
+  state.users[0].artistType = "vocalist";
+  assert.doesNotThrow(() => validateCommunityState(JSON.parse(JSON.stringify(state))));
+  state.users[0].artistType = "other";
+  assert.throws(() => validateCommunityState(state), /Invalid stored artist type/);
+});
+
 test("community import preserves hashes, source bytes and ordered domain records, and verifies media", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "cre8-community-import-"));
   t.after(() => rm(directory, { recursive: true, force: true }));

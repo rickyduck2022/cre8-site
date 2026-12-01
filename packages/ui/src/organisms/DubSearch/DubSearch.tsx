@@ -297,7 +297,7 @@ export function DubSearch({
             Clear search
           </Button>
         )}
-        <Button form={panelId} type="submit" disabled={invalidRange}>Apply filters</Button>
+        <Button actionDomain={mediaKind === "all" ? "general" : mediaKind} form={panelId} type="submit" disabled={invalidRange}>Apply filters</Button>
       </div>
     </>
   );
@@ -468,7 +468,7 @@ export function DubSearch({
         {showQuickStyles && <div className="dub-search__quick-tags" role="group" aria-label="Quick styles · match any">
           {quickStyles.map((tag) => {
             const selected = filters.tags.includes(tag);
-            return <Button key={tag} className="dub-search__chip" size="small" variant="tertiary"
+            return <Button actionDomain={mediaKind === "all" ? "general" : mediaKind} key={tag} className="dub-search__chip" size="small" variant="tertiary"
               aria-pressed={selected} leadingIcon={selected ? <X aria-hidden="true" /> : undefined}
               onClick={() => {
                 const tags = selected ? filters.tags.filter((item) => item !== tag) : [...filters.tags, tag];

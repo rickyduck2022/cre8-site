@@ -29,6 +29,13 @@ export const themeColors = {
 export type ThemeColors = typeof themeColors;
 
 export const semanticTokens = {
+  inset: {
+    compact: "var(--spacing-3)",
+    standard: "var(--spacing-4)",
+    "toolbar-block": "var(--spacing-3)",
+    "toolbar-inline": "var(--spacing-4)",
+    "page-inline": "clamp(var(--spacing-4), 3vw, var(--spacing-8))",
+  },
   tutorial: {
     "outline-gradient": "linear-gradient(120deg, var(--action-primary), var(--audio-dub-active), var(--audio-stems-presets-active), var(--audio-vocal-active), var(--action-primary))",
     "panel-outline-gradient": "linear-gradient(120deg, color-mix(in srgb, var(--action-primary) 40%, var(--surface-raised)), color-mix(in srgb, var(--audio-dub-active) 40%, var(--surface-raised)), color-mix(in srgb, var(--audio-stems-presets-active) 40%, var(--surface-raised)), color-mix(in srgb, var(--audio-vocal-active) 40%, var(--surface-raised)), color-mix(in srgb, var(--action-primary) 40%, var(--surface-raised)))",
@@ -41,6 +48,11 @@ export const semanticTokens = {
     frosted: "color-mix(in srgb, var(--surface-raised) 88%, transparent)",
   },
   overlay: { modal: "rgb(5 8 12 / 78%)", blur: "0.25rem" },
+  unread: {
+    surface: "color-mix(in srgb, var(--color-blue-500) 35%, var(--surface-raised))",
+    "surface-hover": "color-mix(in srgb, var(--color-blue-500) 45%, var(--surface-raised))",
+    border: "var(--color-blue-400)",
+  },
   border: {
     default: "var(--color-neutral-700)",
   },
@@ -105,6 +117,9 @@ export const semanticTokens = {
     "on-accent": "var(--color-neutral-950)",
   },
   action: {
+    dub: "var(--audio-dub-active)",
+    vocal: "var(--audio-vocal-active)",
+    "stems-presets": "var(--audio-stems-presets-active)",
     primary: "var(--color-orange-500)",
     "primary-hover": "var(--color-orange-400)",
     "primary-pressed": "var(--color-orange-600)",

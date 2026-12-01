@@ -4,9 +4,11 @@ import { Button } from "../../atoms/Button/Button";
 import { DubManagementActions } from "../DubManagementActions/DubManagementActions";
 import { useMobileLayout } from "../../utils/useMobileLayout";
 import { Modal } from "../../organisms/Modal/Modal";
+import type { MediaKind } from "../../types/domain";
 import "./DubActionsMenu.css";
 
 export interface DubActionsMenuProps {
+  mediaKind?: MediaKind;
   title: string;
   onEdit: () => void;
   onDelete: () => void;
@@ -14,7 +16,7 @@ export interface DubActionsMenuProps {
   onAddToPack?: () => void;
 }
 
-export function DubActionsMenu({ title, onEdit, onDelete, onAddToPack, iconOnly = false }: DubActionsMenuProps) {
+export function DubActionsMenu({ title, mediaKind, onEdit, onDelete, onAddToPack, iconOnly = false }: DubActionsMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const actionsId = useId();
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -46,6 +48,7 @@ export function DubActionsMenu({ title, onEdit, onDelete, onAddToPack, iconOnly 
     <>
     {onAddToPack && <Button variant="tertiary" size="small" onClick={() => { setIsOpen(false); onAddToPack(); }}>Add to pack</Button>}
     <DubManagementActions
+      mediaKind={mediaKind}
       onDelete={() => {
         setIsOpen(false);
         onDelete();

@@ -51,6 +51,49 @@ async function serverFixture(t, data = fixture()) {
   return { request, json, login, pushes, base, stored: () => JSON.parse(readFileSync(dataPath, "utf8")) };
 }
 
+test("history search finds older direct/group messages without exposing other users, unsent or inaccessible media", async (t) => {
+  const data = fixture();
+  const oldMessages = [
+    { id: "first", sender: "them", text: "Needle first", sentAt: "2026-01-01T10:00:00Z" },
+    { id: "second", sender: "them", text: "Needle second", sentAt: "2026-01-01T11:00:00Z" },
+    ...Array.from({ length: 35 }, (_, index) => ({ id: `recent-${index}`, sender: "them", text: "Recent message", sentAt: "2026-11-17T12:00:00Z" })),
+    { id: "unsent", sender: "them", text: "Deleted-only", unsent: true, sentAt: "2026-11-17T13:00:00Z" },
+    { id: "hidden", sender: "them", text: "Hidden-only", dubId: "missing-dub", sentAt: "2026-11-17T14:00:00Z" },
+  ];
+  data.conversations = [
+    { id: "direct-search", ownerId: "user-meladee", buddyId: "friend-user-holik", messages: oldMessages },
+    { id: "private-search", ownerId: "user-holik", buddyId: "private-friend", messages: [
+      { id: "private", sender: "them", text: "Private-only", sentAt: "2026-11-17T12:00:00Z" },
+    ] },
+  ];
+  data.friendships.push({ id: "private-friend", ownerId: "user-holik", friendUserId: "user-meladee", groups: ["Friends"], unread: 0 });
+  const result = createGroup(data, data.users[0], { name: "Search group", userIds: ["user-holik", "person-0"] });
+  assert.ok(result.group);
+  result.group.messages = oldMessages.map((message, index) => ({ ...message, id: `group-${message.id}`, sequence: index + 1, senderId: "user-meladee" }));
+  result.group.nextSequence = result.group.messages.length + 1;
+  const api = await serverFixture(t, data);
+  const owner = await api.login("meladee");
+  const friend = await api.login("holik");
+  assert.equal((await api.request("", "/api/conversations/search?q=needle")).status, 401);
+  assert.equal((await api.request(owner, "/api/conversations/search?q=%20")).status, 400);
+  assert.equal((await api.request(owner, `/api/conversations/search?q=${"x".repeat(201)}`)).status, 400);
+  const searchResponse = await api.request(owner, "/api/conversations/search?q=%20NEEDLE%20");
+  assert.equal(searchResponse.status, 200);
+  assert.equal(searchResponse.headers.get("cache-control"), "private, no-store");
+  const matches = (await searchResponse.json()).matches;
+  assert.deepEqual(matches, [
+    { buddyId: "friend-user-holik", text: "Needle second", sentAt: "2026-01-01T11:00:00Z" },
+    { buddyId: `group:${result.group.id}`, text: "Needle second", sentAt: "2026-01-01T11:00:00Z" },
+  ]);
+  for (const query of ["private-only", "deleted-only", "hidden-only"]) {
+    assert.deepEqual((await api.json(owner, `/api/conversations/search?q=${query}`)).matches, []);
+  }
+  assert.deepEqual((await api.json(friend, "/api/conversations/search?q=needle")).matches, []);
+  const snapshot = await api.json(owner, "/api/community");
+  assert.ok(!snapshot.conversations.find((conversation) => conversation.buddyId === "friend-user-holik")
+    .messages.some((message) => message.text.includes("Needle")));
+});
+
 test("groups reserve exactly 20 places, reject stale invitations and migrate without changing direct chats", () => {
   const data = fixture();
   const user = data.users[0];

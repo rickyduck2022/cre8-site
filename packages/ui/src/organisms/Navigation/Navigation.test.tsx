@@ -5,6 +5,73 @@ import { Navigation } from "./Navigation";
 afterEach(cleanup);
 
 describe("Navigation", () => {
+  it("owns destination colours without treating an expanded noncurrent menu as selected", () => {
+    render(<Navigation domainActions activeItem="Saved Dubs" sections={[
+      { label: "Dubs", mediaKind: "dub", items: [{ label: "Saved Dubs", mediaKind: "dub", variant: "vaults", icon: <span /> }] },
+      { label: "Vocals", mediaKind: "vocal", items: [{ label: "Vocals", mediaKind: "vocal", icon: <span /> }] },
+      { items: [{ label: "Messenger", icon: <span /> }] },
+    ]} />);
+    const dubs = screen.getByRole("button", { name: "Dubs menu" });
+    const vocals = screen.getByRole("button", { name: "Vocals menu" });
+    expect(screen.getByRole("link", { name: "Saved Dubs" })).toHaveAttribute("data-action-domain", "dub");
+    expect(screen.getByRole("link", { name: "Messenger" })).toHaveAttribute("data-action-domain", "general");
+    fireEvent.click(vocals);
+    expect(vocals).toHaveAttribute("aria-expanded", "true");
+    expect(vocals).not.toHaveAttribute("data-current");
+    expect(dubs).toHaveAttribute("data-current", "true");
+    expect(dubs).toHaveAttribute("aria-expanded", "false");
+  });
+  it("keeps the current media header identified when collapsed, without marking other headers or nested links", () => {
+    const sections = [
+      { label: "Dubs", mediaKind: "dub" as const, items: [{ label: "Dub Vault", href: "#dubs", icon: <span /> }] },
+      { label: "Vocals", mediaKind: "vocal" as const, items: [{ label: "Vocal Vault", href: "#vocals", icon: <span /> }] },
+      { items: [], directLink: { label: "Stems/Presets", href: "#stems-presets", mediaKind: "stems-presets" as const, icon: <span /> } },
+      { items: [{ label: "Messenger", href: "#messenger", variant: "primary" as const, icon: <span /> }] },
+    ];
+    const view = render(<Navigation sections={sections} activeItem="Dub Vault" />);
+    const dubs = screen.getByRole("button", { name: "Dubs menu" });
+    const vocals = screen.getByRole("button", { name: "Vocals menu" });
+    for (const control of [dubs, vocals, screen.getByRole("link", { name: "Stems/Presets" }), screen.getByRole("link", { name: "Messenger" })]) {
+      expect(control).toHaveClass("navigation__top-item");
+    }
+    expect(dubs).toHaveAttribute("data-current", "true");
+    expect(vocals).not.toHaveAttribute("data-current");
+    expect(screen.getByRole("link", { name: "Dub Vault" })).not.toHaveClass("navigation__top-item");
+    fireEvent.click(dubs);
+    expect(dubs).toHaveAttribute("aria-expanded", "false");
+    expect(dubs).toHaveAttribute("data-current", "true");
+    view.rerender(<Navigation sections={sections} activeItem="Messenger" />);
+    expect(dubs).not.toHaveAttribute("data-current");
+    expect(screen.getByRole("link", { name: "Messenger" })).toHaveAttribute("aria-current", "page");
+  });
+  it("keeps primary links available with their unread badge and current-page state", () => {
+    const sections = [{ items: [{ label: "Messenger", href: "#messenger", icon: <span />, variant: "primary" as const, badge: "3" }] }];
+    const view = render(<Navigation sections={sections} activeItem="Dub Vault" />);
+    const link = screen.getByRole("link", { name: "Messenger" });
+    expect(link).toHaveClass("navigation__item--primary");
+    expect(link).toHaveTextContent("3");
+    expect(link).toHaveAttribute("href", "#messenger");
+    expect(link).not.toHaveAttribute("aria-current");
+    view.rerender(<Navigation sections={sections} activeItem="Messenger" />);
+    expect(screen.getByRole("link", { name: "Messenger", current: "page" })).toBe(link);
+  });
+  it("retains accessible names and hover labels for compact media, upload and direct-link controls", () => {
+    render(<Navigation activeItem="Dub Vault" sections={[
+      { label: "Dubs", mediaKind: "dub", icon: <span />, items: [
+        { label: "Dub Vault", displayLabel: "Explore vault", href: "#dubs", icon: <span />, badge: "12" },
+      ], action: { label: "Upload dub", displayLabel: "Upload", icon: <span />, onClick: () => {} } },
+      { items: [], directLink: { label: "Stems/Presets", icon: <span />, href: "#stems-presets", mediaKind: "stems-presets" } },
+      { items: [{ label: "Messenger", href: "#messenger", icon: <span />, badge: "3" }] },
+    ]} />);
+    expect(screen.getByRole("button", { name: "Dubs menu" })).toHaveAttribute("title", "Dubs menu");
+    expect(screen.getByRole("button", { name: "Upload dub" })).toHaveAttribute("title", "Upload dub");
+    expect(screen.getByRole("link", { name: "Dub Vault", current: "page" })).toHaveAttribute("title", "Dub Vault");
+    expect(screen.getByRole("link", { name: "Stems/Presets" })).toHaveAttribute("title", "Stems/Presets");
+    expect(screen.getByRole("link", { name: "Messenger" })).toHaveAttribute("title", "Messenger");
+    fireEvent.click(screen.getByRole("button", { name: "Dubs menu" }));
+    expect(screen.queryByRole("button", { name: "Upload dub" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Dub Vault" })).not.toBeInTheDocument();
+  });
   it("auto-opens the media parent for uploaded and personal-vault destinations without extra parent groups", () => {
     const sections = [
       { label: "Dubs", mediaKind: "dub" as const, items: [{ label: "My Uploaded Dubs", href: "#my-dubs", icon: <span />, mediaKind: "dub" as const }] },
@@ -15,21 +82,22 @@ describe("Navigation", () => {
     expect(screen.getByRole("link", { name: "My Uploaded Dubs", current: "page" })).toBeVisible();
     app.rerender(<Navigation sections={sections} activeItem="My Stems/Presets Vault" />);
     expect(screen.getByRole("button", { name: "Dubs menu" })).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByRole("button", { name: "Samples menu" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Stems/Presets menu" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("link", { name: "My Stems/Presets Vault", current: "page" })).toHaveClass("navigation__item--vaults");
   });
   it("opens only one media menu at a time and reveals a newly active destination", () => {
     const sections = (["dub", "stems-presets", "vocal"] as const).map((mediaKind) => ({
-      label: `${mediaKind}s`, mediaKind, items: [{ label: `${mediaKind} vault`, href: `#${mediaKind}`, icon: <span /> }],
+      label: mediaKind === "stems-presets" ? "Stems/Presets" : `${mediaKind}s`,
+      mediaKind, items: [{ label: `${mediaKind} vault`, href: `#${mediaKind}`, icon: <span /> }],
     }));
     const app = render(<Navigation sections={sections} activeItem="dub vault" />);
     expect(screen.getByRole("button", { name: "dubs menu" })).toHaveAttribute("aria-expanded", "true");
-    const samples = screen.getByRole("button", { name: "samples menu" });
+    const samples = screen.getByRole("button", { name: "Stems/Presets menu" });
     expect(samples).toHaveAttribute("aria-expanded", "false");
     expect(samples).toHaveClass("button--audio", "media-kind--stems-presets");
-    expect(screen.queryByRole("link", { name: "sample vault" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "stems-presets vault" })).not.toBeInTheDocument();
     fireEvent.click(samples);
-    expect(screen.getByRole("link", { name: "sample vault" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "stems-presets vault" })).toBeVisible();
     expect(screen.getByRole("button", { name: "dubs menu" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("link", { name: "dub vault" })).not.toBeInTheDocument();
     const vocals = screen.getByRole("button", { name: "vocals menu" });
@@ -40,8 +108,8 @@ describe("Navigation", () => {
     expect(screen.queryByRole("link", { name: "vocal vault" })).not.toBeInTheDocument();
     fireEvent.click(samples);
     fireEvent.click(screen.getByRole("button", { name: "dubs menu" }));
-    app.rerender(<Navigation sections={sections} activeItem="sample vault" />);
-    expect(screen.getByRole("link", { name: "sample vault", current: "page" })).toBeVisible();
+    app.rerender(<Navigation sections={sections} activeItem="stems-presets vault" />);
+    expect(screen.getByRole("link", { name: "stems-presets vault", current: "page" })).toBeVisible();
     expect(screen.getByRole("button", { name: "dubs menu" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: "vocals menu" })).toHaveAttribute("aria-expanded", "false");
   });

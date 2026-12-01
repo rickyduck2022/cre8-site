@@ -5,6 +5,19 @@ import { expect, it } from "vitest";
 const theme = readFileSync(resolve("..", "tokens", "src", "theme.css"), "utf8");
 const palette = readFileSync(resolve("src", "foundations", "MediaPalette.css"), "utf8");
 const tokens = JSON.parse(readFileSync(resolve("..", "tokens", "src", "tokens.json"), "utf8"));
+it("keeps canonical action subjects synchronized and independent of audience overrides", () => {
+  const typescript = readFileSync(resolve("..", "tokens", "src", "index.ts"), "utf8");
+  const distribution = readFileSync(resolve("src", "foundations", "DistributionSurfaces.css"), "utf8");
+  for (const kind of ["dub", "vocal", "stems-presets"]) {
+    const value = `var(--audio-${kind}-active)`;
+    expect(tokens.semantic.action[kind]).toBe(value);
+    expect(theme).toContain(`--action-${kind}: ${value};`);
+    expect(typescript).toContain(`"${value}"`);
+    expect(palette).toContain(`[data-action-domain="${kind}"] { --action-domain-accent: var(--action-${kind}); }`);
+  }
+  expect(distribution).not.toMatch(/--(?:media-accent|audio-active|focus-ring):/);
+  expect(distribution).toContain("border-color: var(--release-alist-accent)");
+});
 it("resolves idle volume tint on each player so nested media, audience and theme overrides are respected", () => {
   const player = palette.match(/\.audio-player\s*\{([^}]+)\}/)?.[1];
   expect(player).toContain(`--audio-volume-idle: ${tokens.semantic.audio["volume-idle"]};`);

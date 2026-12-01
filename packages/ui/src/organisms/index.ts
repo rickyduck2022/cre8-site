@@ -1,6 +1,7 @@
 export * from "./AppHeader/AppHeader";
 export * from "./AudioPlayer/AudioPlayer";
 export * from "./CommunityPanel/CommunityPanel";
+export * from "./GroupInvitationCard/GroupInvitationCard";
 export * from "./CrateManager/CrateManager";
 export * from "./DubPost/DubPost";
 export * from "./DubCard/DubCard";

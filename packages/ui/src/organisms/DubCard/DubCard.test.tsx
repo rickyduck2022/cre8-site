@@ -120,10 +120,10 @@ describe("DubCard actions", () => {
       const player = Array.from(mobile.cssRules).find(
         (rule) => rule instanceof CSSStyleRule && rule.selectorText === ".dub-card .organism-card.audio-player",
       ) as CSSStyleRule;
-      expect(base.style.getPropertyValue("padding-left")).toBe("0.75rem");
-      expect(base.style.getPropertyValue("padding-right")).toBe("0.75rem");
-      expect(player.style.getPropertyValue("padding-top")).toBe("0.75rem");
-      expect(player.style.getPropertyValue("padding-bottom")).toBe("0.75rem");
+      expect(base.style.getPropertyValue("padding-left")).toBe("var(--inset-compact)");
+      expect(base.style.getPropertyValue("padding-right")).toBe("var(--inset-compact)");
+      expect(player.style.getPropertyValue("padding-top")).toBe("var(--inset-compact)");
+      expect(player.style.getPropertyValue("padding-bottom")).toBe("var(--inset-compact)");
     } finally {
       style.remove();
     }

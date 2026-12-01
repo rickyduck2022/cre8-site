@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AudioLines, ChevronRight, Search } from "@craft/icons";
 import { Badge } from "../../atoms/Badge/Badge";
 import { Button } from "../../atoms/Button/Button";
@@ -13,6 +14,8 @@ import type { MediaKind } from "../../types/domain";
 import { matchesOwnedFile, type DubSearchFilters } from "../../utils/collectionFilters";
 import { createEmptyDubSearchFilters, getDubSearchFilterCount } from "../../organisms/DubSearch/DubSearch";
 import { getMediaCollectionEntries, matchesCollectionPack } from "../../utils/mediaCollection";
+import { CollectionHeaderContext } from "../shared/CollectionHeaderContext";
+import { DubSearchToolbar } from "../shared/DubSearchToolbar";
 import "../CommunityPageTemplates.css";
 import "./MyDubsTemplate.css";
 
@@ -20,6 +23,7 @@ export interface MyDubsTemplateProps {
   mediaKind?: MediaKind | "all";
   title?: string;
   collectionSearch?: { query: string; filters: DubSearchFilters; onClear: () => void };
+  searchControls?: ReactNode;
   packs?: DubPack[];
   onCollectionCountChange?: (count: number) => void;
   collectionLoading?: boolean;
@@ -59,6 +63,7 @@ export function MyDubsTemplate({
   mediaKind,
   title = mediaKind === "vocal" ? "Your Vocals" : mediaKind === "stems-presets" ? "Your Stems/Presets" : "My Dubs",
   collectionSearch,
+  searchControls,
   packs = [],
   onCollectionCountChange,
   collectionLoading = false,
@@ -101,6 +106,7 @@ export function MyDubsTemplate({
   const countNoun = "release";
   const uploadLabel = isVocal ? "Share a vocal" : isStemsPresets ? "Create Stems/Presets Bundle" : "Share a dub";
   const [query, setQuery] = useState("");
+  const headerTarget = useContext(CollectionHeaderContext);
   const statisticsRefs = useRef(new Map<string, HTMLDetailsElement>());
   const allAudiencesFilters = useMemo(() => ({
     ...createEmptyDubSearchFilters(),
@@ -136,8 +142,14 @@ export function MyDubsTemplate({
     details.querySelector<HTMLElement>(".dub-statistics__access")?.focus();
   };
 
-  return (
-    <div className="my-dubs-template">
+  const searchField = !collectionSearch && <SearchField
+    aria-label={isAll ? "Search your uploads" : isVocal ? "Search your vocals" : isStemsPresets ? "Search your Stems/Presets" : title === "My Dubs" ? "Search my dubs" : "Search your dubs"}
+    onChange={(event) => setQuery(event.currentTarget.value)}
+    placeholder="Search your tracks, tags, or genres"
+    value={query}
+  />;
+  const collectionHeader = (
+    <>
       <section className="page-intro">
         <div>
           <span className="eyebrow">YOUR STUDIO</span>
@@ -146,18 +158,20 @@ export function MyDubsTemplate({
         </div>
         <div className="my-dubs-template__intro-actions">
           <Badge dot variant="audio">{count} {countNoun}{count === 1 ? "" : "s"}</Badge>
-          {onShareDub && <Button aria-label={uploadLabel} hideLabelOnMobile leadingIcon={<ShareDubIcon desktopIcon={<AudioLines />} />} onClick={onShareDub}>
+          {onShareDub && <Button actionDomain={isAll ? "general" : mediaKind} aria-label={uploadLabel} hideLabelOnMobile leadingIcon={<ShareDubIcon desktopIcon={<AudioLines />} />} onClick={onShareDub}>
             {uploadLabel}
           </Button>}
         </div>
       </section>
 
-      {!collectionSearch && <SearchField
-        aria-label={isAll ? "Search your uploads" : isVocal ? "Search your vocals" : isStemsPresets ? "Search your Stems/Presets" : title === "My Dubs" ? "Search my dubs" : "Search your dubs"}
-        onChange={(event) => setQuery(event.currentTarget.value)}
-        placeholder="Search your tracks, tags, or genres"
-        value={query}
-      />}
+      {searchControls ?? (headerTarget && searchField
+        ? <DubSearchToolbar query={query} compactVault>{() => searchField}</DubSearchToolbar>
+        : searchField)}
+    </>
+  );
+  return (
+    <div className="my-dubs-template">
+      {headerTarget ? createPortal(<div className="my-dubs-template collection-header">{collectionHeader}</div>, headerTarget) : collectionHeader}
       {collectionLoading && <p role="status">Loading your packs...</p>}
       {collectionError && <div role="alert"><p>Some packs may be missing because the full pack list could not be loaded: {collectionError}</p>
         <Button variant="secondary" onClick={onRetryCollection}>Retry loading packs</Button></div>}
@@ -220,7 +234,7 @@ export function MyDubsTemplate({
             {collectionSearch && searchActive && <Button variant="secondary" onClick={collectionSearch.onClear}>
               {isAllUploads ? "Show all releases" : "Show all uploads"}
             </Button>}
-            {!dubs.length && onShareDub && <Button aria-label={uploadLabel} hideLabelOnMobile leadingIcon={<ShareDubIcon desktopIcon={<AudioLines />} />} onClick={onShareDub}>{uploadLabel}</Button>}
+            {!dubs.length && onShareDub && <Button actionDomain={isAll ? "general" : mediaKind} aria-label={uploadLabel} hideLabelOnMobile leadingIcon={<ShareDubIcon desktopIcon={<AudioLines />} />} onClick={onShareDub}>{uploadLabel}</Button>}
           </div>
         )}
         </div>

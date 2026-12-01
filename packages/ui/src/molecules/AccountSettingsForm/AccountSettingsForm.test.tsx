@@ -4,7 +4,7 @@ import { AccountSettingsForm } from "./AccountSettingsForm";
 import type { AccountDetails } from "../../types/domain";
 
 afterEach(cleanup);
-const account: AccountDetails = { email: "old@example.test", pendingEmail: null, emailVerified: true, isArtist: false, canUpload: false, canOptOut: true };
+const account: AccountDetails = { email: "old@example.test", pendingEmail: null, emailVerified: true, isArtist: false, artistType: null, canUpload: false, canOptOut: true };
 
 it("keeps a verified recovery address while password-confirming a private email change", async () => {
   const update = vi.fn(async () => undefined);
@@ -38,7 +38,7 @@ it("opts into artist access separately from role copy and preserves a rejected p
   expect(screen.getByRole("button", { name: "I'm an artist" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "I'm an artist" }));
   expect(await screen.findByRole("status")).toHaveTextContent("Artist access enabled.");
-  expect(update).toHaveBeenLastCalledWith({ isArtist: true });
+  expect(update).toHaveBeenLastCalledWith({ isArtist: true, artistType: "producer" });
 });
 
 it("blocks opting out while owning tracks or packs, including drafts", () => {
@@ -69,4 +69,18 @@ it("serializes account actions and disables editing while a request is pending",
   expect(update).toHaveBeenCalledTimes(1);
   resolve();
   await waitFor(() => expect(busy).toHaveBeenLastCalledWith(false));
+});
+
+it("saves a selected type explicitly, retains a failed choice and leaves onboarding restart to the caller", async () => {
+  const update = vi.fn().mockRejectedValueOnce(new Error("Type could not be saved")).mockResolvedValueOnce(undefined);
+  render(<AccountSettingsForm account={{ ...account, isArtist: true, artistType: "producer", canUpload: true }} onUpdate={update} onResend={vi.fn()} />);
+  expect(screen.getByRole("radio", { name: "Producer" })).toBeChecked();
+  fireEvent.click(screen.getByRole("radio", { name: "Vocalist" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save artist type" }));
+  expect(screen.getByRole("radio", { name: "Vocalist" })).toBeDisabled();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Type could not be saved");
+  expect(screen.getByRole("radio", { name: "Vocalist" })).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "Save artist type" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Your public role is now Vocalist");
+  expect(update).toHaveBeenLastCalledWith({ artistType: "vocalist" });
 });

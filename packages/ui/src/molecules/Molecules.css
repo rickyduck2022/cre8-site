@@ -177,6 +177,55 @@
   min-height: 2.75rem;
 }
 
+.account-form__artist {
+  background: var(--action-domain-surface);
+  border: 1px solid var(--action-domain-border);
+  color: var(--text-primary);
+  display: grid;
+  gap: var(--spacing-2);
+  padding: var(--inset-standard);
+}
+
+.account-form__artist[data-selected="true"] {
+  border-color: var(--action-domain-accent);
+}
+
+.account-form__artist .account-form__choice {
+  cursor: pointer;
+  gap: var(--spacing-3);
+}
+
+.account-form__artist > .account-form__choice strong {
+  font-size: var(--type-size-title);
+  line-height: var(--type-leading-tight);
+}
+
+.account-form__artist p {
+  color: var(--text-secondary);
+  font-size: var(--type-size-body);
+  line-height: var(--type-leading-body);
+  margin: 0;
+}
+
+.artist-type-selector {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.artist-type-selector legend {
+  font-size: var(--type-size-body);
+  font-weight: 600;
+  margin-bottom: var(--spacing-2);
+}
+
+.artist-type-selector__choices {
+  display: grid;
+  gap: var(--spacing-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
 .account-form .button {
   min-height: 2.75rem;
 }

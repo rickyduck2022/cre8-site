@@ -65,7 +65,7 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
         <AudioPlayer
           {...playback}
           onClose={undefined}
-          className={`app-player${layout.collapsed ? " app-player--collapsed" : ""}${mobileEdgeDock ? " app-player--edge-collapsed" : ""}`}
+          className={`app-player${layout.desktop ? " app-player--desktop-full" : ""}${layout.collapsed ? " app-player--collapsed" : ""}${mobileEdgeDock ? " app-player--edge-collapsed" : ""}`}
           colorVariant="controller"
           mediaKind={pack?.kind ?? track.mediaKind}
           contextLabel={`Global player · ${playing ? "Now playing" : "Playback paused"}`}
@@ -83,18 +83,13 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
             onKeyDown={floating.onKeyDown}
           ><MoveSolid aria-hidden="true" size={20} /></PlayerTab>}
           minimized={layout.isMinimized}
-          positionMenu={layout.simple ? <>
+          positionMenu={layout.desktop ? undefined : layout.simple ? <>
             <PlayerTab aria-label={layout.collapsed ? "Expand audio player" : "Collapse audio player"} aria-expanded={!layout.collapsed}
               leadingIcon={layout.collapsed ? <WindowRestore /> : <WindowMinimize />} onClick={() => layout.changeMinimized(!layout.collapsed)} />
             <PlayerTab aria-label={layout.isFullscreen ? "Return player to footer" : "Fullscreen audio player"}
               leadingIcon={layout.isFullscreen ? <WindowRestore /> : <WindowMaximize />}
               onClick={() => layout.selectPosition(layout.isFullscreen ? "footer" : "fullscreen")} />
-          </> : layout.desktop ? <PlayerTab
-            aria-label={layout.collapsed ? "Expand audio player" : "Collapse audio player"}
-            aria-expanded={!layout.collapsed}
-            leadingIcon={layout.collapsed ? <WindowRestore /> : <WindowMinimize />}
-            onClick={() => layout.changeMinimized(!layout.collapsed)}
-          /> : <PlayerPositionMenu
+          </> : <PlayerPositionMenu
             positions={layout.positions}
             current={layout.currentPosition}
             opacityControl={layout.opacityControl}
@@ -113,12 +108,12 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
           }}
           variant="full"
           endAction={(onShare || onDownload) && <div className="app-player__actions" role="group" aria-label="Share and download">
-            {onShare && <Button aria-label={`Share ${pack ? packTypeLabel(pack.kind) : track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"}: ${pack?.title ?? track.title}`}
+            {onShare && <Button actionDomain="general" aria-label={`Share ${pack ? packTypeLabel(pack.kind) : track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"}: ${pack?.title ?? track.title}`}
               title={pack ? `Share ${pack.kind === "stems-presets" ? "bundle" : "pack"} in Messenger` : `Share ${track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"} in Messenger`} leadingIcon={<MessageCircle aria-hidden="true" />}
-              size="small" variant="tertiary" onClick={onShare} />}
-            {onDownload && <Button aria-label={`Download ${pack ? packTypeLabel(pack.kind) : track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"}: ${pack?.title ?? track.title}`}
+              size="small" variant="primary" onClick={onShare} />}
+            {onDownload && <Button actionDomain={pack?.kind ?? track.mediaKind ?? "dub"} aria-label={`Download ${pack ? packTypeLabel(pack.kind) : track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"}: ${pack?.title ?? track.title}`}
               title={pack ? (pack.kind === "stems-presets" ? "Download Bundle" : "Download Pack") : `Download ${track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"}`} leadingIcon={<Download aria-hidden="true" />}
-              size="small" variant="tertiary" disabled={download.pending} loading={download.pending}
+              size="small" variant="primary" disabled={download.pending} loading={download.pending}
               onClick={() => void download.run(onDownload)} />}
           </div>}
           metadata={(download.error || ((layout.simple || !layout.desktop) && packPlaylist)) ? <>
@@ -132,11 +127,12 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
       {track && mobileEdgeDock && <div className={`app-player-edge-handle app-player-edge-handle--${mobileEdgeDock}`}>
         <Button
           aria-label={playing ? "Pause audio player" : "Play audio player"}
+          actionDomain={pack?.kind ?? track.mediaKind ?? "dub"}
           className="app-player-edge-handle__play"
           leadingIcon={playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
           onClick={() => onPlayChange?.(!playing)}
           size="small"
-          variant="tertiary"
+          variant="primary"
         />
         <Button
           aria-label={`Open audio player docked at ${mobileEdgeDock === "left-edge" ? "left" : "right"} edge`}

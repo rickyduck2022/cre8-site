@@ -12,7 +12,7 @@ import { storedZip } from "./zipStore.mjs";
 import { parseWindowWorkspace } from "./windowWorkspace.mjs";
 import { afterCommit, afterRollback, commitContext, respondAfterCommit } from "./commitEffects.mjs";
 import { prepareGroup, changeGroup, groupMember, groupSummary } from "./groupConversations.mjs";
-import { accountDetails, createAccountEmailService, normalizeEmail } from "./accountEmail.mjs";
+import { accountArtistType, accountDetails, createAccountEmailService, normalizeEmail, validArtistType } from "./accountEmail.mjs";
 import { migratePrivateSamples } from "./privateSamplesMigration.mjs";
 import { canonicalMediaKind, migrateStemsPresets } from "./stemsPresetsMigration.mjs";
 
@@ -223,6 +223,7 @@ export function normalizeCommunityData(data, mediaDirectory = defaultMediaDirect
   if (data.schemaVersion !== dataSchemaVersion) {
     throw new Error(`Unsupported community data schema version: ${data.schemaVersion}.`);
   }
+  for (const user of data.users) accountArtistType(user);
   for (const release of [...data.dubs, ...(data.packs ?? [])]) {
     if ((release.distribution === "alist" && release.aListPublic !== undefined && release.aListPublic !== false)
       || (release.draftAudience?.distribution === "alist" && release.draftAudience.aListPublic !== undefined && release.draftAudience.aListPublic !== false)) {
@@ -1601,6 +1602,11 @@ export function createApiServer({
           json(response, 400, { error: "Enter a valid email address and artist choice." });
           return;
         }
+        if (input.artistType != null && (!validArtistType(input.artistType) || input.isArtist !== true)) {
+          json(response, 400, { error: "Choose Producer or Vocalist when registering as an artist." });
+          return;
+        }
+        const artistType = input.isArtist === true ? input.artistType ?? "producer" : null;
         let signupInviteOwner;
         if (input.inviteToken !== undefined) {
           if (typeof input.inviteToken !== "string" || !/^[a-f0-9]{64}$/.test(input.inviteToken)) {
@@ -1670,10 +1676,11 @@ export function createApiServer({
           passwordHash: credentials.hash,
           ...(email ? { email } : {}),
           isArtist: input.isArtist === true, legacyUploadAccess: false, credentialVersion: 0,
+          artistType,
           ...(signupInviteOwner ? { signupInviteOwnerId: signupInviteOwner.id } : {}),
           presence: "online",
           genre: genres.join(", ") || "Drum & Bass",
-          role: input.isArtist === true ? "DJ / Producer" : "Member",
+          role: artistType === "vocalist" ? "Vocalist" : artistType === "producer" ? "Producer" : "Member",
           bio: "",
           links: [],
         };
@@ -1857,13 +1864,25 @@ export function createApiServer({
           limitMail(request, email, "verification");
           user.pendingEmail = email;
           enqueueMail(user, "verification", email);
-        } else if (typeof input.isArtist === "boolean") {
-          if (!input.isArtist && !accountDetails(data, user).canOptOut) {
+        } else if (typeof input.isArtist === "boolean" || input.artistType !== undefined) {
+          if (input.isArtist !== undefined && typeof input.isArtist !== "boolean") {
+            throw Object.assign(new Error("Provide a valid artist choice."), { status: 400 });
+          }
+          const nextIsArtist = input.isArtist ?? (user.isArtist === true);
+          if (input.artistType !== undefined && (!validArtistType(input.artistType) || !nextIsArtist)) {
+            throw Object.assign(new Error("Choose Producer or Vocalist with artist access enabled."), { status: 400 });
+          }
+          if (!nextIsArtist && !accountDetails(data, user).canOptOut) {
             throw Object.assign(new Error("Remove your tracks and packs, including drafts, before opting out."), { status: 409 });
           }
-          user.isArtist = input.isArtist;
-          if (user.isArtist && !data.artists.some((artist) => artist.userId === user.id)) {
-            data.artists.push({ id: randomUUID(), userId: user.id, name: user.displayName, genres: [], role: user.role });
+          const updateRole = input.artistType !== undefined || (nextIsArtist && !user.isArtist);
+          user.isArtist = nextIsArtist;
+          if (user.isArtist) {
+            user.artistType = input.artistType ?? accountArtistType(user) ?? "producer";
+            if (updateRole) user.role = user.artistType === "vocalist" ? "Vocalist" : "Producer";
+            const artist = data.artists.find((artist) => artist.userId === user.id);
+            if (!artist) data.artists.push({ id: randomUUID(), userId: user.id, name: user.displayName, genres: [], role: user.role });
+            else if (updateRole) artist.role = user.role;
           }
           persist();
         } else throw Object.assign(new Error("Provide an email or artist choice."), { status: 400 });
@@ -1906,6 +1925,31 @@ export function createApiServer({
       }
       if (!user) {
         json(response, 401, { error: "Sign in to continue." });
+        return;
+      }
+      if (route === "/api/conversations/search" && request.method === "GET") {
+        const query = (url.searchParams.get("q") ?? "").trim().toLocaleLowerCase();
+        if (!query || query.length > 200) {
+          json(response, 400, { error: "Search must contain between 1 and 200 characters." });
+          return;
+        }
+        const friendIds = new Set(data.friendships.filter((friend) => friend.ownerId === user.id).map((friend) => friend.id));
+        const histories = [
+          ...data.conversations.filter((conversation) => conversation.ownerId === user.id && friendIds.has(conversation.buddyId)),
+          ...data.groupConversations.filter((group) => groupMember(group, user.id))
+            .map((group) => ({ buddyId: `group:${group.id}`, messages: group.messages })),
+        ];
+        const matches = histories.flatMap(({ buddyId, messages }) => {
+          for (let index = messages.length - 1; index >= 0; index--) {
+            if (messages[index].unsent) continue;
+            const message = visibleMessage(data, user, messages[index]);
+            if (message.text.toLocaleLowerCase().includes(query)) {
+              return [{ buddyId, text: message.text, sentAt: message.sentAt }];
+            }
+          }
+          return [];
+        });
+        json(response, 200, { matches }, { "cache-control": "private, no-store" });
         return;
       }
       if (route === "/api/group-conversations" && request.method === "POST") {
