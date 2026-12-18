@@ -721,7 +721,7 @@ export function MessengerTemplate({
                 <SharePickerContainer id={shareMenuId} mobile={mobile} label={pickerLabel} onClose={() => setIsShareMenuOpen(false)}>
                   <div className="share-a-dub__toolbar">
                     <strong>{shareCategory === "stems" ? "Stems/Presets" : shareCategory === "vocals" ? "Your Vocals" : "Your Dubs"}</strong>
-                    {onUploadNew && <Button actionDomain={shareCategory === "stems" ? "stems-presets" : shareKind} size="small" variant="primary" leadingIcon={<Upload />}
+                    {onUploadNew && <Button actionDomain="general" size="small" variant="primary" leadingIcon={<Upload />}
                       onClick={() => {
                         if (onUploadNew(selectedBuddy.id, shareCategory === "stems" ? "stems-presets" : shareKind, sharingPacks ? "pack" : "single") !== false) setIsShareMenuOpen(false);
                       }}>Upload New</Button>}

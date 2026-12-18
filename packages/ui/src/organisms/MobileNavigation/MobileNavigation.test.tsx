@@ -48,12 +48,15 @@ describe("MobileNavigation", () => {
       { label: "Dubs", mediaKind: "dub", items: [
         { label: "Dub Vault", href: "#dubs", icon: <span /> },
         { label: "My Dub Vault", href: "#my-dub-vault", icon: <span />, badge: "4" },
-      ], action: { label: "Upload dub", displayLabel: "Upload", icon: <span />, onClick: upload } },
+      ], action: { label: "Upload dub", displayLabel: "Upload", actionDomain: "general", icon: <span />, onClick: upload } },
     ]} />);
     fireEvent.click(screen.getByRole("button", { name: "Dubs menu" }));
     const dialog = within(screen.getByRole("dialog", { name: "Dubs" }));
     expect(dialog.getByRole("link", { name: "My Dub Vault", current: "page" })).toHaveTextContent("4");
-    fireEvent.click(dialog.getByRole("button", { name: "Upload dub" }));
+    const uploadButton = dialog.getByRole("button", { name: "Upload dub" });
+    expect(uploadButton).toHaveAttribute("data-action-domain", "general");
+    expect(uploadButton).toHaveClass("button--primary");
+    fireEvent.click(uploadButton);
     expect(upload).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Dubs menu" }));

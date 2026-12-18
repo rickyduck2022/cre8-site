@@ -215,6 +215,7 @@ it.each([["dubs", "Dubs", "dub"], ["vocals", "Vocals", "vocal"]])("opens the con
   const nav = screen.getByRole("navigation", { name: "Main navigation" });
   const button = within(nav).getByRole("button", { name: `Upload ${kind}` });
   expect(button).toHaveClass("button--primary");
+  expect(button).toHaveAttribute("data-action-domain", "general");
   expect(button.parentElement?.lastElementChild).toBe(button);
   expect(within(nav).getByRole("button", { name: `${group} menu` })).toHaveAttribute("aria-expanded", "true");
   fireEvent.click(button);

@@ -867,6 +867,7 @@ describe("MessengerTemplate shared dubs", () => {
     expect(screen.queryByRole("button", { name: "Share Dub" })).not.toBeInTheDocument();
     const uploadButton = screen.getByRole("button", { name: "Upload New" });
     expect(uploadButton).toHaveClass("button--primary");
+    expect(uploadButton).toHaveAttribute("data-action-domain", "general");
     expect(uploadButton.querySelector("svg")).toBeInTheDocument();
     fireEvent.click(uploadButton);
     expect(onUploadNew).toHaveBeenCalledWith("friend-1", "dub", "single");

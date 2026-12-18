@@ -586,6 +586,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
     action: section.mediaKind === "dub" || section.mediaKind === "vocal" ? {
       label: section.mediaKind === "dub" ? "Upload dub" : "Upload vocal",
       displayLabel: "Upload",
+      actionDomain: "general" as const,
       icon: <Upload />,
       onClick: () => openSingleUpload(section.mediaKind === "vocal" ? "vocal" : "dub", true),
     } : undefined,
@@ -1544,7 +1545,6 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
           logoSrc={cre8LogoSrc}
           brandDescriptor="Dub Vault"
           createLabel="Upload"
-          createActionDomain={headerUploadKind ?? "general"}
           onCreate={() => headerUploadKind === "stems-presets"
             ? openStemUpload() : openSingleUpload(headerUploadKind ?? "dub", true)}
           onEditProfile={() => setIsProfileEditOpen(true)}
@@ -1828,7 +1828,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
               loading: ownedPacksLoading, error: ownedPacksError, onRetry: refreshOwnedPacks,
               onAddToPack: (dub) => openPackJourney(kind, dub), onRevokeGrant: revokeDubGrant,
               actions: <div className="owned-media__actions" role="group" aria-label={`${ownedMediaTitle} actions`}>
-                <Button actionDomain={kind} leadingIcon={<Upload />} onClick={() => openSingleUpload(kind)}>Add {isMyVocals ? "Vocal" : "Dub"}</Button>
+                <Button actionDomain="general" leadingIcon={<Upload />} onClick={() => openSingleUpload(kind)}>Add {isMyVocals ? "Vocal" : "Dub"}</Button>
                 <Button actionDomain={kind} variant="primary" leadingIcon={<Folder />} onClick={() => openPackJourney(kind)}>Add Pack</Button>
               </div>,
             }} />;
@@ -1837,7 +1837,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
           <section className="owned-media__create" aria-label={`Add to ${ownedMediaTitle}`}>
           <div className="owned-media__create-copy"><strong>{ownedMediaTitle}</strong><p>{isAllUploads ? "Your files, packs and drafts. Add music by choosing a media type and a single file or pack." : isMyStemsPresets ? "Upload stems and preset ZIPs together in a private bundle." : "Upload a single file or bring a release together as a pack."}</p></div>
           <div className="owned-media__actions" role="group" aria-label={`${ownedMediaTitle} actions`}>
-            <Button actionDomain={isAllUploads ? "general" : ownedMediaKind} leadingIcon={<Upload />} onClick={() => {
+            <Button actionDomain="general" leadingIcon={<Upload />} onClick={() => {
               if (isAllUploads) { openSingleUpload("dub", true); return; }
               if (isMyStemsPresets) openStemUpload();
               else openSingleUpload(isMyVocals ? "vocal" : "dub");

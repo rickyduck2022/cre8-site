@@ -298,7 +298,7 @@ it.each([
   window.history.replaceState(null, "", `/#${section}`);
   render(<App />);
   const action = screen.getByRole("button", { name: "Upload", exact: true });
-  expect(action).toHaveAttribute("data-action-domain", kind);
+  expect(action).toHaveAttribute("data-action-domain", "general");
   expect(action).toHaveClass("button--primary");
   fireEvent.click(action);
   if (kind === "stems-presets") {

@@ -13,6 +13,15 @@ const dub: Dub = {
 };
 
 describe("SharedWithMeTemplate", () => {
+  it("uses the primary orange domain for the desktop Stems upload action", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    render(<SharedWithMeTemplate mediaKind="stems-presets" dubs={[]} onUploadStems={vi.fn()}
+      onPlay={vi.fn()} onDownload={vi.fn()} onPlayPack={vi.fn()} onOpenPack={vi.fn()} />);
+    const upload = screen.getByRole("button", { name: "Upload Stems/Presets" });
+    expect(upload).toHaveAttribute("data-action-domain", "general");
+    expect(upload).toHaveClass("button--primary");
+  });
+
   it("keeps mobile Stems search and icon upload available on both tabs and filters owned bundles", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     const onUpload = vi.fn();
@@ -22,6 +31,7 @@ describe("SharedWithMeTemplate", () => {
     render(<SharedWithMeTemplate mediaKind="stems-presets" dubs={[]} ownedBundles={[pack, { ...pack, id: "other", title: "Day stems" }]}
       onUploadStems={onUpload} onPlay={vi.fn()} onDownload={vi.fn()} onPlayPack={vi.fn()} onOpenPack={vi.fn()} />);
     const upload = screen.getByRole("button", { name: "Upload Stems/Presets" });
+    expect(upload).toHaveAttribute("data-action-domain", "general");
     expect(upload.textContent).toBe("");
     fireEvent.click(upload);
     expect(onUpload).toHaveBeenCalledOnce();

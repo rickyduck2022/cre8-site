@@ -4,7 +4,7 @@ import { Button } from "../../atoms/Button/Button";
 import { Avatar } from "../../atoms/Avatar/Avatar";
 import { SectionLabel } from "../../atoms/SectionLabel/SectionLabel";
 import { Brand } from "../../molecules/Brand/Brand";
-import type { MediaKind } from "../../types/domain";
+import type { ActionDomain, MediaKind } from "../../types/domain";
 import "../../foundations/MediaPalette.css";
 import "../../foundations/NavigationPalette.css";
 import "../Organisms.css";
@@ -28,7 +28,7 @@ export interface NavigationSection {
   variant?: "alist";
   icon?: ReactNode;
   items: NavigationItem[];
-  action?: { label: string; displayLabel?: string; icon: ReactNode; onClick: () => void };
+  action?: { label: string; displayLabel?: string; actionDomain?: ActionDomain; icon: ReactNode; onClick: () => void };
   footer?: ReactNode;
 }
 
@@ -186,7 +186,7 @@ function NavigationSectionView({
           </a>
         ))}
         {section.action && <Button className="navigation__action" size="small" variant="primary"
-          actionDomain={domainActions ? section.mediaKind ?? "general" : undefined}
+          actionDomain={section.action.actionDomain ?? (domainActions ? section.mediaKind ?? "general" : undefined)}
           aria-label={section.action.label} title={section.action.label} leadingIcon={section.action.icon} onClick={section.action.onClick}>
           {section.action.displayLabel ?? section.action.label}
         </Button>}

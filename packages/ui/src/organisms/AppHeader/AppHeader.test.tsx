@@ -5,17 +5,15 @@ import { AppHeader } from "./AppHeader";
 afterEach(cleanup);
 
 describe("AppHeader", () => {
-  it("colours only the upload action with its explicit domain and retains its callback", () => {
+  it("keeps the upload action primary orange and retains its callback", () => {
     const onCreate = vi.fn();
-    const { rerender } = render(<AppHeader createLabel="Upload" createActionDomain="vocal" onCreate={onCreate} onMessages={vi.fn()} />);
+    render(<AppHeader createLabel="Upload" onCreate={onCreate} onMessages={vi.fn()} />);
     const upload = screen.getByRole("button", { name: "Upload", exact: true });
-    expect(upload).toHaveAttribute("data-action-domain", "vocal");
+    expect(upload).toHaveAttribute("data-action-domain", "general");
     expect(upload).toHaveClass("button--primary");
     expect(screen.getByRole("button", { name: "Messages" })).not.toHaveAttribute("data-action-domain");
     fireEvent.click(upload);
     expect(onCreate).toHaveBeenCalledOnce();
-    rerender(<AppHeader createLabel="Upload" createActionDomain="stems-presets" onCreate={onCreate} />);
-    expect(upload).toHaveAttribute("data-action-domain", "stems-presets");
   });
   it("keeps private Account settings separate from public Edit profile", () => {
     const settings = vi.fn();
