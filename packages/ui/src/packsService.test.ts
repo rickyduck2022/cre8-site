@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { downloadPack, packAudience, packFileCount, packHash, packRequest, PackSignInRequired, signInForPack } from "../../../apps/web/src/services/packs";
+import { downloadPack, packAudience, packDraftSaveError, packFileCount, packHash, packRequest, PackSignInRequired, signInForPack } from "../../../apps/web/src/services/packs";
 import { packTrackMetadata } from "../../../apps/web/src/components/PackTrackFields";
 import { returnToSharedDub } from "../../../apps/web/src/services/externalDubLinks";
 
@@ -20,6 +20,14 @@ it("shares metadata validation between uploads and existing-file editing", () =>
   expect(packTrackMetadata(values)).toEqual({ title: "Loop", artistId: "artist", bpm: 174, key: "F minor", tags: ["Jungle", "Liquid"] });
   expect(() => packTrackMetadata({ ...values, bpm: "174.5" })).toThrow("BPM must be between 1 and 300");
   expect(() => packTrackMetadata({ ...values, title: " " })).toThrow("Provide a title and artist.");
+});
+
+it("rejects completely empty draft saves while keeping title-only guidance distinct", () => {
+  expect(packDraftSaveError({ title: "   " }, [])).toMatch(/Empty drafts cannot be saved/);
+  expect(packDraftSaveError({ title: "" }, [])).toMatch(/Add a title and at least one file/);
+  expect(packDraftSaveError({ title: "  " }, ["one"])).toBe("Provide a pack title.");
+  expect(packDraftSaveError({ title: "Night sessions" }, [])).toBe("");
+  expect(packDraftSaveError({ title: "Night sessions" }, ["one"])).toBe("");
 });
 
 it("formats pack counts and audience consistently", () => {

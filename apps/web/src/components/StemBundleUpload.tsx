@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from "react";
-import { Button, Modal, PrivateDeliveryField, ProgressBar, packSize, privateDeliveryValid, type Buddy, type ConversationRecipient, type DubPack, type PrivateDeliverySelection } from "@craft/ui";
+import { Button, Dropzone, Modal, PrivateDeliveryField, ProgressBar, packSize, privateDeliveryValid, type Buddy, type ConversationRecipient, type DubPack, type PrivateDeliverySelection } from "@craft/ui";
 import { packRequest } from "../services/packs";
 import { readAudioDurationSeconds } from "../services/readAudioDuration";
 import { uploadFile } from "../services/uploadFile";
@@ -13,15 +13,16 @@ type Props = {
   onCreateGroup: (name: string, userIds: string[], pack: DubPack, requestId: string) => Promise<string | null | undefined>;
   onSaved: () => void;
   onClose: () => void;
+  initialFiles?: File[];
 };
 const megabyte = 1024 * 1024;
 const isZip = (file: File) => /\.zip$/i.test(file.name);
 const accept = ".wav,.mp3,.ogg,.m4a,.aac,.flac,.webm,.zip";
 
-export function StemBundleUpload({ buddies, groups, initialRecipient = "", onSend, onCreateGroup, onSaved, onClose, conversation }: Props) {
+export function StemBundleUpload({ buddies, groups, initialRecipient = "", onSend, onCreateGroup, onSaved, onClose, conversation, initialFiles }: Props) {
   const formId = useId();
-  const [files, setFiles] = useState<File[]>([]);
-  const [title, setTitle] = useState("");
+  const [files, setFiles] = useState<File[]>(() => initialFiles ?? []);
+  const [title, setTitle] = useState(() => initialFiles?.[0]?.name.replace(/\.[^.]+$/, "").slice(0, 100) ?? "");
   const [note, setNote] = useState("");
   const [existingGroup, setExistingGroup] = useState<string | null | undefined>(initialRecipient.startsWith("group:") ? initialRecipient : null);
   const [delivery, setDelivery] = useState<PrivateDeliverySelection>(initialRecipient && !initialRecipient.startsWith("group:")
@@ -120,20 +121,34 @@ export function StemBundleUpload({ buddies, groups, initialRecipient = "", onSen
       <p className="pack-notice"><strong>Private only.</strong> Save for yourself or send one bundle to a friend or group.</p>
       <fieldset className="pack-fields" disabled={pending || Boolean(saved)}>
         <legend className="sr-only">Bundle details</legend>
-        <label>Audio stems and preset ZIPs<input type="file" multiple accept={accept} onChange={(event) => {
-          const added = Array.from(event.currentTarget.files ?? []);
-          event.currentTarget.value = "";
-          if (!added.length) return;
-          const next = [...files, ...added];
-          if (added.some((file) => !file.size || !accept.split(",").some((ext) => file.name.toLowerCase().endsWith(ext)))) {
-            setError("Choose non-empty supported audio files or preset ZIPs."); return;
-          }
-          if (next.length > 50 || added.some((file) => file.size > 100 * megabyte) || next.reduce((sum, file) => sum + file.size, 0) > 500 * megabyte) {
-            setError("Choose up to 50 files, 100 MB each and 500 MB total."); return;
-          }
-          setFiles(next); setError("");
-          if (!title) setTitle(added[0].name.replace(/\.[^.]+$/, "").slice(0, 100) || "Stems/Presets");
-        }} /></label>
+        <Dropzone label="Drop audio stems or preset ZIPs to add them" hint="Or drag files here · up to 50 files, 100 MB each, 500 MB total"
+          accept={accept.split(",")} maxFiles={50} maxSizeBytes={100 * megabyte}
+          onFiles={(added) => {
+            if (!added.length) return;
+            const next = [...files, ...added];
+            if (added.some((file) => !file.size)) { setError("Choose non-empty supported audio files or preset ZIPs."); return; }
+            if (next.reduce((sum, file) => sum + file.size, 0) > 500 * megabyte) {
+              setError("Choose up to 50 files, 100 MB each and 500 MB total."); return;
+            }
+            setFiles(next); setError("");
+            if (!title) setTitle(added[0].name.replace(/\.[^.]+$/, "").slice(0, 100) || "Stems/Presets");
+          }}
+          showError={false} onIssues={(issues) => setError(issues.map((issue) => issue.message).join(" "))}>
+          <label>Audio stems and preset ZIPs<input type="file" multiple accept={accept} onChange={(event) => {
+            const added = Array.from(event.currentTarget.files ?? []);
+            event.currentTarget.value = "";
+            if (!added.length) return;
+            const next = [...files, ...added];
+            if (added.some((file) => !file.size || !accept.split(",").some((ext) => file.name.toLowerCase().endsWith(ext)))) {
+              setError("Choose non-empty supported audio files or preset ZIPs."); return;
+            }
+            if (next.length > 50 || added.some((file) => file.size > 100 * megabyte) || next.reduce((sum, file) => sum + file.size, 0) > 500 * megabyte) {
+              setError("Choose up to 50 files, 100 MB each and 500 MB total."); return;
+            }
+            setFiles(next); setError("");
+            if (!title) setTitle(added[0].name.replace(/\.[^.]+$/, "").slice(0, 100) || "Stems/Presets");
+          }} /></label>
+        </Dropzone>
         <p>Up to 50 files, 100 MB per file and 500 MB total.</p>
         {files.length > 0 && <ul className="stems-upload__files" aria-label="Selected files">{files.map((file, index) => <li key={index}>
           <div><strong>{file.name}</strong><small>{isZip(file) ? "Preset ZIP" : "Audio stem"} · {packSize(file.size)}</small></div>

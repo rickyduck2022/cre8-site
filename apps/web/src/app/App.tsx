@@ -70,6 +70,9 @@ import {
   canShareDub,
   SharedWithMeTemplate,
   shareDubToFriends,
+  partitionDroppedFiles,
+  AUDIO_ACCEPT,
+  MAX_AUDIO_BYTES,
   createEmptyDubSearchFilters,
   getDubSearchFilterCount,
   DubSearch,
@@ -390,6 +393,9 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
   const [memberSearchQuery, setMemberSearchQuery] = useState("");
   const { members: memberSearchResults, isSearching: isSearchingMembers } = useMemberSearch(memberSearchQuery);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [uploadSeedFile, setUploadSeedFile] = useState<File | null>(null);
+  const [stemSeedFiles, setStemSeedFiles] = useState<File[]>([]);
+  const [appDropActive, setAppDropActive] = useState(false);
   const [uploadChooser, setUploadChooser] = useState(false);
   const [stemUpload, setStemUpload] = useState<{ recipient: string; conversation?: ConversationRecipient } | null>(null);
   const [uploadChoiceKind, setUploadChoiceKind] = useState<MediaKind>("dub");
@@ -899,6 +905,81 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
       : openSingleUpload(kind, false, conversation);
   }
 
+  function dropFilesToConversation(conversationId: string, files: File[]) {
+    if (!conversationAvailable(conversationId)) {
+      notify("This conversation is no longer available for sharing.", "error");
+      return;
+    }
+    const name = conversationId.startsWith("group:") ? groups.find((group) => group.id === conversationId.slice(6))?.name
+      : state.buddies.find((buddy) => buddy.id === conversationId)?.displayName;
+    if (!name) {
+      notify("The conversation details could not be loaded. Try again.", "error");
+      return;
+    }
+    setUploadSeedFile(files[0]);
+    if (files.length > 1) notify("Only the first dropped file was attached. The upload form is open.", "info");
+    openSingleUpload("dub", false, { id: conversationId, name });
+  }
+
+  function handleAppDrop(files: File[]) {
+    const { accepted, issues } = partitionDroppedFiles(files, {
+      accept: AUDIO_ACCEPT.split(","), maxSizeBytes: MAX_AUDIO_BYTES,
+    });
+    if (issues.length) notify(issues.map((issue) => issue.message).join(" "), "error");
+    if (!accepted.length) return;
+    if (activeSection === "messenger" && chatBuddyId) {
+      dropFilesToConversation(chatBuddyId, accepted);
+    } else if (activeSection.includes("vocal")) {
+      setUploadSeedFile(accepted[0]);
+      if (accepted.length > 1) notify("Only the first dropped file was attached. The upload form is open.", "info");
+      openSingleUpload("vocal");
+    } else if (activeSection.includes("stems")) {
+      setStemSeedFiles(accepted);
+      openStemUpload();
+    } else {
+      setUploadSeedFile(accepted[0]);
+      if (accepted.length > 1) notify("Only the first dropped file was attached. The upload form is open.", "info");
+      openSingleUpload("dub");
+    }
+  }
+
+  useEffect(() => {
+    let depth = 0;
+    const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes("Files");
+    const onEnter = (event: DragEvent) => { if (hasFiles(event)) { depth += 1; setAppDropActive(true); } };
+    const onLeave = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      depth = Math.max(0, depth - 1);
+      if (!depth) setAppDropActive(false);
+    };
+    const onOver = (event: DragEvent) => { if (hasFiles(event)) event.preventDefault(); };
+    const onDrop = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      depth = 0;
+      setAppDropActive(false);
+      const files = Array.from(event.dataTransfer?.files ?? []);
+      if (files.length) handleAppDrop(files);
+    };
+    window.addEventListener("dragenter", onEnter);
+    window.addEventListener("dragleave", onLeave);
+    window.addEventListener("dragover", onOver);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragenter", onEnter);
+      window.removeEventListener("dragleave", onLeave);
+      window.removeEventListener("dragover", onOver);
+      window.removeEventListener("drop", onDrop);
+    };
+    // handleAppDrop reads the current section, conversation and member lists.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSection, chatBuddyId, state.buddies, groups]);
+
+  useEffect(() => {
+    if (!isUploadOpen) setUploadSeedFile(null);
+    if (!stemUpload) setStemSeedFiles([]);
+  }, [isUploadOpen, stemUpload]);
+
   function beginDubEdit(dub: Dub) {
     setEditingDub(dub);
   }
@@ -1307,6 +1388,8 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
       likedDubIds={state.likedDubIds} onPlayPack={playPack} onOpenPack={openPackWindow}
       onDownloadPack={handleDownloadPack} onSendPack={sendPackMessage}
       onUploadNew={openConversationUpload}
+      onDropFiles={dropFilesToConversation}
+      onDropError={(message) => notify(message, "error")}
       conversationNotice={renderDeliveryResults(undefined, buddyId)}
       activePackId={state.queuePackId} onActivateQueue={activatePackQueue}
       initialBuddyId={buddyId} navigationKey={conversationOnly ? 0 : chatNavigationKey}
@@ -1871,7 +1954,12 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
         })}
       </PackWindows>}
       {sharePack && <SharePackDialog key={sharePack.id} pack={sharePack}
-        buddies={state.buddies} onClose={() => setSharingPack(null)} onSend={sendPackMessage} />}
+        buddies={state.buddies} onClose={() => setSharingPack(null)} onSend={sendPackMessage}
+        onOpenChat={(buddyId) => { setSharingPack(null); openChat(buddyId); }}
+        onShared={(sentIds) => {
+          const names = sentIds.map((id) => state.buddies.find((buddy) => buddy.id === id)?.displayName ?? id);
+          notify(`${sharePack.title} was sent to ${names.join(", ")} in Messenger.`);
+        }} />}
       {sharingDub && (
         <ShareDubDialog
           buddies={(dubsById.get(sharingDub.dub.id) ?? sharingDub.dub).distribution === "alist" ? aListMembers : state.buddies}
@@ -1911,9 +1999,14 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
             } else openChat(buddyId);
           }}
           onSendMessage={sendToRecipient}
+          onShared={(sentIds) => {
+            const names = sentIds.map((id) => state.buddies.find((buddy) => buddy.id === id)?.displayName ?? id);
+            notify(`${(dubsById.get(sharingDub.dub.id) ?? sharingDub.dub).title} was sent to ${names.join(", ")} in Messenger.`);
+          }}
         />
       )}
       {stemUpload && state.account?.canUpload && <StemBundleUpload initialRecipient={stemUpload.recipient} conversation={stemUpload.conversation}
+        initialFiles={stemSeedFiles.length ? stemSeedFiles : undefined}
         buddies={state.buddies} groups={groups.filter((group) => !group.archived).map((group) => ({ id: `group:${group.id}`, name: group.name }))}
         onSend={(recipient, pack, requestId) => sendMessage(recipient, `Shared a Stems/Presets bundle: ${pack.title}`, undefined, pack.id, true, requestId)}
         onCreateGroup={(name, userIds, pack, requestId) => createGroupConversation(name, userIds, {
@@ -1967,6 +2060,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
           buddies={state.buddies}
           aListMembers={aListMembers}
           conversation={uploadConversation ?? undefined}
+          initialAudioFile={uploadSeedFile ?? undefined}
           onSubmit={handleShareDub}
           submissionError={uploadError}
           uploadProgress={uploadProgress}
@@ -2056,6 +2150,9 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
       />
     </DashboardTemplate>
     </Workspace>
+    {appDropActive && <div className="app-drop-overlay" role="status">
+      {activeSection === "messenger" && chatBuddyId ? "Drop files to send to this conversation" : "Drop files to upload"}
+    </div>}
     </TutorialNavigationContext.Provider>
     </TutorialActivityContext.Provider>
     {simple && <NotificationViewport notifications={activeNotifications} onDismiss={dismissNotification} />}

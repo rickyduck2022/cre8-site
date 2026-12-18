@@ -12,7 +12,7 @@ import type { Dub, DubPack, MediaKind } from "../../types/domain";
 import { matchesOwnedFile } from "../../utils/collectionFilters";
 import { Pagination, usePagination } from "../../molecules/Pagination/Pagination";
 import { DubPackCard, type DubPackCardProps } from "../../organisms/DubPackCard/DubPackCard";
-import { getMediaCollectionEntries, matchesCollectionPack, matchingCollectionPackDubIds } from "../../utils/mediaCollection";
+import { getMediaCollectionEntries, isPublicPack, matchesCollectionPack, matchingCollectionPackDubIds } from "../../utils/mediaCollection";
 import "../CommunityPageTemplates.css";
 
 export interface LibraryTemplateProps extends Omit<DubCardListProps, "entries" | "label" | "onEdit" | "onDelete"> {
@@ -59,7 +59,7 @@ export function LibraryTemplate({ downloads, tracks, packs = [], activePackId, o
       .map((dub) => ({ dub, downloadedAt: vaultKind ? dates.get(dub.id) : undefined }));
   }, [collection, filters, invalidRange, query, tracks, fullLibrary, vaultKind]);
   const entries = useMemo(() => {
-    const eligible = onPlayPack && onOpenPack ? packs.filter((pack) => pack.status === "published"
+    const eligible = onPlayPack && onOpenPack ? packs.filter((pack) => isPublicPack(pack)
       && (!vaultKind || pack.kind === vaultKind)
       && (!(vaultKind || !fullLibrary) || pack.items.some(({ dub }) => savedIds.has(dub.id)))) : [];
     return getMediaCollectionEntries(filteredDownloads.map(({ dub }) => dub), eligible, {

@@ -98,6 +98,9 @@
 .pack-track-list > li { min-width: 0; }
 .pack-order { display: grid; gap: 0.75rem; padding-left: 1.5rem; }
 .pack-order > li { display: grid; gap: 1rem; min-width: 0; }
+.pack-order__track { align-items: center; display: flex; gap: 0.5rem; min-width: 0; }
+.pack-order__track .now-playing { flex: 1 1 auto; min-width: 0; }
+.pack-order__position { color: var(--text-secondary); flex: 0 0 1.5rem; font-variant-numeric: tabular-nums; text-align: right; }
 .pack-item-editor { border-top: 1px solid var(--border-default); padding-top: 1rem; display: grid; gap: 1rem; }
 .pack-danger { border-top: 1px solid var(--border-default); padding-top: 1rem; }
 .pack-editor__footer {

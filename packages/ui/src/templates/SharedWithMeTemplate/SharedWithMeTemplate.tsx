@@ -15,7 +15,7 @@ import { DubCardList, type DubCardListProps } from "../shared/DubCardList";
 import { DubSearchToolbar } from "../shared/DubSearchToolbar";
 import { CollectionHeaderContext } from "../shared/CollectionHeaderContext";
 import { allDistributions, dubFileType, hasInvalidDubSearchRange, matchesDubSearch } from "../shared/dubSearchFilters";
-import { getMediaCollectionEntries, matchesCollectionPack, matchingCollectionPackDubIds } from "../../utils/mediaCollection";
+import { getMediaCollectionEntries, isPublicPack, matchesCollectionPack, matchingCollectionPackDubIds } from "../../utils/mediaCollection";
 import { useMobileLayout } from "../../utils/useMobileLayout";
 import "../CommunityPageTemplates.css";
 
@@ -60,7 +60,7 @@ export function SharedWithMeTemplate({
     return dubs.filter((dub) => matchesDubSearch(dub, query, filters));
   }, [dubs, filters, invalidRange, query]);
   const entries = useMemo(() => {
-    const received = onPlayPack && onOpenPack ? packs.filter((pack) => pack.status === "published" && (!mediaKind || pack.kind === mediaKind)) : [];
+    const received = onPlayPack && onOpenPack ? packs.filter((pack) => isPublicPack(pack) && (!mediaKind || pack.kind === mediaKind)) : [];
     return getMediaCollectionEntries(filteredDubs, received, {
       matchesDub: () => !invalidRange,
       matchesPack: (pack) => !invalidRange && matchesCollectionPack(pack, query, filters),

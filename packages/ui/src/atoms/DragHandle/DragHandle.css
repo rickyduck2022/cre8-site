@@ -1,0 +1,35 @@
+.drag-handle {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: grab;
+  display: inline-flex;
+  flex: 0 0 auto;
+  justify-content: center;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.5rem;
+  touch-action: none;
+}
+
+.drag-handle:hover:not(:disabled) {
+  background: var(--surface-raised);
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+.drag-handle:active:not(:disabled) {
+  cursor: grabbing;
+}
+
+.drag-handle:focus-visible {
+  outline: 2px solid var(--audio-active, Highlight);
+  outline-offset: 2px;
+}
+
+.drag-handle:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}

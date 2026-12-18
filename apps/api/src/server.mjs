@@ -1016,7 +1016,7 @@ function communitySnapshot(data, user) {
     draftDubs: data.dubs.filter((dub) => dub.draftPackId && dub.uploaderId === user.id
       && data.packs.some((pack) => pack.id === dub.draftPackId && pack.ownerId === user.id && pack.status === "draft"))
       .map((dub) => publicDub(data, dub, user.id)),
-    packs: data.packs.filter((pack) => pack.status === "published" && canAccessPack(pack, user))
+    packs: data.packs.filter((pack) => pack.status === "published" && (pack.dubIds?.length || pack.presetIds?.length) && canAccessPack(pack, user))
       .map((pack) => packResponse(data, pack, user)),
     sharedDubIds: accessibleDubs.filter((dub) => receivedDubIds.has(dub.id)).map((dub) => dub.id),
     sharedPackIds: receivedPacks.map((pack) => pack.id),
@@ -2304,7 +2304,12 @@ export function createApiServer({
           validateExclusiveAudience(input);
           const aListPublic = false;
           const licence = input.licence === undefined ? pack.licence : validatePackText(input.licence, "licence text", 5000);
-          if (!title || !["dub", "stems-presets", "vocal"].includes(kind) || !["worldwide", "private", "alist"].includes(distribution)) {
+          const resultingDubIds = Array.isArray(input.dubIds) ? input.dubIds : pack.dubIds;
+          if (pack.status === "draft" && !title.trim() && resultingDubIds.length === 0) {
+            json(response, 400, { error: "Add a title and at least one file before saving this draft. Empty drafts cannot be saved." });
+            return;
+          }
+          if (!title.trim() || !["dub", "stems-presets", "vocal"].includes(kind) || !["worldwide", "private", "alist"].includes(distribution)) {
             json(response, 400, { error: "Provide a title, pack kind, and valid distribution." });
             return;
           }

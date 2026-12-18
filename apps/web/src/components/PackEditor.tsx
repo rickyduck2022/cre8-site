@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Button, NowPlaying, ProgressBar, SearchField, TrackArtwork, PrivateDeliveryField, ReleaseAudienceField, privateDeliverySummary, privateDeliveryValid, useReportTutorialActivity, type ArtistOption, type Buddy, type ConversationRecipient, type Dub, type OnPrivatePublished, type PrivateDeliverySelection } from "@craft/ui";
+import { Button, DragHandle, Dropzone, NowPlaying, ProgressBar, SearchField, SortableList, TrackArtwork, PrivateDeliveryField, ReleaseAudienceField, AUDIO_ACCEPT, IMAGE_ACCEPT, MAX_ARTWORK_BYTES, MAX_AUDIO_BYTES, privateDeliverySummary, privateDeliveryValid, useReportTutorialActivity, type ArtistOption, type Buddy, type ConversationRecipient, type Dub, type OnPrivatePublished, type PrivateDeliverySelection } from "@craft/ui";
 import { uploadFile } from "../services/uploadFile";
 import { readAudioDurationSeconds } from "../services/readAudioDuration";
-import { canAddDubToPack, packAudience, packFileCount, packRequest, packTypeLabel, type Pack, type PackDetails } from "../services/packs";
+import { canAddDubToPack, packAudience, packDraftSaveError, packFileCount, packRequest, packTypeLabel, type Pack, type PackDetails } from "../services/packs";
 import { PackTrackFields, packTrackMetadata, type PackTrackValues } from "./PackTrackFields";
 import "./AListApplication.css";
 import { useModeChangeGuard } from "@craft/ui";
@@ -48,7 +48,6 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
   const [artwork, setArtwork] = useState<File | null>(null);
   const [editingItem, setEditingItem] = useState<string | null>(null);
   const [itemDirty, setItemDirty] = useState(false);
-  const [draggedId, setDraggedId] = useState<string | null>(null);
   const [refreshNeeded, setRefreshNeeded] = useState<Pack | null>(null);
   const [delivery, setDelivery] = useState<PrivateDeliverySelection>({ mode: "none" });
   const pendingDelivery = useRef<PrivateDeliverySelection | null>(null);
@@ -124,7 +123,8 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
     finally { busy.current = false; setPending(false); }
   }
   async function save(nextIds = selectedIds) {
-    if (!details.title.trim()) throw new Error("Provide a pack title.");
+    const draftError = packDraftSaveError(details, nextIds);
+    if (draftError) throw new Error(draftError);
     if (published && !nextIds.length) throw new Error("A published pack must keep at least one file.");
     if (published && details.kind !== "dub" && !details.licence.trim()) throw new Error("Provide usage licence terms for this Sample or Vocal Pack.");
     if (needsConfirmation && !confirmed) throw new Error("Confirm access for existing recipients before adding files.");
@@ -166,7 +166,7 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
     reportActivity({ type: "pack-saved", subjectId: updated.id });
     onSaved(updated);
   }
-  function addFiles(files: FileList | null) {
+  function addFiles(files: FileList | File[] | null) {
     if (!files) return;
     const selected = [...files];
     const identities = new Set(rows.map(({ file }) => `${file.name}:${file.size}:${file.lastModified}`));
@@ -250,11 +250,6 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
     if (!hasChanges) { onClose(); return; }
     if (window.confirm("Leave the editor? Unsaved edits and files not yet uploaded will be lost. Saved files remain in the pack.")) onClose();
   }
-  function move(index: number, direction: -1 | 1) {
-    const next = [...selectedIds];
-    [next[index], next[index + direction]] = [next[index + direction], next[index]];
-    setSelectedIds(next); setSaved("");
-  }
   async function publish(event: FormEvent) {
     event.preventDefault();
     if (refreshNeeded) return;
@@ -302,10 +297,15 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
             <label>Pack type<select value={details.kind} disabled={Boolean(conversation)} onChange={(event) => change("kind", event.currentTarget.value === "vocal" ? "vocal" : event.currentTarget.value === "stems-presets" ? "stems-presets" : "dub")}>
               <option value="dub">Dub Pack</option><option value="stems-presets" disabled={stemsPresetsAudienceLocked}>Stems/Presets</option><option value="vocal">Vocal Pack</option></select></label>
             <p className="pack-muted">Dub Packs accept dubs. Stems/Presets bundles accept stems and vocals and are Private only. Vocal Packs accept only vocals.</p>
-            <label>Pack title<input ref={titleInput} required maxLength={100} value={details.title} onChange={(event) => change("title", event.currentTarget.value)} /></label>
+            <label>Pack title<input ref={titleInput} required maxLength={100} aria-invalid={Boolean(error && !details.title.trim()) || undefined} value={details.title} onChange={(event) => change("title", event.currentTarget.value)} /></label>
             </div>
             <label>Description<textarea maxLength={2000} value={details.description} onChange={(event) => change("description", event.currentTarget.value)} /></label>
-            <label>Pack artwork (optional)<input type="file" accept=".jpg,.jpeg,.png,.webp" onChange={(event) => { setArtwork(event.currentTarget.files?.[0] ?? null); setSaved(""); }} /></label>
+            <Dropzone label="Drop pack artwork to use it" hint="Or drag a JPG, PNG or WebP image here"
+              accept={IMAGE_ACCEPT.split(",")} maxSizeBytes={MAX_ARTWORK_BYTES} multiple={false}
+              onFiles={([file]) => { setArtwork(file); setSaved(""); }}
+              showError={false} onIssues={(issues) => setError(issues.map((issue) => issue.message).join(" "))}>
+              <label>Pack artwork (optional)<input type="file" accept=".jpg,.jpeg,.png,.webp" onChange={(event) => { setArtwork(event.currentTarget.files?.[0] ?? null); setSaved(""); }} /></label>
+            </Dropzone>
             {pack.artworkUrl && !artwork && <p className="pack-muted">Current artwork will be kept unless you choose a replacement.</p>}
             <p className="pack-muted">Without custom artwork, the first file's artwork is used.</p>
             {conversation ? <PrivateDeliveryField value={delivery} onChange={setDelivery} buddies={buddies} title={details.title} pack conversation={conversation} />
@@ -325,7 +325,12 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
             {published && pack.distribution === "private" && Boolean(pack.grants?.length) && <label className="pack-check">
               <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.currentTarget.checked)} />
               Grant existing pack recipients access to files added in this session.</label>}
-            <label>Upload audio files<input type="file" multiple accept=".wav,.mp3,.ogg,.m4a,.aac,.flac,.webm" onChange={(event) => { addFiles(event.currentTarget.files); event.currentTarget.value = ""; }} /></label>
+            <Dropzone label="Drop audio files to add them" hint="Or drag audio files here · up to 50 files, 100 MB each"
+              accept={AUDIO_ACCEPT.split(",")} maxFiles={50} maxSizeBytes={MAX_AUDIO_BYTES}
+              onFiles={(files) => addFiles(files)}
+              showError={false} onIssues={(issues) => setError(issues.map((issue) => issue.message).join(" "))}>
+              <label>Upload audio files<input type="file" multiple accept=".wav,.mp3,.ogg,.m4a,.aac,.flac,.webm" onChange={(event) => { addFiles(event.currentTarget.files); event.currentTarget.value = ""; }} /></label>
+            </Dropzone>
             {rows.map((row) => <article className="pack-upload" key={row.id} aria-label={`Upload ${row.file.name}`}>
               <strong>{row.file.name}</strong><span role="status">{row.state === "uploading" ? `Uploading ${row.progress}%` : row.state === "done" ? "Uploaded" : row.state === "failed" ? "Failed" : "Ready to upload"}</span>
               {row.state === "uploading" && <ProgressBar label={`Uploading ${row.file.name}`} value={row.progress} />}
@@ -349,23 +354,23 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
           {step === 2 && <>
             <h2>{packFileCount(details.kind, selectedIds.length)} · {packAudience(details)}</h2>
             {!published && details.distribution === "private" && onPrivatePublished && <p role="status">{conversation ? `Publish and send to ${conversation.name}.` : privateDeliverySummary(delivery)}</p>}
-            <p className="pack-muted">Files play in this order. Drag to reorder, or use Move up and Move down. Metadata edits apply everywhere this dub appears.</p>
+            <p className="pack-muted">Files play in this order. Drag the handle to reorder, use Move up and Move down, or focus a drag handle and press Arrow Up or Arrow Down (Home and End jump to the ends). The new order is kept when you save. Metadata edits apply everywhere this dub appears.</p>
             {!selectedIds.length && <div className="pack-empty"><p>Add at least one file before publishing.</p><Button variant="secondary" onClick={() => goToStep(1)}>Add files</Button></div>}
             {pendingRows.length > 0 && <p className="pack-notice">{pendingRows.length} {pendingRows.length === 1 ? "file still needs" : "files still need"} uploading. Return to Add files to upload or remove {pendingRows.length === 1 ? "it" : "them"}.</p>}
-            <ol className="pack-order">{selectedIds.map((id, index) => {
-              const dub = allDubs.get(id);
-              return <li key={id} draggable={!pending} onDragStart={() => setDraggedId(id)} onDragEnd={() => setDraggedId(null)}
-                onDragOver={(event) => { if (draggedId) event.preventDefault(); }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  if (!draggedId || draggedId === id) return;
-                  const next = selectedIds.filter((item) => item !== draggedId);
-                  next.splice(next.indexOf(id), 0, draggedId);
-                  setSelectedIds(next); setDraggedId(null); setSaved("");
-                }}>{dub ? <NowPlaying artist={dub.artist} title={dub.title} artworkContent={<TrackArtwork dub={dub} />} isPlaying={false} /> : <strong>Unavailable file</strong>}
+            <SortableList items={selectedIds} ariaLabel="Pack files in playing order" className="pack-order" disabled={pending}
+              getItemLabel={(id) => allDubs.get(id)?.title ?? "Unavailable file"}
+              onReorder={(next) => { setSelectedIds(next); setSaved(""); }}
+              renderItem={(id, controls) => {
+                const dub = allDubs.get(id);
+                return <>
+                <div className="pack-order__track">
+                  <span className="pack-order__position" aria-hidden="true">{controls.index + 1}</span>
+                  <DragHandle label={`Drag to reorder ${dub?.title ?? "unavailable file"}`} {...controls.dragHandleProps} />
+                  {dub ? <NowPlaying artist={dub.artist} title={dub.title} artworkContent={<TrackArtwork dub={dub} />} isPlaying={false} /> : <strong>Unavailable file</strong>}
+                </div>
                 <div className="pack-toolbar">
-                  <Button size="small" variant="secondary" disabled={index === 0} aria-label={`Move ${dub?.title} up`} onClick={() => move(index, -1)}>Move up</Button>
-                  <Button size="small" variant="secondary" disabled={index === selectedIds.length - 1} aria-label={`Move ${dub?.title} down`} onClick={() => move(index, 1)}>Move down</Button>
+                  <Button size="small" variant="secondary" disabled={!controls.canMoveUp} aria-label={`Move ${dub?.title} up`} onClick={controls.moveUp}>Move up</Button>
+                  <Button size="small" variant="secondary" disabled={!controls.canMoveDown} aria-label={`Move ${dub?.title} down`} onClick={controls.moveDown}>Move down</Button>
                   <Button actionDomain={dub?.mediaKind ?? details.kind} size="small" variant={editingItem === id ? "tertiary" : "primary"} aria-expanded={editingItem === id} aria-label={`Edit details for ${dub?.title ?? "unavailable file"}`} onClick={() => {
                     if (itemDirty && !window.confirm("Discard unsaved file details? Your saved pack files will remain.")) return;
                     setEditingItem(editingItem === id ? null : id); setItemDirty(false);
@@ -378,8 +383,8 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
                 {editingItem === id && dub && <PackItemEditor dub={dub} artists={artists} packId={pack.id} sample={details.kind !== "dub"} initialKey={pack.items.find((item) => item.dub.id === id)?.key}
                   onSave={(updated) => { setPack(updated); setEditingItem(null); setItemDirty(false); }} onDirty={() => setItemDirty(true)} onError={setError} onCommunityChange={onCommunityChange}
                   onBusyChange={(value) => { busy.current = value; setPending(value); }} />}
-              </li>;
-            })}</ol>
+                </>;
+              }} />
             {details.kind !== "dub" && <section><h3>Usage licence</h3><p className="pack-licence">{details.licence || "Add licence terms in Details before publishing."}</p></section>}
             {needsConfirmation && <label className="pack-check"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.currentTarget.checked)} />Grant existing pack recipients access to newly added files. Separate dub grants are unaffected.</label>}
             <p>Removing a file from this pack does not delete the original upload. Removing private access cannot recall files already downloaded.</p>

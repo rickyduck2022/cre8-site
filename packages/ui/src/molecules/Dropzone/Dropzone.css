@@ -1,0 +1,37 @@
+.dropzone {
+  border-radius: var(--radius-md);
+  min-width: 0;
+  position: relative;
+}
+
+.dropzone--active {
+  outline: 2px dashed var(--audio-active, Highlight);
+  outline-offset: -6px;
+}
+
+.dropzone__overlay {
+  align-items: center;
+  background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
+  border-radius: inherit;
+  color: var(--text-primary);
+  display: flex;
+  font-weight: 600;
+  inset: 0;
+  justify-content: center;
+  padding: 1rem;
+  pointer-events: none;
+  position: absolute;
+  text-align: center;
+  z-index: 2;
+}
+
+.dropzone__hint {
+  color: var(--text-secondary);
+  font-size: var(--type-size-compact);
+  margin: 0.35rem 0 0;
+}
+
+.dropzone__error {
+  color: var(--color-danger);
+  margin: 0.35rem 0 0;
+}

@@ -14,6 +14,14 @@ export interface PackDetails {
   licence: string;
 }
 
+export function packDraftSaveError(details: Pick<PackDetails, "title">, dubIds: string[]): string {
+  if (!details.title.trim() && dubIds.length === 0) {
+    return "Add a title and at least one file before saving this draft. Empty drafts cannot be saved.";
+  }
+  if (!details.title.trim()) return "Provide a pack title.";
+  return "";
+}
+
 export function canAddDubToPack(pack: Pick<Pack, "kind" | "distribution" | "aListPublic">, dub: Dub) {
   const kind = dub.mediaKind ?? "dub";
   return (pack.kind === "stems-presets" ? kind === "stems-presets" || kind === "vocal" : kind === pack.kind)

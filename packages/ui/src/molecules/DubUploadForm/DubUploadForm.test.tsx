@@ -14,6 +14,25 @@ afterEach(() => {
 });
 
 describe("DubUploadForm", () => {
+  it("accepts a dropped audio file, fills an empty title, and rejects unsupported drops", () => {
+    render(<DubUploadForm artists={[{ id: "artist", name: "Artist" }]} onSubmit={vi.fn()} onCancel={vi.fn()} />);
+    const zone = screen.getByLabelText(/Audio file/).closest(".dropzone")!;
+    const transfer = (files: File[]) => ({
+      dataTransfer: { files, types: ["Files"], dropEffect: "", effectAllowed: "", setData: vi.fn(), getData: vi.fn(() => "") },
+    });
+    fireEvent.drop(zone, transfer([new File(["x"], "notes.txt", { type: "text/plain" })]));
+    expect(screen.getByText(/not a supported file type/)).toBeVisible();
+    fireEvent.drop(zone, transfer([new File(["audio"], "Night Drive.wav", { type: "audio/wav" })]));
+    expect(screen.queryByText(/not a supported file type/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Title/)).toHaveValue("Night Drive");
+  });
+
+  it("seeds the audio file from an initially dropped file", () => {
+    const seeded = new File(["audio"], "Seeded Take.wav", { type: "audio/wav" });
+    render(<DubUploadForm artists={[{ id: "artist", name: "Artist" }]} initialAudioFile={seeded} onSubmit={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.getByLabelText(/Title/)).toHaveValue("Seeded Take");
+  });
+
   it("updates the primary upload action when its media subject changes", () => {
     render(<DubUploadForm artists={[{ id: "artist", name: "Artist" }]} onSubmit={vi.fn()} onCancel={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Share dub" })).toHaveAttribute("data-action-domain", "dub");

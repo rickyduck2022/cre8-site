@@ -19,6 +19,8 @@ import { AListBadge } from "../../atoms/AListBadge/AListBadge";
 import { Badge } from "../../atoms/Badge/Badge";
 import { Button } from "../../atoms/Button/Button";
 import { ChatComposer } from "../../molecules/ChatComposer/ChatComposer";
+import { Dropzone } from "../../molecules/Dropzone/Dropzone";
+import { AUDIO_ACCEPT, MAX_AUDIO_BYTES } from "../../molecules/Dropzone/dropzoneFiles";
 import { ActionMenu } from "../../molecules/ActionMenu/ActionMenu";
 import { InfiniteScroll } from "../../molecules/InfiniteScroll/InfiniteScroll";
 import { SearchField } from "../../molecules/SearchField/SearchField";
@@ -71,6 +73,8 @@ export interface MessengerTemplateProps extends PackQueueControls {
   onDownloadPack?: (pack: DubPack) => Promise<void>;
   onSendPack?: (buddyId: string, pack: DubPack, confirmAccess: boolean) => Promise<boolean>;
   onUploadNew?: (conversationId: string, mediaKind: "dub" | "vocal" | "stems-presets", format: "single" | "pack") => boolean | void;
+  onDropFiles?: (conversationId: string, files: File[]) => boolean | void;
+  onDropError?: (message: string) => void;
   conversationNotice?: ReactNode;
   shareableStemBundles?: DubPack[];
   initialBuddyId: string;
@@ -130,6 +134,8 @@ export function MessengerTemplate({
   onDownloadPack,
   onSendPack,
   onUploadNew,
+  onDropFiles,
+  onDropError,
   conversationNotice,
   shareableStemBundles = [],
   onActivateQueue,
@@ -548,6 +554,10 @@ export function MessengerTemplate({
         </div>}
 
         {selectedBuddy ? (
+          <Dropzone label={`Drop audio files to send to ${selectedBuddy.displayName}`}
+            accept={AUDIO_ACCEPT.split(",")} maxSizeBytes={MAX_AUDIO_BYTES} disabled={!onDropFiles || selectedGroup?.archived}
+            onFiles={(files) => onDropFiles?.(selectedBuddy.id, files)}
+            showError={false} onIssues={(issues) => onDropError?.(issues.map((issue) => issue.message).join(" "))}>
           <div className="chat-panel">
             <header className="chat-panel__header">
               {!conversationOnly && <Button className="messenger__back" aria-label={`Back to ${listView === "friends" ? "Friends" : "Conversations"}`}
@@ -779,6 +789,7 @@ export function MessengerTemplate({
             </div>
 
           </div>
+          </Dropzone>
         ) : (
           <div className="empty-state">
             <MessageCircle aria-hidden="true" />

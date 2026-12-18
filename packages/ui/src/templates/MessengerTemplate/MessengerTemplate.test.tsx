@@ -39,6 +39,27 @@ describe("Messenger friends and threads", () => {
     };
   }
 
+  it("routes files dropped on a thread to the conversation upload and reports invalid drops", () => {
+    const data = props();
+    const onDropFiles = vi.fn();
+    const onDropError = vi.fn();
+    render(<MessengerTemplate {...data} initialBuddyId="ben" onDropFiles={onDropFiles} onDropError={onDropError} />);
+    const panel = screen.getByRole("textbox", { name: "Message Ben" }).closest(".chat-panel")!;
+    const zone = panel.closest(".dropzone")!;
+    const transfer = (files: File[]) => ({
+      dataTransfer: { files, types: ["Files"], dropEffect: "", effectAllowed: "", setData: vi.fn(), getData: vi.fn(() => "") },
+    });
+    fireEvent.dragEnter(zone, transfer([]));
+    expect(zone).toHaveClass("dropzone--active");
+    expect(screen.getByText(/Drop audio files to send to Ben/)).toBeVisible();
+    fireEvent.drop(zone, transfer([new File(["x"], "notes.txt", { type: "text/plain" })]));
+    expect(onDropFiles).not.toHaveBeenCalled();
+    expect(onDropError).toHaveBeenCalledWith(expect.stringMatching(/not a supported file type/));
+    const audio = new File(["audio"], "Thread Drop.wav", { type: "audio/wav" });
+    fireEvent.drop(zone, transfer([audio]));
+    expect(onDropFiles).toHaveBeenCalledWith("ben", [audio]);
+  });
+
   it("separates saved friends from history and opens a new thread without sending", () => {
     const data = props();
     render(<MessengerTemplate {...data} />);

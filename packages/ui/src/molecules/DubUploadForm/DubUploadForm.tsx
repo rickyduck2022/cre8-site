@@ -1,6 +1,8 @@
 import type { FormEvent } from "react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../atoms/Button/Button";
+import { Dropzone } from "../Dropzone/Dropzone";
+import { assignFileToInput, AUDIO_ACCEPT, IMAGE_ACCEPT, MAX_ARTWORK_BYTES, MAX_AUDIO_BYTES } from "../Dropzone/dropzoneFiles";
 import { ModalFooter } from "../ModalFooter/ModalFooter";
 import { UploadProgress } from "../UploadProgress/UploadProgress";
 import { TagSelector } from "../TagSelector/TagSelector";
@@ -40,6 +42,7 @@ export interface DubUploadFormProps {
   aListMembers?: Buddy[];
   initialBuddyIds?: string[];
   conversation?: ConversationRecipient;
+  initialAudioFile?: File;
 }
 
 export function DubUploadForm({
@@ -55,7 +58,22 @@ export function DubUploadForm({
   aListMembers = [],
   initialBuddyIds = [],
   conversation,
+  initialAudioFile,
 }: DubUploadFormProps) {
+  const audioInput = useRef<HTMLInputElement>(null);
+  const artworkInput = useRef<HTMLInputElement>(null);
+
+  function acceptAudioFile(file: File) {
+    assignFileToInput(audioInput.current, file);
+    setFileError("");
+    if (!title.trim()) setTitle(file.name.replace(/\.[^.]+$/, "").slice(0, 100));
+  }
+
+  useEffect(() => {
+    if (initialAudioFile) acceptAudioFile(initialAudioFile);
+    // Seed once per dropped file; title state is read at drop time only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialAudioFile]);
   const isEditing = Boolean(initialDub);
   const [mediaKind, setMediaKind] = useState<"dub" | "vocal">(initialDub?.mediaKind === "vocal" ? "vocal" : initialMediaKind);
   const noun = initialDub?.mediaKind === "stems-presets" ? "stems-presets" : mediaKind;
@@ -183,32 +201,44 @@ export function DubUploadForm({
             />
           </label>
         </div>
-        <label className="dub-upload-form__field">
-          <span>
-            {isEditing ? "Replace audio" : "Audio file"}
-            <small>{isEditing ? initialDub?.audioFileName ?? "Optional · up to 100 MB" : "Up to 100 MB"}</small>
-          </span>
-          <input
-            accept="audio/*,.wav"
-            name="audioFile"
-            onChange={() => setFileError("")}
-            required={!isEditing}
-            type="file"
-          />
-        </label>
+        <Dropzone label="Drop an audio file to upload it" hint="Or drag an audio file here · up to 100 MB"
+          accept={AUDIO_ACCEPT.split(",")} maxSizeBytes={MAX_AUDIO_BYTES} multiple={false}
+          onFiles={([file]) => acceptAudioFile(file)}
+          showError={false} onIssues={(issues) => setFileError(issues.map((issue) => issue.message).join(" "))}>
+          <label className="dub-upload-form__field">
+            <span>
+              {isEditing ? "Replace audio" : "Audio file"}
+              <small>{isEditing ? initialDub?.audioFileName ?? "Optional · up to 100 MB" : "Up to 100 MB"}</small>
+            </span>
+            <input
+              ref={audioInput}
+              accept="audio/*,.wav"
+              name="audioFile"
+              onChange={() => setFileError("")}
+              required={!isEditing}
+              type="file"
+            />
+          </label>
+        </Dropzone>
         {fileError && (
           <span className="dub-upload-form__error" role="alert">
             {fileError}
           </span>
         )}
-        <label className="dub-upload-form__field">
-          <span>{isEditing ? "Replace artwork" : "Track artwork"} <small>Optional · up to 10 MB</small></span>
-          <input
-            accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
-            name="artworkFile"
-            type="file"
-          />
-        </label>
+        <Dropzone label="Drop artwork to use it" hint="Or drag a JPG, PNG or WebP image here · up to 10 MB"
+          accept={IMAGE_ACCEPT.split(",")} maxSizeBytes={MAX_ARTWORK_BYTES} multiple={false}
+          onFiles={([file]) => assignFileToInput(artworkInput.current, file)}
+          showError={false} onIssues={(issues) => setFileError(issues.map((issue) => issue.message).join(" "))}>
+          <label className="dub-upload-form__field">
+            <span>{isEditing ? "Replace artwork" : "Track artwork"} <small>Optional · up to 10 MB</small></span>
+            <input
+              ref={artworkInput}
+              accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+              name="artworkFile"
+              type="file"
+            />
+          </label>
+        </Dropzone>
         <label className="dub-upload-form__field">
           <span>Message</span>
           <textarea defaultValue={initialDub?.message} maxLength={400} name="message" rows={3} />

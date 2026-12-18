@@ -10,7 +10,7 @@ import { FilterTab } from "../../atoms/FilterTab/FilterTab";
 import type { Dub } from "../communityTypes";
 import type { MediaKind } from "../../types/domain";
 import { matchesOwnedFile } from "../../utils/collectionFilters";
-import { getMediaCollectionEntries, matchesCollectionPack, matchingCollectionPackDubIds } from "../../utils/mediaCollection";
+import { getMediaCollectionEntries, isPublicPack, matchesCollectionPack, matchingCollectionPackDubIds } from "../../utils/mediaCollection";
 import { formatLocalTimestamp, formatRelativeTime } from "../templateFormatters";
 import { TrackArtwork } from "../shared/TrackArtwork";
 import { DubCard } from "../../organisms/DubCard/DubCard";
@@ -190,7 +190,7 @@ export function LatestDubsTemplate({
   }, [dubs, order, query, prioritizeAList, aListOnly, queryAlreadyFiltered, packs, crateId, onPlayPack, onOpenPack, owned]);
   const entries = useMemo(() => {
     const collectionFilters = { ...filters, ...(aListOnly ? { distributions: ["alist" as const] } : {}), mediaKind };
-    const eligible = supportsPacks ? packs.filter((pack) => (pack.status === "published" || (owned && pack.ownerUsername === currentUsername))
+    const eligible = supportsPacks ? packs.filter((pack) => (isPublicPack(pack) || (owned && pack.ownerUsername === currentUsername))
       && (!mediaKind || pack.kind === mediaKind) && (!aListOnly || pack.distribution === "alist")) : [];
     return getMediaCollectionEntries(visibleDubs, eligible, {
       order, prioritizeAList,

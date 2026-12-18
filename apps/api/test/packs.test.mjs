@@ -818,3 +818,30 @@ test("worldwide pack deep links expose guest-clipped tracks and public pack artw
     rmSync(context.directory, { recursive: true, force: true });
   }
 });
+
+test("empty drafts fail save validation and empty published packs stay out of the community snapshot", async () => {
+  const context = await startServer({ seed(data) {
+    const owner = data.users.find((user) => user.username === "meladee");
+    const base = { kind: "dub", aListPublic: false, licence: "", ownerId: owner.id, dubIds: [], presetIds: [], keys: {}, grants: [], zipDownloads: 0, createdAt: "2026-11-10T00:00:00.000Z", updatedAt: "2026-11-10T00:00:00.000Z" };
+    data.packs.push(
+      { ...base, id: "empty-published", title: "Empty published", status: "published", distribution: "worldwide" },
+      { ...base, id: "blank-draft", title: "", status: "draft", distribution: "private" },
+    );
+  } });
+  try {
+    const owner = await login(context.baseUrl, "meladee", "meladee");
+    const snapshot = await (await api(context.baseUrl, owner, "/api/community")).json();
+    assert.equal(snapshot.packs.some((pack) => pack.id === "empty-published"), false);
+    const emptySave = await api(context.baseUrl, owner, "/api/packs/blank-draft", "PATCH", { title: "   ", dubIds: [] });
+    assert.equal(emptySave.status, 400);
+    assert.match((await emptySave.json()).error, /Empty drafts cannot be saved/);
+    const blankTitle = await api(context.baseUrl, owner, "/api/packs/blank-draft", "PATCH", { title: "" });
+    assert.equal(blankTitle.status, 400);
+    const titled = await api(context.baseUrl, owner, "/api/packs/blank-draft", "PATCH", { title: "Named draft", dubIds: [] });
+    assert.equal(titled.status, 200);
+    assert.equal((await titled.json()).pack.title, "Named draft");
+  } finally {
+    await context.close();
+    rmSync(context.directory, { recursive: true, force: true });
+  }
+});

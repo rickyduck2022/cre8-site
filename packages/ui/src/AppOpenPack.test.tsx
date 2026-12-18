@@ -688,7 +688,8 @@ it.each(["dub", "stems-presets", "vocal"] as const)("deletes an owned %s pack on
   fireEvent.click(screen.getByRole("button", { name: "Open pack", exact: true }));
   expect(document.querySelectorAll(".pack-window")).toHaveLength(1);
   const card = within(screen.getByRole("region", { name: "Community uploads" }));
-  fireEvent.click(card.getByRole("button", { name: "Delete pack", exact: true }));
+  fireEvent.click(card.getByRole("button", { name: "More actions for Night Sessions" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Delete pack" }));
   expect(mocks.request).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Confirm delete pack" }));
   await waitFor(() => expect(mocks.request).toHaveBeenCalledWith("/api/packs/pack", "DELETE"));
@@ -706,7 +707,8 @@ it.each(["dub", "stems-presets", "vocal"] as const)("opens the existing %s pack 
   mocks.request.mockImplementation(async (path: string) => path === "/api/packs/pack" ? { pack: owned } : { packs: [owned] });
   window.history.replaceState(null, "", kind === "vocal" ? "/#vocals" : kind === "stems-presets" ? "/#samples" : "/#dubs");
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Edit pack" }));
+  fireEvent.click(screen.getByRole("button", { name: "More actions for Night Sessions" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Edit pack" }));
   expect(await screen.findByLabelText("Pack title")).toHaveValue(pack.title);
   expect(screen.getByLabelText("Pack type")).toHaveValue(kind);
   expect(window.location.hash).toBe(kind === "vocal" ? "#vocals" : kind === "stems-presets" ? "#samples" : "#dubs");
@@ -733,7 +735,8 @@ it.each(["dub", "stems-presets", "vocal"] as const)("shows %s pack statistics in
   expect(within(statistics).getByText("3")).toBeVisible();
   expect(within(statistics).getByText("10")).toBeVisible();
   expect(within(statistics).getByRole("table", { name: kind === "vocal" ? "Individual vocal downloads" : kind === "stems-presets" ? "Individual stem downloads" : "Individual track downloads" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Edit pack" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Edit pack" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "More actions for Night Sessions" })).toBeVisible();
 });
 
 it.each([390, 1440])("opens a pack playlist without starting playback at width %i", (width) => {
