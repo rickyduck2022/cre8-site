@@ -394,6 +394,8 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
   const { members: memberSearchResults, isSearching: isSearchingMembers } = useMemberSearch(memberSearchQuery);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [uploadSeedFile, setUploadSeedFile] = useState<File | null>(null);
+  const [uploadSeedFiles, setUploadSeedFiles] = useState<File[]>([]);
+  const [packSeedFiles, setPackSeedFiles] = useState<File[]>([]);
   const [stemSeedFiles, setStemSeedFiles] = useState<File[]>([]);
   const [appDropActive, setAppDropActive] = useState(false);
   const [uploadChooser, setUploadChooser] = useState(false);
@@ -851,12 +853,13 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
     return false;
   }
 
-  function openSingleUpload(kind: "dub" | "vocal", chooser = false, conversation: ConversationRecipient | null = null) {
+  function openSingleUpload(kind: "dub" | "vocal", chooser = false, conversation: ConversationRecipient | null = null, initialAudioFiles: File[] = []) {
     if (!requireUploadAccess()) return false;
     if (!canSwitchUpload()) return false;
     tutorialUpload.current = false;
     setUploadChooser(chooser); setUploadChoiceKind(kind); setUploadMediaKind(kind);
-    setUploadMode("dub"); setUploadFormDirty(false); setIsUploadOpen(true); setUploadConversation(conversation);
+    setUploadMode("dub"); setUploadFormDirty(initialAudioFiles.length > 0); setIsUploadOpen(true); setUploadConversation(conversation);
+    setUploadSeedFiles(initialAudioFiles); setUploadSeedFile(initialAudioFiles[0] ?? null); setPackSeedFiles([]); setStemSeedFiles([]);
     setUploadOpenRequest((request) => request + 1);
     setUploadPackMounted(false); setPackJourneyDirty(false); setCreatePack(false); setPendingPackDub(null); setPendingEditPack(null);
     return true;
@@ -866,11 +869,12 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
     if (!requireUploadAccess() || !canSwitchUpload()) return false;
     setIsUploadOpen(false); setUploadPackMounted(false); setUploadFormDirty(false); setPackJourneyDirty(false);
     setCreatePack(false); setPendingPackDub(null); setPendingEditPack(null); setUploadConversation(null);
+    setUploadSeedFile(null); setUploadSeedFiles([]); setPackSeedFiles([]);
     setStemUpload({ recipient, conversation });
     return true;
   }
 
-  function openPackJourney(kind?: "dub" | "stems-presets" | "vocal", pendingDub: Dub | null = null, editPack: DubPack | null = null, chooser = false, conversation: ConversationRecipient | null = null) {
+  function openPackJourney(kind?: "dub" | "stems-presets" | "vocal", pendingDub: Dub | null = null, editPack: DubPack | null = null, chooser = false, conversation: ConversationRecipient | null = null, initialFiles: File[] = []) {
     if (!requireUploadAccess()) return false;
     if (!canSwitchUpload()) return false;
     tutorialUpload.current = false;
@@ -878,7 +882,8 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
     setUploadPackMounted(true); setPackJourneyRequest((request) => request + 1); setPackJourneyDirty(false);
     setUploadOpenRequest((request) => request + 1);
     setPackJourneyKind(kind); setUploadMode("pack"); setIsUploadOpen(true);
-    setUploadConversation(conversation);
+    setUploadConversation(conversation); setPackSeedFiles(initialFiles);
+    setUploadSeedFile(null); setUploadSeedFiles([]); setStemSeedFiles([]);
     setPendingPackDub(pendingDub); setPendingEditPack(editPack); setCreatePack(!editPack && !pendingDub);
     return true;
   }
@@ -917,30 +922,27 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
       notify("The conversation details could not be loaded. Try again.", "error");
       return;
     }
-    setUploadSeedFile(files[0]);
-    if (files.length > 1) notify("Only the first dropped file was attached. The upload form is open.", "info");
-    openSingleUpload("dub", false, { id: conversationId, name });
+    openSingleUpload("dub", false, { id: conversationId, name }, files);
   }
 
   function handleAppDrop(files: File[]) {
+    const isStemsArea = activeSection.includes("stems");
+    const isMessengerThread = activeSection === "messenger" && Boolean(chatBuddyId);
+    const accept = isStemsArea ? [...AUDIO_ACCEPT.split(","), ".zip"] : AUDIO_ACCEPT.split(",");
     const { accepted, issues } = partitionDroppedFiles(files, {
-      accept: AUDIO_ACCEPT.split(","), maxSizeBytes: MAX_AUDIO_BYTES,
+      accept, maxFiles: isMessengerThread ? undefined : 50, maxSizeBytes: MAX_AUDIO_BYTES,
     });
     if (issues.length) notify(issues.map((issue) => issue.message).join(" "), "error");
     if (!accepted.length) return;
-    if (activeSection === "messenger" && chatBuddyId) {
+    if (isMessengerThread && chatBuddyId) {
       dropFilesToConversation(chatBuddyId, accepted);
-    } else if (activeSection.includes("vocal")) {
-      setUploadSeedFile(accepted[0]);
-      if (accepted.length > 1) notify("Only the first dropped file was attached. The upload form is open.", "info");
-      openSingleUpload("vocal");
-    } else if (activeSection.includes("stems")) {
+    } else if (isStemsArea) {
       setStemSeedFiles(accepted);
       openStemUpload();
     } else {
-      setUploadSeedFile(accepted[0]);
-      if (accepted.length > 1) notify("Only the first dropped file was attached. The upload form is open.", "info");
-      openSingleUpload("dub");
+      const kind = activeSection.includes("vocal") ? "vocal" : "dub";
+      if (accepted.length > 1) openPackJourney(kind, null, null, false, null, accepted);
+      else openSingleUpload(kind, false, null, accepted);
     }
   }
 
@@ -962,22 +964,26 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
       const files = Array.from(event.dataTransfer?.files ?? []);
       if (files.length) handleAppDrop(files);
     };
+    const onEnd = (event: DragEvent) => { if (hasFiles(event)) { depth = 0; setAppDropActive(false); } };
     window.addEventListener("dragenter", onEnter);
     window.addEventListener("dragleave", onLeave);
     window.addEventListener("dragover", onOver);
     window.addEventListener("drop", onDrop);
+    window.addEventListener("dragend", onEnd);
     return () => {
-      window.removeEventListener("dragenter", onEnter);
-      window.removeEventListener("dragleave", onLeave);
-      window.removeEventListener("dragover", onOver);
-      window.removeEventListener("drop", onDrop);
-    };
+          window.removeEventListener("dragenter", onEnter);
+          window.removeEventListener("dragleave", onLeave);
+          window.removeEventListener("dragover", onOver);
+          window.removeEventListener("drop", onDrop);
+          window.removeEventListener("dragend", onEnd);
+          setAppDropActive(false);
+        };
     // handleAppDrop reads the current section, conversation and member lists.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSection, chatBuddyId, state.buddies, groups]);
 
   useEffect(() => {
-    if (!isUploadOpen) setUploadSeedFile(null);
+    if (!isUploadOpen) { setUploadSeedFile(null); setUploadSeedFiles([]); setPackSeedFiles([]); }
     if (!stemUpload) setStemSeedFiles([]);
   }, [isUploadOpen, stemUpload]);
 
@@ -1015,7 +1021,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
     else openChat(buddyId);
   }
 
-  async function handleShareDub(values: Parameters<typeof addDub>[0]) {
+  async function handleShareDub(values: Parameters<typeof addDub>[0], { hasMoreQueuedFiles = false }: { hasMoreQueuedFiles?: boolean } = {}) {
     const conversation = uploadConversation;
     if (conversation && !conversationAvailable(conversation.id)) {
       notify("This conversation is no longer available. The upload has not been published.", "error");
@@ -1028,8 +1034,8 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
       if (conversation && dub.distribution !== "private") throw new Error("Conversation uploads must stay private. This upload was not sent.");
       setPublishedDub(dub);
       if (conversation) {
-        setUploadFormDirty(false);
-        await handlePrivatePublished({ kind: "dub", id: dub.id, title: dub.title }, { mode: "none" }, conversation);
+        setUploadFormDirty(hasMoreQueuedFiles);
+        await handlePrivatePublished({ kind: "dub", id: dub.id, title: dub.title }, { mode: "none" }, conversation, hasMoreQueuedFiles);
         tutorialActivity.report({ type: "file-uploaded", subjectId: dub.id });
         return dub;
       }
@@ -1105,7 +1111,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
     }
   }
 
-  async function handlePrivatePublished(media: PublishedMedia, selection: PrivateDeliverySelection, conversation?: ConversationRecipient) {
+  async function handlePrivatePublished(media: PublishedMedia, selection: PrivateDeliverySelection, conversation?: ConversationRecipient, keepUploadOpen = false) {
     const ownerId = state.member?.id;
     if (conversation) selection = { mode: "individual", buddyIds: [conversation.id] };
     if (selection.mode === "none" || !ownerId || deliveryOwner.current !== ownerId) return;
@@ -1113,7 +1119,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
       userIds: state.buddies.filter((buddy) => selection.buddyIds.includes(buddy.id)).flatMap((buddy) => buddy.userId ? [buddy.userId] : []),
       pending: true, sent: [], failed: 0, conversation };
     setDeliveryJobs((current) => [...current, job]);
-    if (conversation) {
+    if (conversation && !keepUploadOpen) {
       setIsUploadOpen(false); setUploadFormDirty(false); setPackJourneyDirty(false); setUploadConversation(null);
       openChat(conversation.id);
     }
@@ -2032,6 +2038,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
             setUploadConversation(null);
             setUploadPackMounted(false); setPackJourneyDirty(false); setUploadFormDirty(false);
             setCreatePack(false); setPendingPackDub(null); setPendingEditPack(null);
+            setAppDropActive(false);
           }
         }}
         title={uploadChooser ? "Upload" : uploadMode === "pack" ? packJourneyKind === "vocal" ? "Vocal Pack" : packJourneyKind === "stems-presets" ? "Stems/Presets" : "Dub Pack" : uploadMediaKind === "vocal" ? "Add Vocal" : "Add Dub"}
@@ -2069,10 +2076,13 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
             setIsUploadOpen(false);
             setUploadFormDirty(false);
             setUploadConversation(null);
+            setAppDropActive(false);
+            debugger;
           }}
         /></ModalFooterOutlet></div>}
         <div hidden={uploadMode !== "pack"}>
           {uploadPackMounted ? <PackWorkspace key={packJourneyRequest} username={state.member.username}
+            initialFiles={packSeedFiles.length ? packSeedFiles : undefined}
             conversation={uploadConversation ?? undefined}
             onPrivatePublished={(media, selection) => handlePrivatePublished(media, selection, uploadConversation ?? undefined)} renderDeliveryResult={renderDeliveryResults}
             mediaKind={packJourneyKind} {...packPlaybackControls}
@@ -2150,7 +2160,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
       />
     </DashboardTemplate>
     </Workspace>
-    {appDropActive && <div className="app-drop-overlay" role="status">
+    {appDropActive && <div className="dropzone__overlay dropzone__overlay--global" role="status">
       {activeSection === "messenger" && chatBuddyId ? "Drop files to send to this conversation" : "Drop files to upload"}
     </div>}
     </TutorialNavigationContext.Provider>

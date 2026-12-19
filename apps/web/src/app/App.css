@@ -208,18 +208,4 @@
   .upload-choices { grid-template-columns: minmax(0, 1fr); }
 }
 
-.app-drop-overlay {
-  align-items: center;
-  background: color-mix(in srgb, var(--surface-raised) 90%, transparent);
-  border: 3px dashed var(--audio-active, Highlight);
-  border-radius: var(--radius-lg);
-  color: var(--text-primary);
-  display: flex;
-  font-size: var(--type-size-heading);
-  font-weight: 700;
-  inset: 1rem;
-  justify-content: center;
-  pointer-events: none;
-  position: fixed;
-  z-index: 1200;
-}
+

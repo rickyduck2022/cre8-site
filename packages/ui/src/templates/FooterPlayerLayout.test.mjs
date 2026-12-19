@@ -624,7 +624,7 @@ describe("footer player tab layout", () => {
   it("keeps the inline composer in one footer row with player clearance", () => {
     const css = readFileSync(resolve("src", "templates", "MessengerTemplate", "MessengerTemplate.css"), "utf8");
     expect(ruleFor(css, ".chat-panel").getPropertyValue("grid-template-rows")).toBe("auto minmax(0, 1fr) auto");
-    expect(ruleFor(css, ".share-a-dub").getPropertyValue("grid-row")).toBe("3");
+    expect(ruleFor(css, ".chat-composer-section").getPropertyValue("grid-row")).toBe("3");
     const expanded = ".community-dashboard-template--has-player.community-dashboard-template--messenger";
     expect(ruleFor(css, `${expanded} .chat-compose`).getPropertyValue("padding-bottom")).toBe("calc(0.75rem + var(--app-player-tab-height))");
     const context = ".community-dashboard-template--has-player.community-dashboard-template--messenger.community-dashboard-template--player-docked";

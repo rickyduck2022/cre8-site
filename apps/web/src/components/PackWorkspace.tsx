@@ -39,6 +39,7 @@ interface Props extends PackQueueControls {
   onPrivatePublished?: OnPrivatePublished;
   renderDeliveryResult?: (id: string) => ReactNode;
   conversation?: ConversationRecipient;
+  initialFiles?: File[];
 }
 
 export function PackWorkspace(props: Props) {
@@ -146,7 +147,7 @@ export function PackWorkspace(props: Props) {
       : editing && editorError ? <section aria-label="Pack editor unavailable"><p role="alert">{editorError}</p>
         <Button onClick={() => void edit(selected)}>Retry loading pack</Button>
         <Button variant="tertiary" onClick={() => setEditing(false)}>Back to pack</Button></section>
-      : editing ? <PackEditor key={selected.id} pack={selected} creating={creatingPack} dubs={props.dubs.filter((dub) => dub.uploader === props.username)} artists={props.artists}
+      : editing ? <PackEditor key={selected.id} pack={selected} creating={creatingPack} initialFiles={creatingPack ? props.initialFiles : undefined} dubs={props.dubs.filter((dub) => dub.uploader === props.username)} artists={props.artists}
       onBusyChange={setEditorBusy} onDirtyChange={props.onDirtyChange}
       buddies={props.buddies} onPrivatePublished={props.onPrivatePublished} conversation={props.conversation}
       onCommunityChange={props.onCommunityChange} onClose={() => {

@@ -1,6 +1,8 @@
 import type { FormEvent } from "react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "../../atoms/Button/Button";
+import { Dropzone } from "../Dropzone/Dropzone";
+import { assignFileToInput, IMAGE_ACCEPT, MAX_ARTWORK_BYTES } from "../Dropzone/dropzoneFiles";
 import { ModalFooter } from "../ModalFooter/ModalFooter";
 import { TagSelector } from "../TagSelector/TagSelector";
 import "../Molecules.css";
@@ -27,6 +29,8 @@ export interface EditProfileFormProps {
 
 export function EditProfileForm({ onCancel, onSubmit, profile, isSubmitting = false, submissionError = "" }: EditProfileFormProps) {
   const formId = `edit-profile-form-${useId()}`;
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const bannerInput = useRef<HTMLInputElement>(null);
   const linkLabels = [...new Set(["SoundCloud", "Spotify", "YouTube", "Bandcamp", "Other website / custom link", ...(profile.links ?? []).map((link) => link.label)])];
   const genreOptions = [...new Set(["Drum & Bass", "Jungle", ...profile.genre.split(",").map((item) => item.trim()).filter(Boolean)])];
   const [genres, setGenres] = useState(profile.genre.split(",").map((item) => item.trim()).filter(Boolean));
@@ -62,8 +66,16 @@ export function EditProfileForm({ onCancel, onSubmit, profile, isSubmitting = fa
         <input maxLength={100} name="role" defaultValue={profile.role} />
       </label>
       <TagSelector label="Genres" options={genreOptions} onChange={setGenres} value={genres} />
-      <label className="edit-profile-form__field"><span>Profile picture <small>JPG, PNG or WebP · max 2 MB</small></span><input accept="image/jpeg,image/png,image/webp" name="avatarFile" type="file" /></label>
-      <label className="edit-profile-form__field"><span>Cover banner <small>JPG, PNG or WebP · max 10 MB</small></span><input accept="image/jpeg,image/png,image/webp" name="bannerFile" type="file" /></label>
+      <Dropzone label="Drop a profile picture here" hint="JPG, PNG or WebP · max 2 MB" accept={IMAGE_ACCEPT.split(",")} maxSizeBytes={2 * 1024 * 1024} multiple={false}
+        disabled={isSubmitting} onFiles={([file]) => assignFileToInput(avatarInput.current, file)}>
+        <label className="edit-profile-form__field"><span>Profile picture <small>JPG, PNG or WebP · max 2 MB</small></span>
+          <input ref={avatarInput} accept={IMAGE_ACCEPT} name="avatarFile" type="file" /></label>
+      </Dropzone>
+      <Dropzone label="Drop a cover banner here" hint="JPG, PNG or WebP · max 10 MB" accept={IMAGE_ACCEPT.split(",")} maxSizeBytes={MAX_ARTWORK_BYTES} multiple={false}
+        disabled={isSubmitting} onFiles={([file]) => assignFileToInput(bannerInput.current, file)}>
+        <label className="edit-profile-form__field"><span>Cover banner <small>JPG, PNG or WebP · max 10 MB</small></span>
+          <input ref={bannerInput} accept={IMAGE_ACCEPT} name="bannerFile" type="file" /></label>
+      </Dropzone>
       <label className="edit-profile-form__field">
         <span>About me</span>
         <textarea maxLength={500} name="bio" rows={4} defaultValue={profile.bio} />

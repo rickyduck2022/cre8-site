@@ -25,6 +25,14 @@
   z-index: 2;
 }
 
+.dropzone__overlay--global {
+  border: 2px dashed var(--audio-active, Highlight);
+  border-radius: var(--radius-md);
+  inset: 1rem;
+  position: fixed;
+  z-index: 1200;
+}
+
 .dropzone__hint {
   color: var(--text-secondary);
   font-size: var(--type-size-compact);

@@ -20,6 +20,7 @@ interface Props {
   buddies?: Buddy[];
   onPrivatePublished?: OnPrivatePublished;
   conversation?: ConversationRecipient;
+  initialFiles?: File[];
 }
 interface UploadRow extends PackTrackValues {
   id: number;
@@ -29,7 +30,7 @@ interface UploadRow extends PackTrackValues {
   error?: string;
 }
 
-export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onCommunityChange, creating = false, onBusyChange, onDirtyChange, buddies = [], onPrivatePublished, conversation }: Props) {
+export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onCommunityChange, creating = false, onBusyChange, onDirtyChange, buddies = [], onPrivatePublished, conversation, initialFiles }: Props) {
   const reportActivity = useReportTutorialActivity();
   const [pack, setPack] = useState(initial);
   const [details, setDetails] = useState<PackDetails>({
@@ -61,6 +62,7 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
   const stepTitleId = useId();
   const nextRow = useRef(0);
   const uploadIds = useRef(new Map<number, string>());
+  const initialFilesApplied = useRef(false);
   const allDubs = new Map([...pack.items.map(({ dub }) => dub), ...dubs].map((dub) => [dub.id, dub]));
   const label = details.kind === "vocal" ? "vocals" : details.kind === "stems-presets" ? "stems-presets-vault" : "tracks";
   const published = pack.status === "published";
@@ -188,6 +190,13 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
     }))]);
     setSaved("");
   }
+  useEffect(() => {
+    if (!creating || !initialFiles?.length || initialFilesApplied.current) return;
+    initialFilesApplied.current = true;
+    addFiles(initialFiles);
+    // The seed is consumed once for this newly-created pack only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creating, initialFiles]);
   function updateRow(id: number, patch: Partial<UploadRow>) {
     setRows((current) => current.map((row) => row.id === id ? { ...row, ...patch } : row));
     setSaved("");
@@ -306,6 +315,7 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
               showError={false} onIssues={(issues) => setError(issues.map((issue) => issue.message).join(" "))}>
               <label>Pack artwork (optional)<input type="file" accept=".jpg,.jpeg,.png,.webp" onChange={(event) => { setArtwork(event.currentTarget.files?.[0] ?? null); setSaved(""); }} /></label>
             </Dropzone>
+            {creating && rows.length > 0 && <p className="pack-notice" role="status">{rows.length} audio files staged. Complete Details, then choose Next to upload them.</p>}
             {pack.artworkUrl && !artwork && <p className="pack-muted">Current artwork will be kept unless you choose a replacement.</p>}
             <p className="pack-muted">Without custom artwork, the first file's artwork is used.</p>
             {conversation ? <PrivateDeliveryField value={delivery} onChange={setDelivery} buddies={buddies} title={details.title} pack conversation={conversation} />
