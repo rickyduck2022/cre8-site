@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { forwardRef, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { WindowMaximize as Maximize2, WindowMinimize as Minimize2, VolumeSolid as Volume2, MuteSolid as VolumeX, CloseSolid as X } from "@craft/icons";
 import { PlayerTab } from "../../atoms/PlayerTab/PlayerTab";
 import type { NowPlayingProps } from "../../molecules/NowPlaying/NowPlaying";
@@ -29,6 +29,8 @@ export interface AudioPlayerProps {
   playing?: boolean;
   currentTimeSeconds?: number;
   durationSeconds?: number;
+  /** Only the global footer player owns volume and mute controls. */
+  showVolume?: boolean;
   volume?: number;
   shuffle?: boolean;
   repeat?: boolean;
@@ -36,7 +38,11 @@ export interface AudioPlayerProps {
   onPlayChange?: (playing: boolean) => void;
   onSeek?: (timeSeconds: number) => void;
   onSeekProgress?: (progress: number) => void;
-  onVolumeChange?: (volume: number) => void;
+  onVolumeChange?: {
+    (volume: number): void;
+    previewVolume?: (volume: number) => void;
+    subscribeVolume?: (listener: (volume: number) => void) => () => void;
+  };
   onShuffleChange?: (enabled: boolean) => void;
   onRepeatChange?: (enabled: boolean) => void;
   onPrevious?: () => void;
@@ -65,6 +71,93 @@ function durationFromLabel(duration?: string) {
   return Number.isFinite(minutes) && Number.isFinite(seconds)
     ? minutes * 60 + seconds
     : 0;
+}
+
+// The native range owns its thumb during input. Only crossing zero changes
+// the icon. Shared players can preview gain without rendering the entire app.
+function VolumeControls({ volume, onVolumeChange }: Pick<AudioPlayerProps, "volume" | "onVolumeChange">) {
+  const slider = useRef<HTMLInputElement>(null);
+  const level = useRef(volume ?? 0.7);
+  const audible = useRef(level.current || 0.7);
+  const [muted, setMuted] = useState(level.current === 0);
+  const dragging = useRef(false);
+  const pending = useRef<number | null>(null);
+  const frame = useRef<number | null>(null);
+  const callback = useRef(onVolumeChange);
+
+  function display(next: number) {
+    if (next > 0) audible.current = next;
+    if ((level.current === 0) !== (next === 0)) setMuted(next === 0);
+    level.current = next;
+    const value = String(Math.round(next * 100));
+    if (slider.current && slider.current.value !== value) slider.current.value = value;
+  }
+
+  function cancelFrame() {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+  }
+
+  function finish() {
+    dragging.current = false;
+    cancelFrame();
+    const final = pending.current;
+    pending.current = null;
+    if (final !== null) callback.current?.(final);
+  }
+
+  useLayoutEffect(() => { callback.current = onVolumeChange; }, [onVolumeChange]);
+  useLayoutEffect(() => {
+    if (volume !== undefined && !dragging.current) display(volume);
+  }, [volume]);
+  useLayoutEffect(() => onVolumeChange?.subscribeVolume?.((next) => {
+    if (next !== level.current) {
+      cancelFrame();
+      pending.current = null;
+      display(next);
+    }
+  }), [onVolumeChange]);
+  useLayoutEffect(() => () => finish(), []);
+
+  function change(next: number) {
+    display(next);
+    if (!dragging.current) {
+      onVolumeChange?.(next);
+      return;
+    }
+    pending.current = next;
+    if (frame.current !== null) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = null;
+      const value = pending.current;
+      if (value === null) return;
+      const handler = callback.current;
+      if (handler?.previewVolume) handler.previewVolume(value);
+      else {
+        pending.current = null;
+        handler?.(value);
+      }
+    });
+  }
+
+  return <div className="audio-player__volume" role="group" aria-label="Volume controls">
+    <button type="button" className="audio-player__mute" aria-label={muted ? "Unmute" : "Mute"}
+      aria-pressed={muted} title={muted ? "Unmute" : "Mute"}
+      onClick={() => {
+        pending.current = null;
+        finish();
+        change(muted ? audible.current : 0);
+      }}>
+      {muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
+    </button>
+    <input ref={slider} aria-label="Volume" max="100" min="0" type="range" defaultValue={Math.round(level.current * 100)}
+      onPointerDown={(event) => {
+        dragging.current = true;
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      }}
+      onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} onBlur={finish}
+      onChange={(event) => change(Number(event.currentTarget.value) / 100)} />
+  </div>;
 }
 
 export const AudioPlayer = forwardRef<HTMLElement, AudioPlayerProps>(function AudioPlayer({
@@ -100,18 +193,12 @@ export const AudioPlayer = forwardRef<HTMLElement, AudioPlayerProps>(function Au
   track,
   transportVariant = "full",
   variant = "full",
+  showVolume = false,
   volume,
 }, ref) {
   const [internalPlaying, setInternalPlaying] = useState(false);
-  const [internalVolume, setInternalVolume] = useState(0.7);
   const isControlled = playing !== undefined;
   const currentPlaying = isControlled ? playing : internalPlaying;
-  const volumeLevel = volume ?? internalVolume;
-  const audibleVolume = useRef(volumeLevel > 0 ? volumeLevel : 0.7);
-  useEffect(() => {
-    if (volumeLevel > 0) audibleVolume.current = volumeLevel;
-  }, [volumeLevel]);
-
   const trackDuration = track
     ? durationSeconds && durationSeconds > 0
       ? durationSeconds
@@ -127,23 +214,9 @@ export const AudioPlayer = forwardRef<HTMLElement, AudioPlayerProps>(function Au
     onPlayChange?.(nextPlaying);
   }
 
-  function handleVolumeChange(nextVolume: number) {
-    if (nextVolume > 0) audibleVolume.current = nextVolume;
-    if (volume === undefined) setInternalVolume(nextVolume);
-    onVolumeChange?.(nextVolume);
-  }
-
   if (!track) return null;
 
-  const volumeControls = <div className="audio-player__volume" role="group" aria-label="Volume controls">
-    <button type="button" className="audio-player__mute" aria-label={volumeLevel === 0 ? "Unmute" : "Mute"}
-      aria-pressed={volumeLevel === 0} title={volumeLevel === 0 ? "Unmute" : "Mute"}
-      onClick={() => handleVolumeChange(volumeLevel === 0 ? audibleVolume.current : 0)}>
-      {volumeLevel === 0 ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
-    </button>
-    <input aria-label="Volume" max="100" min="0" type="range" value={Math.round(volumeLevel * 100)}
-      onChange={(event) => handleVolumeChange(Number(event.currentTarget.value) / 100)} />
-  </div>;
+  const volumeControls = showVolume && <VolumeControls volume={volume} onVolumeChange={onVolumeChange} />;
 
   return (
     <section
@@ -205,7 +278,7 @@ export const AudioPlayer = forwardRef<HTMLElement, AudioPlayerProps>(function Au
         repeat={repeat}
         shuffle={shuffle}
       />
-      {variant === "inline" && volumeControls}
+      
       <div className="audio-player__timeline">
         <span className="audio-player__time">{formatTime(currentTimeSeconds)}</span>
         <Waveform
@@ -228,7 +301,7 @@ export const AudioPlayer = forwardRef<HTMLElement, AudioPlayerProps>(function Au
             : track.duration ?? "00:00"}
         </span>
       </div>
-      {variant !== "inline" && volumeControls}
+      {volumeControls}
       {endAction && (
         <div className="audio-player__end-action">{endAction}</div>
       )}

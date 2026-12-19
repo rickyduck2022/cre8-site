@@ -106,9 +106,22 @@ it("offers My Uploads below the media menus and filters owned files and packs by
   expect(within(screen.getByRole("dialog", { name: "Navigation" })).getByRole("link", { name: "All Uploads", exact: true })).toHaveAttribute("href", "#all-uploads");
 });
 
+it.each([
+  ["#my-dubs", "Add Dub"],
+  ["#my-stems-presets", "Add Stems/Presets"],
+] as const)("uses the primary orange upload entry in %s", (hash, label) => {
+  setup(hash);
+  const upload = screen.getByRole("button", { name: label });
+  expect(upload).toHaveAttribute("data-action-domain", "general");
+  expect(upload).toHaveClass("button--primary");
+});
+
 it("starts the upload chooser from My Uploads", () => {
   setup("#all-uploads");
-  fireEvent.click(screen.getByRole("button", { name: "Start an upload" }));
+  const startUpload = screen.getByRole("button", { name: "Start an upload" });
+  expect(startUpload).toHaveAttribute("data-action-domain", "general");
+  expect(startUpload).toHaveClass("button--primary");
+  fireEvent.click(startUpload);
   expect(screen.getByRole("dialog", { name: "Upload" })).toBeVisible();
   expect(screen.getByRole("group", { name: "What are you uploading?" })).toBeVisible();
 });
@@ -188,7 +201,10 @@ it("offers Vocal Vault, owned vocals, received vocals, uploads and Library witho
   expect(screen.getByRole("article", { name: "Vocal Pack: Vocal release" })).toBeVisible();
   fireEvent.click(navigationLink("#my-vocals"));
   expect(screen.getByRole("region", { name: "My Uploaded Vocals", exact: true })).toHaveTextContent("Vocal take");
-  fireEvent.click(screen.getByRole("button", { name: "Add Vocal", exact: true }));
+  const addVocal = screen.getByRole("button", { name: "Add Vocal", exact: true });
+  expect(addVocal).toHaveAttribute("data-action-domain", "general");
+  expect(addVocal).toHaveClass("button--primary");
+  fireEvent.click(addVocal);
   expect(screen.getByRole("dialog", { name: "Add Vocal", exact: true })).toBeVisible();
   expect(screen.queryByRole("combobox", { name: "Media type" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Close Add Vocal", exact: true }));

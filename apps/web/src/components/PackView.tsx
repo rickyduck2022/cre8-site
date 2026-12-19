@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { AudioPlayer, Button, Download, DubPackIdentity, PackPlaylist, PackPlaybackButton, PresetFileCard, PreviewNotice, SearchField, useModeChangeGuard, type PackQueueControls, type Buddy, type Dub } from "@craft/ui";
+import { AudioPlayer, Button, Download, DubPackIdentity, PackPlaylist, PackPlaybackButton, PresetFileCard, PreviewNotice, SharePackDialog, useModeChangeGuard, type PackQueueControls, type Buddy, type Dub } from "@craft/ui";
 import { downloadPack, packRequest, packUrl, packTypeLabel, PackSignInRequired, signInForPack, type Pack } from "../services/packs";
 
 export interface PackPlayback {
@@ -32,16 +32,14 @@ interface Props extends PackQueueControls {
 export function PackView({ pack, authenticated, owner, buddies = [], playback, onPlay, onPlayAll, onSeek, onVolume, onDownloadDub, onEdit, onRefresh, onDelete, standalone = false, showPlayer = false, ...queueControls }: Props) {
   const [sharing, setSharing] = useState(false);
   const [section, setSection] = useState<"friends" | "external">(owner ? "friends" : "external");
-  const [recipients, setRecipients] = useState<string[]>([]);
-  const [query, setQuery] = useState("");
-  const [confirmRecipients, setConfirmRecipients] = useState(false);
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  useModeChangeGuard(sharing || confirmDelete || pending, pending, () => {
-    setSharing(false); setConfirmDelete(false); setRecipients([]); setQuery(""); setConfirmRecipients(false);
+  useModeChangeGuard(sharing || shareDialogOpen || confirmDelete || pending, pending, () => {
+    setSharing(false); setShareDialogOpen(false); setConfirmDelete(false);
   });
   const linkRef = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
@@ -83,8 +81,6 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
     linkRef.current?.focus(); linkRef.current?.select();
     setMessage("Link selected. Copy it using your browser or keyboard.");
   }
-  const eligible = buddies.filter((buddy) => pack.distribution !== "alist" || buddy.aListApproved);
-  const matchingFriends = eligible.filter((buddy) => `${buddy.displayName} ${buddy.username}`.toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <article className={`pack-view media-kind--${pack.kind}${pack.distribution === "alist" ? " pack-view--alist" : ""}`} aria-label={`${title}: ${pack.title}`}>
       <DubPackIdentity pack={pack} preview={!authenticated} />
@@ -117,7 +113,7 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
           {published && <Button actionDomain={pack.kind} variant="primary" leadingIcon={<Download aria-hidden="true" />} disabled={pending || (!pack.items.length && !pack.presets?.length)} loading={downloading} onClick={download}>{authenticated ? (noun === "bundle" ? "Download Bundle" : "Download Pack") : `Sign in to download ${noun}`}</Button>}
         </div>}
         <div className="pack-actions__secondary">
-        {published && (owner || publicPack) && <Button actionDomain="general" variant="primary" onClick={() => setSharing(!sharing)} aria-expanded={sharing}>Share {noun}</Button>}
+        {published && (owner || publicPack) && <Button social actionDomain="general" variant="primary" onClick={() => setSharing(!sharing)} aria-expanded={sharing}>Share {noun}</Button>}
         {owner && !pack.presets && <Button actionDomain={pack.kind} variant="primary" onClick={onEdit}>{published ? `Edit ${noun}` : "Continue editing"}</Button>}
         {owner && pack.distribution === "private" && published && <Button variant="tertiary" onClick={() => { setSharing(true); setSection("friends"); }}>
           Manage access · {pack.grants?.length ?? 0}</Button>}
@@ -127,7 +123,6 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
       {message && <p role="status" className="pack-notice">{message}</p>}
       {!authenticated && <Button onClick={() => signInForPack(pack.id)}>Sign in to listen in full</Button>}
       {current && !standalone && <p role="status">{playback.isPlaying ? "Now playing from this pack" : "Pack playback paused"}</p>}
-      {standalone && current && <label className="pack-volume">Volume<input aria-label="Volume" type="range" min={0} max={100} value={Math.round(playback.volume * 100)} onChange={(event) => onVolume(Number(event.currentTarget.value) / 100)} /></label>}
       {(!pack.presets || pack.items.length > 0) && <section className="pack-playlist" aria-label="Playlist">
       <h2>{pack.kind === "vocal" ? "Vocals" : pack.kind === "stems-presets" ? "Stems/Presets" : "Tracks"} <span className="pack-muted">({pack.items.length})</span></h2>
       {!pack.items.length && <p className="pack-empty">No files in this pack yet. Continue editing to add uploads.</p>}
@@ -172,24 +167,19 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
         </> : owner ? <>
           <h2>Share with friends</h2>
           <p>Recipients get access to this pack's current files. Adding files later requires explicit confirmation. Separately granted dub access is unaffected by pack revocation.</p>
-          <SearchField aria-label="Search friends" placeholder="Search friends" value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
-          <div className="pack-picker">{matchingFriends.map((buddy) =>
-            <label key={buddy.id} className="pack-check"><input type="checkbox" checked={recipients.includes(buddy.id)} onChange={(event) => setRecipients(event.currentTarget.checked ? [...recipients, buddy.id] : recipients.filter((id) => id !== buddy.id))} />{buddy.displayName} @{buddy.username}</label>)}</div>
-          {!eligible.length && <p>Add eligible friends in Friend List before sharing.</p>}
-          {eligible.length > 0 && !matchingFriends.length && <p>No friends match your search.</p>}
-          {recipients.length > 0 && <p className="pack-muted">{recipients.length} {recipients.length === 1 ? "friend" : "friends"} selected</p>}
-          {pack.distribution === "private" && <label className="pack-check">
-            <input type="checkbox" checked={confirmRecipients} onChange={(event) => setConfirmRecipients(event.currentTarget.checked)} />
-            Grant selected friends access to all files currently in this pack.</label>}
-          <Button actionDomain="general" disabled={pending || !recipients.length || (pack.distribution === "private" && !confirmRecipients)} onClick={() => void run(async () => {
-            for (const buddyId of recipients) {
+          <Button social actionDomain="general" onClick={() => setShareDialogOpen(true)}>Share with friends</Button>
+          {shareDialogOpen && <SharePackDialog pack={pack} buddies={buddies} onClose={() => setShareDialogOpen(false)}
+            onSend={async (buddyId, sharedPack, confirmAccess) => {
               await packRequest(`/api/conversations/${encodeURIComponent(buddyId)}/messages`, "POST", {
-                text: `Shared a ${title}: ${pack.title}`, packId: pack.id, confirmPackAccess: confirmRecipients,
+                text: `Shared a ${title}: ${sharedPack.title}`, packId: sharedPack.id, confirmPackAccess: confirmAccess,
               });
-              setRecipients((current) => current.filter((id) => id !== buddyId));
-            }
-            await onRefresh(); setRecipients([]); setConfirmRecipients(false); setMessage("Pack shared with the selected friends.");
-          })}>Share with selected friends</Button>
+              return true;
+            }}
+            onShared={(sentIds) => {
+              const names = sentIds.map((id) => buddies.find((buddy) => buddy.id === id)?.displayName ?? id);
+              setMessage(`${pack.title} was sent to ${names.join(", ")} in Messenger.`);
+              void onRefresh();
+            }} />}
           {pack.distribution === "private" && <section aria-label="Pack access"><h3>Current access</h3>
             {pack.grants?.length ? <ul>{pack.grants.map((grant) => <li key={grant.id} className="pack-toolbar"><span>{grant.displayName}</span>
               <Button size="small" variant="secondary" disabled={pending} aria-label={`Revoke pack access for ${grant.displayName}`} onClick={() => void run(async () => {

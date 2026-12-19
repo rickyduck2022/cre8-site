@@ -6,6 +6,7 @@ import type { ActionDomain, MediaKind } from "../../types/domain";
 import "./ActionMenu.css";
 
 export interface ActionMenuProps {
+  activeMediaKind?: MediaKind;
   actionDomain?: ActionDomain;
   label: string;
   icon: ReactNode;
@@ -14,7 +15,7 @@ export interface ActionMenuProps {
   onSelect: (id: string, trigger: HTMLButtonElement) => void;
 }
 
-export function ActionMenu({ actionDomain, label, icon, disabled = false, items, onSelect }: ActionMenuProps) {
+export function ActionMenu({ activeMediaKind, actionDomain, label, icon, disabled = false, items, onSelect }: ActionMenuProps) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -68,6 +69,7 @@ export function ActionMenu({ actionDomain, label, icon, disabled = false, items,
 
   return <div className="action-menu">
     <Button actionDomain={actionDomain} ref={trigger} aria-label={label} aria-haspopup="menu" aria-expanded={open}
+      className={activeMediaKind ? `action-menu__active-media media-kind--${activeMediaKind}` : undefined}
       aria-controls={open ? id : undefined} disabled={disabled} leadingIcon={icon} hideLabelOnMobile size="small" variant={actionDomain ? "primary" : "secondary"}
       onClick={() => open ? setOpen(false) : show()} onKeyDown={(event) => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); show(event.key === "ArrowUp"); }

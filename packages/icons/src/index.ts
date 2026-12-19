@@ -768,5 +768,17 @@ export const Trash: IconComponent = (props) => {
   return React.createElement(IconBase, { ...withIconColor(props), children });
 };
 
+export const GripVertical: IconComponent = (props) => React.createElement(IconBase, {
+  ...withIconColor(props),
+  children: React.createElement(React.Fragment, null,
+    React.createElement("circle", { cx: 9, cy: 6, r: 1.4, fill: "currentColor", stroke: "none" }),
+    React.createElement("circle", { cx: 15, cy: 6, r: 1.4, fill: "currentColor", stroke: "none" }),
+    React.createElement("circle", { cx: 9, cy: 12, r: 1.4, fill: "currentColor", stroke: "none" }),
+    React.createElement("circle", { cx: 15, cy: 12, r: 1.4, fill: "currentColor", stroke: "none" }),
+    React.createElement("circle", { cx: 9, cy: 18, r: 1.4, fill: "currentColor", stroke: "none" }),
+    React.createElement("circle", { cx: 15, cy: 18, r: 1.4, fill: "currentColor", stroke: "none" }),
+  ),
+});
+
 export { IconBase };
 export type { IconProps };

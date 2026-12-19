@@ -59,6 +59,42 @@ Entry points:
 [upload helper](../../apps/web/src/services/uploadFile.ts) and
 [DubUploadForm](../../packages/ui/src/molecules/DubUploadForm/DubUploadForm.tsx).
 
+Upload entry points (see [the story](../../tasks/Media-upload-and-messenger.md)):
+the Dubs, Vocals and private Stems/Presets page headings each show one
+contextual upload button in that media's accent (**Upload a dub**,
+**Upload vocals**, **Upload stems/presets**) for accounts with upload access,
+and the global header's neutral **+ Upload** opens a three-option picker
+(Dubs / Vocals / Stems/Presets) before any editor or file selection. Every
+entry routes through the same guarded openers in
+[App.tsx](../../apps/web/src/app/App.tsx), so busy/dirty-editor protections
+and the upload-access check apply everywhere; choosing a type never
+publishes, shares or changes the audience. Messenger sits under the desktop
+sidebar's **Communication** group, and in a thread **Send** (orange primary)
+sends the message while **Share media** (secondary) only opens the share
+menu — publishing from an upload entry point and privately sharing media
+into a conversation are different actions, and opening or cancelling either
+picker sends nothing. The desktop library opens above the right edge of
+the composer. Mobile keeps the modal. While the library is open, Share
+media uses a muted cyan (Dubs), violet (Vocals) or green (Stems/Presets)
+tint. Closing the library or changing threads restores the neutral button.
+
+AC5 verification record (2026-12-19, local `dist` build, Playwright
+Chromium): the page upload actions measure 44px tall in both themes at
+desktop, 390px, 320px and short (390x360) viewports, wrap directly below
+their heading at 390px and below, and produce no horizontal overflow at any
+of those sizes. Keyboard Tab focus lands on the page action with a solid
+2px focus outline. Computed text/background contrast for the three page
+actions and for Send is 6.4:1 or better (Dubs 8.4:1, Vocals 7.5:1,
+Stems/Presets 9.6:1, Send 6.4:1), and labels name the media in text, not
+colour alone. Picker options and thread actions (Send, Share media)
+measure 44px; the global header trigger is the small 32px header control,
+labelled "+ Upload" and reachable in the header at every size. Simple and
+Explorer coverage is automated (AppSimpleMode, AppNavigation and
+MessengerTemplate suites); Escape dismissal and focus return are covered
+by the AppNavigation picker test and the Messenger share-menu test. A
+physical mobile device and Safari/Firefox were not available for this pass,
+so those remain unverified here.
+
 Pack Details -> Add files -> Review is shared between creation and editing.
 Next validates and uploads pending files; retries target failures, not successful
 files. Never silently omit pending/failed files at publication. Sample/Vocal
@@ -101,6 +137,20 @@ visits members, Previous retraces history, repeat loops the pack, and transport
 must not escape to another pack sharing a track. Opening/focusing a window alone
 must not start playback. Revoked or removed tracks cannot remain playable because
 they were once present in a snapshot.
+
+Only the global footer player opts into volume controls with `showVolume`.
+Other players omit the range and mute button, even when passed playback
+settings. In the desktop footer, mute and volume sit immediately to the
+right of playback controls, before the waveform. Mobile and minimized layouts are unchanged.
+The native range moves immediately and previews gain once per animation
+frame on the shared audio element without rerendering the whole page.
+
+Release, pointer cancellation, lost capture, blur and removal flush the last
+pending value. Keyboard and mute changes go directly to the setter. It
+clamps finite input, skips duplicate gain writes and schedules at most one
+shared playback state commit per frame. Closing a player preserves pending
+volume. Session reset restores the default. The repeat effect only updates
+looping. Test real audio separately from render counts and slider values.
 
 ## Workspaces, windows and feature dialogs
 

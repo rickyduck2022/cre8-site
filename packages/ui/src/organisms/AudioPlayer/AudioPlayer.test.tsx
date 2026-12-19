@@ -7,10 +7,17 @@ afterEach(cleanup);
 const track = { title: "Night Drive", artist: "Amber" };
 
 describe("AudioPlayer playback indicator", () => {
+  it.each(["full", "compact", "mini", "docked", "inline", "window"] as const)("omits volume and mute by default in %s players", (variant) => {
+    render(<AudioPlayer track={track} variant={variant} volume={0.4} onVolumeChange={vi.fn()} />);
+    expect(screen.queryByRole("slider", { name: "Volume" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Mute|Unmute)$/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  });
+
   it("uses solid transport, volume and layout icons in every player variant", () => {
-    const { rerender } = render(<AudioPlayer track={track} />);
+    const { rerender } = render(<AudioPlayer showVolume track={track} />);
     for (const variant of ["full", "compact", "mini", "docked", "inline"] as const) {
-      rerender(<AudioPlayer track={track} variant={variant} playing onClose={vi.fn()} onMinimizedChange={vi.fn()} />);
+      rerender(<AudioPlayer showVolume track={track} variant={variant} playing onClose={vi.fn()} onMinimizedChange={vi.fn()} />);
       for (const name of ["Pause", "Previous track", "Next track", "Enable shuffle", "Enable repeat", "Mute", "Minimize audio player", "Close audio player"]) {
         const icon = screen.getByRole("button", { name, exact: true }).querySelector("svg");
         expect(icon).toHaveAttribute("fill", "currentColor");
@@ -21,7 +28,7 @@ describe("AudioPlayer playback indicator", () => {
   it.each(["full", "inline"] as const)("mutes and restores the last audible level in %s players without changing playback", (variant) => {
     const volumeChange = vi.fn();
     const play = vi.fn();
-    render(<AudioPlayer track={track} variant={variant} onVolumeChange={volumeChange} onPlayChange={play} />);
+    render(<AudioPlayer showVolume track={track} variant={variant} onVolumeChange={volumeChange} onPlayChange={play} />);
     fireEvent.change(screen.getByRole("slider", { name: "Volume", exact: true }), { target: { value: "35" } });
     fireEvent.click(screen.getByRole("button", { name: "Mute", exact: true }));
     expect(screen.getByRole("slider", { name: "Volume", exact: true })).toHaveValue("0");
@@ -32,8 +39,8 @@ describe("AudioPlayer playback indicator", () => {
     expect(play).not.toHaveBeenCalled();
   });
 
-  it("places inline volume controls between play and seeking in keyboard order", () => {
-    render(<AudioPlayer track={{ ...track, duration: "03:00" }} variant="inline" transportVariant="minimal" onSeek={vi.fn()} />);
+  it("places footer volume between play and seeking in keyboard order", () => {
+    render(<AudioPlayer showVolume track={{ ...track, duration: "03:00" }} variant="full" onSeek={vi.fn()} />);
     const play = screen.getByRole("button", { name: "Play", exact: true });
     const volume = screen.getByRole("slider", { name: "Volume", exact: true });
     const progress = screen.getByRole("slider", { name: "Night Drive playback progress" });
@@ -43,15 +50,58 @@ describe("AudioPlayer playback indicator", () => {
 
   it("respects controlled volume changes and provides an audible fallback when initially muted", () => {
     const change = vi.fn();
-    const { rerender } = render(<AudioPlayer track={track} volume={0} onVolumeChange={change} />);
+    const { rerender } = render(<AudioPlayer showVolume track={track} volume={0} onVolumeChange={change} />);
     fireEvent.click(screen.getByRole("button", { name: "Unmute", exact: true }));
     expect(change).toHaveBeenLastCalledWith(0.7);
-    rerender(<AudioPlayer track={track} volume={0.45} onVolumeChange={change} />);
+    rerender(<AudioPlayer showVolume track={track} volume={0.45} onVolumeChange={change} />);
     fireEvent.click(screen.getByRole("button", { name: "Mute", exact: true }));
     expect(change).toHaveBeenLastCalledWith(0);
-    rerender(<AudioPlayer track={track} volume={0} onVolumeChange={change} />);
+    rerender(<AudioPlayer showVolume track={track} volume={0} onVolumeChange={change} />);
     fireEvent.click(screen.getByRole("button", { name: "Unmute", exact: true }));
     expect(change).toHaveBeenLastCalledWith(0.45);
+  });
+
+  it("keeps the released volume until the parent catches up and respects later external changes", () => {
+    const change = vi.fn();
+    const { rerender } = render(<AudioPlayer showVolume track={track} volume={0.7} onVolumeChange={change} />);
+    const slider = screen.getByRole("slider", { name: "Volume", exact: true });
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: "25" } });
+    fireEvent.change(slider, { target: { value: "61" } });
+    fireEvent.pointerUp(slider);
+    expect(slider).toHaveValue("61");
+    expect(change).toHaveBeenLastCalledWith(0.61);
+    rerender(<AudioPlayer showVolume track={track} volume={0.61} onVolumeChange={change} />);
+    rerender(<AudioPlayer showVolume track={track} volume={0.18} onVolumeChange={change} />);
+    expect(slider).toHaveValue("18");
+  });
+
+  it("throttles rapid slider input to one update per frame and sends the final value on release", () => {
+    const volumeChange = vi.fn();
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    try {
+      render(<AudioPlayer showVolume track={track} volume={0.7} onVolumeChange={volumeChange} />);
+      const slider = screen.getByRole("slider", { name: "Volume", exact: true });
+      fireEvent.pointerDown(slider);
+      for (let value = 10; value <= 90; value += 5) {
+        fireEvent.change(slider, { target: { value: String(value) } });
+      }
+      expect(frames).toHaveLength(1);
+      expect(volumeChange).not.toHaveBeenCalled();
+      expect(slider).toHaveValue("90");
+      frames.splice(0).forEach((cb) => cb(performance.now()));
+      expect(volumeChange).toHaveBeenLastCalledWith(0.9);
+      fireEvent.change(slider, { target: { value: "40" } });
+      fireEvent.pointerUp(slider);
+      expect(volumeChange).toHaveBeenLastCalledWith(0.4);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("groups layout actions in one ordered rail independently of playback controls", () => {

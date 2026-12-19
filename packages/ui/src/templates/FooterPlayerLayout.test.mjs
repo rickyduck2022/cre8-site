@@ -40,6 +40,15 @@ function mobileRuleFor(css, selector) {
 }
 
 describe("footer player tab layout", () => {
+  it("keeps volume beside transport and gives the waveform the remaining wide footer space", () => {
+    const css = readFileSync(resolve("src", "templates", "CommunityPageTemplates.css"), "utf8");
+    const wide = css.split("@container global-player-footer (width > 48rem) {")[1].split("@container")[0].trimEnd().slice(0, -1);
+    const player = ".app-player.app-player--desktop-full:not(.audio-player--minimized)";
+    expect(ruleFor(wide, player).getPropertyValue("grid-template-columns")).toBe("minmax(9rem, 1fr) auto auto minmax(10rem, 1.5fr)");
+    expect(ruleFor(wide, player + " > .audio-player__volume").getPropertyValue("grid-column")).toBe("3");
+    expect(ruleFor(wide, player + " > .transport-controls, " + player + " > .audio-player__end-action").getPropertyValue("grid-column")).toBe("2");
+    expect(ruleFor(wide, player + " > .audio-player__timeline").getPropertyValue("grid-column")).toBe("4");
+  });
   it("docks the community rail without exterior gaps and clears the player tab inside its scrollport", () => {
     const railCss = readFileSync(resolve("..", "..", "apps", "web", "src", "components", "CommunityRail.css"), "utf8");
     const panelCss = readFileSync(resolve("src", "organisms", "CommunityPanel", "CommunityPanel.css"), "utf8");
@@ -624,7 +633,7 @@ describe("footer player tab layout", () => {
   it("keeps the inline composer in one footer row with player clearance", () => {
     const css = readFileSync(resolve("src", "templates", "MessengerTemplate", "MessengerTemplate.css"), "utf8");
     expect(ruleFor(css, ".chat-panel").getPropertyValue("grid-template-rows")).toBe("auto minmax(0, 1fr) auto");
-    expect(ruleFor(css, ".share-a-dub").getPropertyValue("grid-row")).toBe("3");
+    expect(ruleFor(css, ".chat-composer-section").getPropertyValue("grid-row")).toBe("3");
     const expanded = ".community-dashboard-template--has-player.community-dashboard-template--messenger";
     expect(ruleFor(css, `${expanded} .chat-compose`).getPropertyValue("padding-bottom")).toBe("calc(0.75rem + var(--app-player-tab-height))");
     const context = ".community-dashboard-template--has-player.community-dashboard-template--messenger.community-dashboard-template--player-docked";

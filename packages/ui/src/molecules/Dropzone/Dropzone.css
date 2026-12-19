@@ -1,0 +1,184 @@
+.dropzone {
+  border: 1px solid var(--dropzone-border-idle);
+  border-radius: var(--radius-md);
+  min-width: 0;
+  position: relative;
+  transition: border-color var(--dropzone-fade), box-shadow var(--dropzone-fade);
+}
+
+/* Drag-over and uploading share the high-contrast active treatment, so a
+   busy dropzone reads the same whether the file is arriving or in flight. */
+.dropzone--active,
+.dropzone--uploading {
+  border-color: var(--dropzone-border-active);
+  box-shadow: var(--dropzone-glow-active);
+}
+
+.dropzone--active {
+  outline: 2px dashed var(--audio-active, Highlight);
+  outline-offset: -6px;
+}
+
+.dropzone--complete {
+  border-color: var(--dropzone-border-complete);
+  box-shadow: var(--dropzone-glow-complete);
+}
+
+.dropzone__overlay {
+  align-items: center;
+  animation: dropzone-fade-in var(--dropzone-fade);
+  background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
+  border-radius: inherit;
+  color: var(--text-primary);
+  display: flex;
+  font-weight: 600;
+  inset: 0;
+  justify-content: center;
+  padding: 1rem;
+  pointer-events: none;
+  position: absolute;
+  text-align: center;
+  z-index: 2;
+}
+
+@keyframes dropzone-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dropzone { transition: none; }
+  .dropzone__overlay { animation: none; }
+}
+
+.dropzone__overlay--global {
+  border: 2px dashed var(--audio-active, Highlight);
+  border-radius: var(--radius-md);
+  inset: 1rem;
+  position: fixed;
+  z-index: 1200;
+}
+
+/* Audio presentation: one obvious panel for Add pages. The panel is a plain
+   container for a single visually-hidden file control, so clicking, tapping
+   or keyboarding anywhere reaches the same picker exactly once. */
+.dropzone--audio {
+  background: color-mix(in srgb, var(--media-accent) 6%, transparent);
+  border-style: dashed;
+  min-height: 220px;
+}
+.dropzone-audio__input {
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+.dropzone-audio__panel {
+  align-content: center;
+  cursor: pointer;
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+  min-height: inherit;
+  padding: var(--inset-standard);
+  text-align: center;
+}
+.dropzone--audio[aria-disabled="true"] .dropzone-audio__panel { cursor: not-allowed; }
+.dropzone-audio__circle {
+  align-items: center;
+  background: color-mix(in srgb, var(--media-accent) 14%, transparent);
+  border-radius: 50%;
+  color: var(--media-accent);
+  display: inline-flex;
+  height: 4rem;
+  justify-content: center;
+  width: 4rem;
+}
+.dropzone-audio__heading {
+  font-size: var(--type-size-body);
+  font-weight: 700;
+}
+.dropzone-audio__browse {
+  color: var(--text-primary);
+  font-size: var(--type-size-label);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.dropzone-audio__hint {
+  color: var(--text-secondary);
+  font-size: var(--type-size-compact);
+}
+.dropzone-audio__disabled {
+  color: var(--text-secondary);
+  font-size: var(--type-size-compact);
+}
+.dropzone--audio:not([aria-disabled="true"]):hover {
+  border-color: var(--dropzone-border-active);
+}
+.dropzone--audio:not([aria-disabled="true"]):hover .dropzone-audio__circle {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--media-accent) 25%, transparent);
+}
+.dropzone--audio:focus-within {
+  border-color: var(--dropzone-border-active);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.dropzone--audio:focus-within .dropzone-audio__circle {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--media-accent) 25%, transparent);
+}
+.dropzone--audio.dropzone--active {
+  background: color-mix(in srgb, var(--media-accent) 12%, transparent);
+  border-color: var(--dropzone-border-active);
+}
+.dropzone--audio .dropzone__overlay {
+  background: color-mix(in srgb, var(--media-accent) 10%, var(--surface-frosted));
+}
+.dropzone--audio[aria-disabled="true"] { opacity: 0.65; }
+.dropzone--compact { min-height: 0; }
+.dropzone--compact .dropzone-audio__panel {
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-content: start;
+  min-height: 2.75rem;
+  text-align: start;
+}
+.dropzone--compact .dropzone-audio__circle { height: 2.5rem; width: 2.5rem; }
+.dropzone--compact .dropzone-audio__hint { grid-column: 2; }
+.dropzone--compact .dropzone-audio__disabled { grid-column: 2; }
+@media (max-width: 760px) {
+  .dropzone--audio { min-height: 160px; }
+}
+@media (forced-colors: active) {
+  .dropzone--audio { border-color: ButtonBorder; }
+  .dropzone-audio__circle { background: transparent; border: 1px solid ButtonText; color: ButtonText; }
+  .dropzone--audio:focus-within { outline-color: Highlight; }
+}
+
+.dropzone__hint {
+  color: var(--text-secondary);
+  font-size: var(--type-size-compact);
+  margin: 0.35rem 0 0;
+}
+
+.dropzone__error {
+  color: var(--color-danger);
+  margin: 0.35rem 0 0;
+}
+
+/* Extension-preserving file names: the base shortens, the type stays visible,
+   and the full name remains available to assistive technology and tooltips. */
+.dropzone-file-name {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.dropzone-file-name__base {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.dropzone-file-name__extension { flex: none; }

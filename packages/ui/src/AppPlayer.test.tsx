@@ -77,6 +77,8 @@ describe("app footer player", () => {
     expect(player).not.toHaveClass("app-player--collapsed", "audio-player--minimized");
     expect(within(player).queryByRole("group", { name: "Audio player layout controls" })).not.toBeInTheDocument();
     expect(within(player).getByRole("slider", { name: "Volume" })).toBeInTheDocument();
+    expect(screen.getAllByRole("slider", { name: "Volume" })).toHaveLength(1);
+    expect(within(player).getByRole("button", { name: /^(Mute|Unmute)$/ })).toBeInTheDocument();
     expect(within(player).getByRole("slider", { name: "Night Drive playback progress" })).toBeInTheDocument();
   });
 
@@ -225,7 +227,8 @@ describe("app footer player", () => {
     fireEvent.click(within(within(queue).getByRole("article", { name: "Closing" })).getByRole("button", { name: "Play", exact: true }));
     expect(activatePackQueue).toHaveBeenCalledWith(pack.items.map(({ dub }) => dub), "active");
     expect(togglePlayback).toHaveBeenCalledWith(pack.items[1].dub);
-    expect(screen.getByRole("button", { name: `Share ${kind === "vocal" ? "Vocal" : kind === "stems-presets" ? "Stems/Presets" : "Dub"} Pack: Night Sessions` })).toBeVisible();
+    const shareType = kind === "vocal" ? "Vocal Pack" : kind === "stems-presets" ? "Stems/Presets Bundle" : "Dub Pack";
+    expect(screen.getByRole("button", { name: `Share ${shareType}: Night Sessions` })).toBeVisible();
     fireEvent.click(within(queue).getByRole("button", { name: /Night Sessions/ }));
     expect(within(queue).queryByRole("list")).not.toBeInTheDocument();
     if (width > 760) {

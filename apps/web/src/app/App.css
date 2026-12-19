@@ -1,3 +1,14 @@
+.upload-picker {
+  display: grid;
+  gap: 0.5rem;
+  min-width: min(20rem, 70vw);
+}
+
+.upload-picker > .button {
+  justify-content: flex-start;
+  min-height: 2.75rem;
+}
+
 .app-upload-activity {
   display: grid;
   flex-shrink: 0;
@@ -207,3 +218,5 @@
   .owned-media__actions { flex-basis: 100%; }
   .upload-choices { grid-template-columns: minmax(0, 1fr); }
 }
+
+

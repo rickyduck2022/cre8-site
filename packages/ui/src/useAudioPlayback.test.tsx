@@ -552,6 +552,80 @@ describe("useAudioPlayback", () => {
     expect(FakeAudio.latest.src).toBe("");
   });
 
+  it("previews volume across players without rerendering their parent and commits the last value on cancellation", () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let id = 0;
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { frames.set(++id, cb); return id; });
+    vi.stubGlobal("cancelAnimationFrame", (key: number) => frames.delete(key));
+    const flush = () => act(() => {
+      const callbacks = Array.from(frames.values());
+      frames.clear();
+      callbacks.forEach((cb) => cb(performance.now()));
+    });
+    const renders = vi.fn();
+    function Players() {
+      const { state, setVolume } = useAudioPlayback(dubs, vi.fn(), "user", null);
+      renders(state.volume);
+      return <>{dubs.slice(0, 2).map(track =>
+        <AudioPlayer showVolume key={track.id} track={track} volume={state.volume} onVolumeChange={setVolume} />)}</>;
+    }
+    render(<Players />);
+    const [slider, peer] = screen.getAllByRole("slider", { name: "Volume", exact: true });
+    let gain = FakeAudio.latest.volume;
+    const write = vi.fn((value: number) => { gain = value; });
+    Object.defineProperty(FakeAudio.latest, "volume", { get: () => gain, set: write });
+    renders.mockClear();
+    fireEvent.pointerDown(slider);
+    for (const value of ["10", "90", "25"]) fireEvent.change(slider, { target: { value } });
+    expect(slider).toHaveValue("25");
+    flush();
+    expect(peer).toHaveValue("25");
+    expect(gain).toBe(0.25);
+    expect(write).toHaveBeenCalledTimes(1);
+    fireEvent.change(slider, { target: { value: "80" } });
+    flush();
+    expect(peer).toHaveValue("80");
+    expect(renders).not.toHaveBeenCalled();
+    fireEvent.change(slider, { target: { value: "44" } });
+    fireEvent.pointerCancel(slider);
+    expect(gain).toBe(0.44);
+    expect(peer).toHaveValue("44");
+    flush();
+    expect(renders.mock.calls).toEqual([[0.44]]);
+    expect(write).toHaveBeenCalledTimes(3);
+    expect(frames.size).toBe(0);
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: "90" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Mute", exact: true })[1]);
+    flush();
+    expect(slider).toHaveValue("0");
+    expect(gain).toBe(0);
+    expect(renders).toHaveBeenLastCalledWith(0);
+  });
+
+  it("coalesces rapid volume calls into one frame commit and lands the gain immediately", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const { result, unmount } = renderHook(() =>
+      useAudioPlayback(dubs, vi.fn(), "user", undefined, vi.fn().mockResolvedValue(undefined)));
+    act(() => {
+      result.current.setVolume(0.2);
+      result.current.setVolume(0.5);
+      result.current.setVolume(0.85);
+    });
+    // Gain follows at once; the shared state waits for the frame.
+    expect(FakeAudio.latest.volume).toBe(0.85);
+    expect(result.current.state.volume).not.toBe(0.85);
+    expect(frames).toHaveLength(1);
+    act(() => { frames.splice(0).forEach((cb) => cb(performance.now())); });
+    expect(result.current.state.volume).toBe(0.85);
+    unmount();
+  });
+
   it("closes playback without restoring it on refresh and preserves listening preferences", async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     const savedPosition = { dubId: "one", positionSeconds: 42 };

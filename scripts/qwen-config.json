@@ -1,0 +1,19 @@
+{
+  "planner": "qwen3.6:35b-a3b",
+  "coder": "qwen3-coder:30b",
+  "reviewer": "qwen3.6:35b-a3b",
+  "context": 32768,
+  "reserve": 2048,
+  "attempts": 2,
+  "fixes": 2,
+  "reads": 4,
+  "budgets": {
+    "plan": [6000, 1500],
+    "split": [4000, 1500],
+    "implement": [10000, 4000],
+    "review": [8000, 2000],
+    "fix": [6000, 3000],
+    "learn": [3000, 600],
+    "benchmark": [1000, 128]
+  }
+}

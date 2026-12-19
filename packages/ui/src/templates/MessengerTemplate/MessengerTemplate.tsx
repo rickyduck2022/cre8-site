@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   AudioLines,
   Disc3,
@@ -19,6 +19,8 @@ import { AListBadge } from "../../atoms/AListBadge/AListBadge";
 import { Badge } from "../../atoms/Badge/Badge";
 import { Button } from "../../atoms/Button/Button";
 import { ChatComposer } from "../../molecules/ChatComposer/ChatComposer";
+import { Dropzone } from "../../molecules/Dropzone/Dropzone";
+import { AUDIO_ACCEPT, MAX_AUDIO_BYTES } from "../../molecules/Dropzone/dropzoneFiles";
 import { ActionMenu } from "../../molecules/ActionMenu/ActionMenu";
 import { InfiniteScroll } from "../../molecules/InfiniteScroll/InfiniteScroll";
 import { SearchField } from "../../molecules/SearchField/SearchField";
@@ -42,9 +44,9 @@ const EMPTY_GROUP_CONVERSATIONS: GroupConversation[] = [];
 
 function SharePickerContainer({ id, mobile, label, onClose, children }: { id: string; mobile: boolean; label: string; onClose: () => void; children: ReactNode }) {
   if (mobile) {
-    return <Modal isOpen onClose={onClose} title={label} className="share-a-dub__modal"><div id={id} className="share-a-dub__menu">{children}</div></Modal>;
+    return <Modal isOpen onClose={onClose} title={label} className="chat-composer-section__modal"><div id={id} className="chat-composer-section__menu">{children}</div></Modal>;
   }
-  return <div aria-label={label} className="share-a-dub__popover" id={id} role="region">{children}</div>;
+  return <div aria-label={label} className="chat-composer-section__popover" id={id} role="region">{children}</div>;
 }
 
 function groupStatus(group: GroupConversation) {
@@ -71,6 +73,8 @@ export interface MessengerTemplateProps extends PackQueueControls {
   onDownloadPack?: (pack: DubPack) => Promise<void>;
   onSendPack?: (buddyId: string, pack: DubPack, confirmAccess: boolean) => Promise<boolean>;
   onUploadNew?: (conversationId: string, mediaKind: "dub" | "vocal" | "stems-presets", format: "single" | "pack") => boolean | void;
+  onDropFiles?: (conversationId: string, files: File[]) => boolean | void;
+  onDropError?: (message: string) => void;
   conversationNotice?: ReactNode;
   shareableStemBundles?: DubPack[];
   initialBuddyId: string;
@@ -130,6 +134,8 @@ export function MessengerTemplate({
   onDownloadPack,
   onSendPack,
   onUploadNew,
+  onDropFiles,
+  onDropError,
   conversationNotice,
   shareableStemBundles = [],
   onActivateQueue,
@@ -548,6 +554,10 @@ export function MessengerTemplate({
         </div>}
 
         {selectedBuddy ? (
+          <Dropzone label={`Drop audio files to send to ${selectedBuddy.displayName}`}
+            accept={AUDIO_ACCEPT.split(",")} maxSizeBytes={MAX_AUDIO_BYTES} disabled={!onDropFiles || selectedGroup?.archived}
+            onFiles={(files) => onDropFiles?.(selectedBuddy.id, files)}
+            showError={false} onIssues={(issues) => onDropError?.(issues.map((issue) => issue.message).join(" "))}>
           <div className="chat-panel">
             <header className="chat-panel__header">
               {!conversationOnly && <Button className="messenger__back" aria-label={`Back to ${listView === "friends" ? "Friends" : "Conversations"}`}
@@ -603,7 +613,10 @@ export function MessengerTemplate({
                 <p>{selectedGroup.invitations.length ? `${selectedGroup.invitations.length} invitations waiting for a response. Friends can read this conversation after accepting. Write a welcome while you wait.` : "Say hello, share a track, or invite more friends to join you."}</p>
                 {onGroupDetails && <Button variant="secondary" size="small" onClick={() => onGroupDetails(selectedGroup.id)}>Manage invitations</Button>}
               </section>}
-              {(selectedConversation?.messages ?? []).map((chatMessage) => {
+              {(selectedConversation?.messages ?? []).map((chatMessage, index, messages) => {
+                const day = new Date(chatMessage.sentAt);
+                const previous = messages[index - 1];
+                const startsDay = !previous || new Date(previous.sentAt).toDateString() !== day.toDateString();
                 const sharedDub = chatMessage.dubId
                   ? dubs.find((dub) => dub.id === chatMessage.dubId)
                   : undefined;
@@ -611,10 +624,11 @@ export function MessengerTemplate({
                   ? packs.find((pack) => pack.id === chatMessage.packId)
                   : undefined;
                 return (
-                  <div
-                    className={`chat-message chat-message--${chatMessage.sender}`}
-                    key={chatMessage.id}
-                  >
+                  <Fragment key={chatMessage.id}>
+                  {startsDay && Number.isFinite(day.getTime()) && <time className="chat-day" dateTime={chatMessage.sentAt}>
+                    {day.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
+                  </time>}
+                  <div className={`chat-message chat-message--${chatMessage.sender}`}>
                     <div className="chat-message__row">
                       {chatMessage.sender === "you" && (
                         <div className="chat-message__meta">
@@ -677,11 +691,12 @@ export function MessengerTemplate({
                       </time>
                     )}
                   </div>
+                  </Fragment>
                 );
               })}
             </InfiniteScroll>
 
-            <div className="share-a-dub" ref={shareMenuRef}>
+            <div className="chat-composer-section" ref={shareMenuRef}>
               {conversationNotice}
               {selectedGroup?.archived && <p role="status">This group is archived. You can read its history, but cannot send messages.</p>}
               {messageSubmission.pending && <p className="chat-panel__submission" role="status">Sending to {sendingTo?.name}…</p>}
@@ -695,7 +710,8 @@ export function MessengerTemplate({
               onSubmit={submitMessage}
               recipientName={selectedBuddy.displayName}
               value={message}
-              actions={<ActionMenu actionDomain="general" key={selectedBuddy.id} label="Share" icon={<Link />} disabled={selectedGroup?.archived}
+              actions={<ActionMenu key={selectedBuddy.id} label="Share media" icon={<Link />} disabled={selectedGroup?.archived}
+                activeMediaKind={isShareMenuOpen ? (shareCategory === "stems" ? "stems-presets" : shareKind) : undefined}
                 items={[
                   { id: "dubs", label: "Dubs", mediaKind: "dub", icon: <Disc3 /> },
                   { id: "vocals", label: "Vocals", mediaKind: "vocal", icon: <Microphone /> },
@@ -704,39 +720,39 @@ export function MessengerTemplate({
                   shareMenuTriggerRef.current = trigger;
                   setShareCategory(id === "vocals" ? "vocals" : id === "stems" ? "stems" : "dubs");
                   setShareFormat("single"); setShareQuery(""); setVisibleDubCount(20); setIsShareMenuOpen(true);
-                  if (!mobile) requestAnimationFrame(() => shareMenuRef.current?.querySelector<HTMLInputElement>(".share-a-dub__search input")?.focus({ preventScroll: true }));
+                  if (!mobile) requestAnimationFrame(() => shareMenuRef.current?.querySelector<HTMLInputElement>(".chat-composer-section__search input")?.focus({ preventScroll: true }));
                 }} />}
             />
               {isShareMenuOpen && (
                 <SharePickerContainer id={shareMenuId} mobile={mobile} label={pickerLabel} onClose={() => setIsShareMenuOpen(false)}>
-                  <div className="share-a-dub__toolbar">
+                  <div className="chat-composer-section__toolbar">
                     <strong>{shareCategory === "stems" ? "Stems/Presets" : shareCategory === "vocals" ? "Your Vocals" : "Your Dubs"}</strong>
-                    {onUploadNew && <Button actionDomain={shareCategory === "stems" ? "stems-presets" : shareKind} size="small" variant="primary" leadingIcon={<Upload />}
+                    {onUploadNew && <Button actionDomain="general" size="small" variant="primary" leadingIcon={<Upload />}
                       onClick={() => {
                         if (onUploadNew(selectedBuddy.id, shareCategory === "stems" ? "stems-presets" : shareKind, sharingPacks ? "pack" : "single") !== false) setIsShareMenuOpen(false);
                       }}>Upload New</Button>}
                   </div>
-                  {shareCategory !== "stems" && <CollectionTabs actionDomain={shareKind} className="share-a-dub__tabs" label="Files or packs"
+                  {shareCategory !== "stems" && <CollectionTabs actionDomain={shareKind} className="chat-composer-section__tabs" label="Files or packs"
                     selectedId={`${shareMenuId}-${shareFormat}`} onSelect={(id) => { setShareFormat(id === `${shareMenuId}-pack` ? "pack" : "single"); setVisibleDubCount(20); }}
                     tabs={[
                       { id: `${shareMenuId}-single`, label: shareCategory === "vocals" ? "Vocals" : "Dubs", icon: <ListMusic />, panelId: `${shareMenuId}-results` },
                       { id: `${shareMenuId}-pack`, label: "Packs", icon: <FolderOpen />, panelId: `${shareMenuId}-results` },
                     ]} />}
-                  <div className="share-a-dub__popover-header">
+                  <div className="chat-composer-section__popover-header">
                     <SearchField
                       aria-label={sharingPacks ? shareCategory === "stems" ? "Search bundles to share" : "Search packs to share" : shareCategory === "vocals" ? "Search vocals to share" : "Search My Dubs to share"}
-                      className="share-a-dub__search"
+                      className="chat-composer-section__search"
                       onChange={(event) => { setShareQuery(event.currentTarget.value); setVisibleDubCount(20); }}
                       placeholder={sharingPacks ? shareCategory === "stems" ? "Search bundles" : "Search packs" : `Search ${shareNoun}`}
                       value={shareQuery}
                     />
                   </div>
-                  {shareFailed && <p className="share-a-dub__empty" role="alert">Could not send this {shareKind}. Check the notification and try again.</p>}
+                  {shareFailed && <p className="chat-composer-section__empty" role="alert">Could not send this {shareKind}. Check the notification and try again.</p>}
                   <div id={`${shareMenuId}-results`} role={shareCategory === "stems" ? undefined : "tabpanel"}
                     aria-labelledby={shareCategory === "stems" ? undefined : `${shareMenuId}-${shareFormat}`}>
                   <InfiniteScroll key={`${shareCategory}-${shareFormat}`}
-                    className="share-a-dub__list"
-                    contentClassName="share-a-dub__results"
+                    className="chat-composer-section__list"
+                    contentClassName="chat-composer-section__results"
                     hasMore={sharingPacks ? visiblePacks.length < filteredPacks.length : visibleDubs.length < filteredDubs.length}
                     itemCount={sharingPacks ? visiblePacks.length : visibleDubs.length}
                     label={sharingPacks ? "Packs and bundles" : shareCategory === "vocals" ? "Vocals" : "Dubs"}
@@ -745,7 +761,7 @@ export function MessengerTemplate({
                     onLoadMore={() => setVisibleDubCount((count) => Math.min(count + 20, sharingPacks ? filteredPacks.length : filteredDubs.length))}
                   >
                     {sharingPacks ? visiblePacks.map((pack) => <CompactDubPackCard key={pack.id} pack={pack} onOpenProfile={onOpenProfile}
-                      action={onSendPack && <Button actionDomain="general" size="small" variant="primary" aria-label={`Share ${pack.title}`} leadingIcon={<Link />} onClick={() => {
+                      action={onSendPack && <Button social actionDomain="general" size="small" variant="primary" aria-label={`Share ${pack.title}`} leadingIcon={<Link />} onClick={() => {
                         if (selectedGroup) { setGroupSharingPack(pack); setConfirmGroupAccess(false); }
                         else if (selectedDirect) setSharingPack({ pack, buddy: selectedDirect });
                         setIsShareMenuOpen(false);
@@ -757,7 +773,7 @@ export function MessengerTemplate({
                           dub={dub}
                           onOpenProfile={onOpenProfile}
                           shared={shared}
-                          action={<Button
+                          action={<Button social
                             actionDomain="general"
                             aria-label={`Share ${dub.title}${shared ? " again" : ""} with ${selectedBuddy.displayName}`}
                             disabled={sharing}
@@ -770,7 +786,7 @@ export function MessengerTemplate({
                       );
                     })}
                     {(sharingPacks ? filteredPacks.length === 0 : filteredDubs.length === 0) && (
-                      <p className="share-a-dub__empty">{sharingPacks ? shareCategory === "stems" ? "No saved bundles match." : "No packs match your search." : `No ${shareNoun} match your search.`} {onUploadNew && "Upload New to send something privately to this conversation."}</p>
+                      <p className="chat-composer-section__empty">{sharingPacks ? shareCategory === "stems" ? "No saved bundles match." : "No packs match your search." : `No ${shareNoun} match your search.`} {onUploadNew && "Upload New to send something privately to this conversation."}</p>
                     )}
                   </InfiniteScroll>
                   </div>
@@ -779,6 +795,7 @@ export function MessengerTemplate({
             </div>
 
           </div>
+          </Dropzone>
         ) : (
           <div className="empty-state">
             <MessageCircle aria-hidden="true" />

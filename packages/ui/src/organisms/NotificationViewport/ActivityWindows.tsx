@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNotificationPortalTarget } from "./NotificationViewport";
 import { Bell, WindowMinimize, WindowRestore, X } from "@craft/icons";
@@ -9,8 +9,8 @@ import { NotificationToast } from "../../molecules/NotificationToast/Notificatio
 import "../Window/Window.css";
 import "./ActivityWindows.css";
 
-function ActivityWindow({ title, children, onClose, closeDisabled = false, onReturnFocus }: {
-  title: string; children: ReactNode; onClose?: () => void; closeDisabled?: boolean; onReturnFocus?: () => void;
+function ActivityWindow({ title, children, summary, onClose, closeDisabled = false, onReturnFocus, pulse }: {
+  title: string; summary?: string; children: ReactNode; onClose?: () => void; closeDisabled?: boolean; onReturnFocus?: () => void; pulse?: boolean;
 }) {
   const [minimized, setMinimized] = useState(false);
   const ref = useRef<HTMLElement>(null);
@@ -25,7 +25,7 @@ function ActivityWindow({ title, children, onClose, closeDisabled = false, onRet
       if (event.key === "Escape" && onClose && !closeDisabled) { event.preventDefault(); event.stopPropagation(); onClose(); }
     }}>
     <header className="floating-window__header">
-      <h2>{title}</h2>
+      <h2>{pulse && <span className="activity-window__pulse" aria-hidden="true" />}{title}{minimized && summary ? ` � ${summary}` : ""}</h2>
       <Button size="small" variant="tertiary" aria-label={`${minimized ? "Restore" : "Minimize"} ${title}`}
         aria-expanded={!minimized} onClick={() => setMinimized(!minimized)}
         leadingIcon={minimized ? <WindowRestore aria-hidden="true" /> : <WindowMinimize aria-hidden="true" />} />
@@ -37,13 +37,31 @@ function ActivityWindow({ title, children, onClose, closeDisabled = false, onRet
 }
 
 export function ActivityWindows({ notifications, activeNotifications, unreadCount, onRead, onDismiss, onClear, onActivate,
-  uploadProgress, uploadResults = [], onDismissUpload }: {
+  uploadProgress, uploadResults = [], session = false, onResume, onAdd, onDismissUpload }: {
   notifications: NotificationMessage[]; activeNotifications: NotificationMessage[]; unreadCount: number;
   onRead: () => void; onDismiss: (id: string) => void; onClear: () => void;
   onActivate?: (notification: NotificationMessage) => void;
+  onResume?: () => void; session?: boolean; onAdd?: () => void;
   uploadProgress?: UploadProgressState | null; uploadResults?: UploadResult[]; onDismissUpload: (id: string) => void;
 }) {
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [filter, setFilter] = useState("All");
+  const uploadTrigger = useRef<HTMLButtonElement>(null);
+  const focusUploads = useCallback(() => uploadTrigger.current?.focus({ preventScroll: true }), []);
+  const running = uploadResults.find(item => item.progress !== undefined);
+  const hasProgress = Boolean(uploadProgress || running);
+  const latest = uploadResults.at(-1)?.id;
+  useEffect(() => {
+    if (hasProgress || !latest) setFilter("All");
+    if (!latest && !hasProgress) setHidden(false);
+  }, [hasProgress, latest]);
+  const status = (item: UploadResult) => item.progress !== undefined ? "Uploading" : item.skipped ? "Skipped" : item.type === "error" ? "Failed" : "Completed";
+  const count = (name: string) => uploadResults.filter(item => status(item) === name).length;
+  const completedTotal = uploadResults.length + Number(Boolean(uploadProgress));
+  const unresolvedCount = completedTotal - count("Completed") - count("Skipped");
+  const summary = running ? running.progress + "%" : uploadProgress ? uploadProgress.phase === "publishing" ? "Publishing" : `${uploadProgress.progress}%`
+    : `${count("Completed")} of ${completedTotal} completed${unresolvedCount ? ` · ${unresolvedCount} unresolved` : ""}`;
   const trigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useCallback(() => trigger.current?.focus({ preventScroll: true }), []);
   const portalTarget = useNotificationPortalTarget(true);
@@ -52,14 +70,31 @@ export function ActivityWindows({ notifications, activeNotifications, unreadCoun
     {activeNotifications.map((notification) => <ActivityWindow key={notification.id} title="Notification" onClose={() => onDismiss(notification.id)} onReturnFocus={returnFocus}>
       <NotificationToast notification={notification} onDismiss={onDismiss} dismissible={false} />
     </ActivityWindow>)}
-    {(uploadProgress || uploadResults.length > 0) && <ActivityWindow title="Uploads" closeDisabled={Boolean(uploadProgress)} onReturnFocus={returnFocus}
-      onClose={() => uploadResults.forEach((result) => onDismissUpload(result.id))}>
-      {uploadProgress && <UploadProgress progress={uploadProgress} />}
-      {uploadResults.map((result) => <div key={result.id} role={result.type === "error" ? "alert" : "status"} className="activity-window__result">
-        <p>{result.message}</p>
-        <Button size="small" variant="tertiary" aria-label={`Close upload result: ${result.message}`} onClick={() => onDismissUpload(result.id)}
+    {session && (hasProgress || uploadResults.length > 0) && hidden && <Button ref={uploadTrigger} size="small" variant="secondary" className="activity-windows__collapsed" aria-expanded={!hidden && (hasProgress || uploadResults.length > 0)}
+      onClick={() => setHidden(false)}>
+      Activity{(hasProgress || uploadResults.length > 0) && hidden ? " · " + summary : ""}
+    </Button>}
+    {!hidden && (uploadProgress || uploadResults.length > 0) && <ActivityWindow title="Uploads" pulse summary={summary} closeDisabled={!session && Boolean(uploadProgress)} onReturnFocus={session ? focusUploads : returnFocus}
+      onClose={() => session ? setHidden(true) : uploadResults.forEach((result) => onDismissUpload(result.id))}>
+      {session && <div className="activity-filters" role="group" aria-label="Filter activity">
+        {["All", "Completed", "Skipped", "Failed"].map(name => {
+          const total = name === "All" ? uploadResults.length + Number(Boolean(uploadProgress)) : count(name);
+          return <Button key={name} variant="secondary" size="small" aria-pressed={filter === name}
+            onClick={() => setFilter(name)}>{name}{total ? " " + total : ""}</Button>;
+        })}
+      </div>}
+      {filter === "All" && uploadProgress && <UploadProgress progress={uploadProgress} />}
+      {filter !== "All" && !count(filter) && <p role="status">No {filter.toLowerCase()} items.</p>}
+      {uploadResults.filter(result => filter === "All" || status(result) === filter).map((result) => <div key={result.id} role={result.progress !== undefined ? undefined : result.type === "error" ? "alert" : "status"} className="activity-window__result">
+        <div><strong>{[result.domain, result.destination].filter(Boolean).join(" · ")}{result.domain || result.destination ? " · " : ""}<span className={`activity-window__status activity-window__status--${status(result).toLowerCase()}`}>{result.type === "error" && result.saved ? "Saved privately · Delivery failed" : status(result)}</span></strong><p>{result.message}</p>{result.progress !== undefined && <progress aria-label={result.message} value={result.progress} max={100} />}</div>
+        <Button disabled={result.progress !== undefined} size="small" variant="tertiary" aria-label={`Close upload result: ${result.message}`} onClick={() => onDismissUpload(result.id)}
           leadingIcon={<X aria-hidden="true" />} />
       </div>)}
+      {session && <footer><span role={hasProgress ? undefined : "status"}>{summary}</span>
+        {onResume && <Button variant="secondary" size="small" onClick={onResume}>Resume editor</Button>}
+        {onAdd && <Button variant="secondary" size="small" onClick={onAdd}>Add</Button>}
+        {uploadResults.some(item => item.progress === undefined) && <Button variant="tertiary" size="small" onClick={() => uploadResults.filter(item => item.progress === undefined).forEach(item => onDismissUpload(item.id))}>Clear results</Button>}
+      </footer>}
     </ActivityWindow>}
     {notifications.length > 0 && <Button ref={trigger} size="small" variant="secondary" className="activity-windows__trigger"
       aria-label={`Notifications, ${unreadCount} unread`} aria-expanded={historyOpen}

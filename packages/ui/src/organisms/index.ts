@@ -27,4 +27,5 @@ export * from "./NotificationViewport/NotificationViewport";
 export * from "./NotificationViewport/ActivityWindows";
 export * from "./OnlineFriends/OnlineFriends";
 export * from "./ShareDubDialog/ShareDubDialog";
+export * from "./ShareDubDialog/ShareDialog";
 export * from "./ShareDubDialog/shareDubToFriends";

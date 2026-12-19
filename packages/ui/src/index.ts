@@ -53,4 +53,6 @@ export * from "./molecules/PrivateDeliveryField/PrivateDeliveryField";
 export * from "./atoms/Checkbox/Checkbox";
 export * from "./molecules/RadioCard/RadioCard";
 export * from "./molecules/ReleaseAudienceField/ReleaseAudienceField";
+export * from "./atoms/DragHandle/DragHandle";
+export * from "./utils/reorder";
 export * from "@craft/icons";

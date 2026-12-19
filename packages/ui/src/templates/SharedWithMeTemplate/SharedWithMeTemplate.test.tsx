@@ -13,6 +13,15 @@ const dub: Dub = {
 };
 
 describe("SharedWithMeTemplate", () => {
+  it("uses the stems-presets accent domain for the desktop Stems upload action", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    render(<SharedWithMeTemplate mediaKind="stems-presets" dubs={[]} onUploadStems={vi.fn()}
+      onPlay={vi.fn()} onDownload={vi.fn()} onPlayPack={vi.fn()} onOpenPack={vi.fn()} />);
+    const upload = screen.getByRole("button", { name: "Upload stems/presets" });
+    expect(upload).toHaveAttribute("data-action-domain", "stems-presets");
+    expect(upload).toHaveClass("button--primary");
+  });
+
   it("keeps mobile Stems search and icon upload available on both tabs and filters owned bundles", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     const onUpload = vi.fn();
@@ -21,7 +30,8 @@ describe("SharedWithMeTemplate", () => {
       items: [{ dub }], totalBytes: 0, createdAt: dub.uploadedAt, updatedAt: dub.uploadedAt };
     render(<SharedWithMeTemplate mediaKind="stems-presets" dubs={[]} ownedBundles={[pack, { ...pack, id: "other", title: "Day stems" }]}
       onUploadStems={onUpload} onPlay={vi.fn()} onDownload={vi.fn()} onPlayPack={vi.fn()} onOpenPack={vi.fn()} />);
-    const upload = screen.getByRole("button", { name: "Upload Stems/Presets" });
+    const upload = screen.getByRole("button", { name: "Upload stems/presets" });
+    expect(upload).toHaveAttribute("data-action-domain", "stems-presets");
     expect(upload.textContent).toBe("");
     fireEvent.click(upload);
     expect(onUpload).toHaveBeenCalledOnce();
@@ -37,7 +47,7 @@ describe("SharedWithMeTemplate", () => {
     expect(panel.getByText("No bundles match your filters")).toBeVisible();
     fireEvent.click(screen.getByRole("tab", { name: "Shared With You" }));
     expect(screen.getByRole("button", { name: /Search and filters/ })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Upload Stems/Presets" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Upload stems/presets" })).toBeVisible();
   });
   it("interleaves shared packs and standalone singles without type tabs and supports member search", () => {
     const pack: DubPack = { id: "received", title: "Shared release", description: "", kind: "dub", status: "published",
@@ -160,3 +170,4 @@ describe("SharedWithMeTemplate", () => {
     expect(screen.getByRole("region", { name: "Audio player: Track 5" })).toBeVisible();
   });
 });
+

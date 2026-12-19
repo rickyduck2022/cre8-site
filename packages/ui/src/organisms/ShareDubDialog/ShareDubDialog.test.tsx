@@ -175,7 +175,7 @@ describe("ShareDubDialog", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent("Could not send to Holik");
       expect(screen.getByText("Already sent to Meladee.")).toBeVisible();
       fireEvent.click(screen.getByRole("button", { name: "Retry selected" }));
-      await screen.findByText("Sent to Meladee, Holik");
+      await screen.findByText("Already sent to Meladee, Holik.");
       expect(send.mock.calls.map((call) => call[0])).toEqual(["friend-1", "friend-2", "friend-2"]);
     } finally {
       warning.mockRestore();
@@ -215,7 +215,7 @@ describe("ShareDubDialog", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Holik/ }));
     rerender(<ShareDubDialog {...props} buddies={[]} />);
     fireEvent.click(screen.getByRole("button", { name: "Send dub" }));
-    await screen.findByText("Sent to Holik");
+    await screen.findByText("Already sent to Holik.");
     expect(send).toHaveBeenCalledWith("member:user-2", "Shared a dub: Night Drive", "dub-1");
   });
   it("requires an explicit share again for friends already sent this version", async () => {
@@ -227,14 +227,15 @@ describe("ShareDubDialog", () => {
     expect(screen.getByRole("checkbox", { name: /Meladee/ })).toBeChecked();
     fireEvent.click(screen.getByRole("checkbox", { name: /Holik/ }));
     fireEvent.click(screen.getByRole("button", { name: "Send dub" }));
-    await screen.findByText("Sent to Meladee, Holik");
+    await screen.findByText("Already sent to Meladee, Holik.");
     expect(send.mock.calls.map((call) => call[0])).toEqual(["friend-1", "friend-2"]);
   });
 
-  it("finds a friend, sends a note and opens the conversation after confirmation", async () => {
+  it("finds a friend, sends a note and closes for the caller's success notification", async () => {
     const send = vi.fn(async () => true);
-    const openChat = vi.fn();
-    render(<ShareDubDialog dub={dub} buddies={buddies} onClose={vi.fn()} onFindFriends={vi.fn()} onOpenChat={openChat} onPlay={vi.fn()} onSendMessage={send} />);
+    const close = vi.fn();
+    const shared = vi.fn();
+    render(<ShareDubDialog dub={dub} buddies={buddies} onClose={close} onFindFriends={vi.fn()} onOpenChat={vi.fn()} onPlay={vi.fn()} onSendMessage={send} onShared={shared} />);
     expect(screen.getByText(/Unsend does not revoke/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Send dub" })).toBeDisabled();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search friends" }), { target: { value: "HOLIK" } });
@@ -242,10 +243,9 @@ describe("ShareDubDialog", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Holik/ }));
     fireEvent.change(screen.getByLabelText(/Add a message/), { target: { value: "Have a listen" } });
     fireEvent.click(screen.getByRole("button", { name: "Send dub" }));
-    await screen.findByText("Sent to Holik");
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(shared).toHaveBeenCalledWith(["friend-2"]);
     expect(send).toHaveBeenCalledWith("friend-2", "Have a listen", "dub-1");
-    fireEvent.click(screen.getByRole("button", { name: "Open conversation" }));
-    expect(openChat).toHaveBeenCalledWith("friend-2");
   });
 
   it("keeps the selection on failure and permits a retry without duplicate sends", async () => {
@@ -262,7 +262,7 @@ describe("ShareDubDialog", () => {
     await screen.findByRole("alert");
     expect(screen.getByRole("checkbox", { name: /Meladee/ })).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Retry selected" }));
-    await waitFor(() => expect(screen.getByText("Sent to Meladee")).toBeVisible());
+    await screen.findByText("Already sent to Meladee.");
     expect(send).toHaveBeenLastCalledWith("friend-1", "Shared a dub: Night Drive", "dub-1");
   });
 
@@ -277,7 +277,7 @@ describe("ShareDubDialog", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not send to Holik");
     expect(screen.getByText("Already sent to Meladee.")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Retry selected" }));
-    await screen.findByText("Sent to Meladee, Holik");
+    await screen.findByText("Already sent to Meladee, Holik.");
     expect(send.mock.calls.map((call) => call[0])).toEqual(["friend-1", "friend-2", "friend-2"]);
   });
 
@@ -287,7 +287,7 @@ describe("ShareDubDialog", () => {
     expect(screen.getByRole("checkbox", { name: /Meladee/ })).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: /Holik/ })).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Retry selected" }));
-    await screen.findByText("Sent to Meladee, Holik");
+    await screen.findByText("Already sent to Meladee, Holik.");
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith("friend-2", "Shared a dub: Night Drive", "dub-1");
   });

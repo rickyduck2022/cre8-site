@@ -3,6 +3,14 @@ import { matchesFileDetails, matchesOwnedFile, type DubSearchFilters } from "./c
 
 export type MediaCollectionEntry = { type: "dub"; dub: Dub } | { type: "pack"; pack: DubPack };
 
+export function isEmptyPack(pack: Pick<DubPack, "items" | "presets">): boolean {
+  return pack.items.length === 0 && !(pack.presets?.length);
+}
+
+export function isPublicPack(pack: DubPack): boolean {
+  return pack.status === "published" && !isEmptyPack(pack);
+}
+
 export function matchesCollectionPack(pack: DubPack, query: string, filters: DubSearchFilters): boolean {
   if (filters.mediaKind && filters.mediaKind !== "all" && pack.kind !== filters.mediaKind) return false;
   if (!filters.distributions.includes(pack.distribution)) return false;

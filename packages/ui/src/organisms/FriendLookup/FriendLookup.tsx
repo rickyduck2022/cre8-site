@@ -60,7 +60,7 @@ export function FriendLookup({ buddies = [], isSearching = false, onAdd, onOpenC
                         )}
                       </div>
                     ) : (
-                      <Button
+                      <Button social
                         aria-label={`Add ${member.displayName}`}
                         leadingIcon={<UserPlus />}
                         onClick={() => onAdd(member)}

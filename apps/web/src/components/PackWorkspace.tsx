@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, SearchField, VaultLabel, getDubSearchFilterCount, matchesOwnedPack, type ConversationRecipient, type DubSearchFilters, type PackQueueControls, type ArtistOption, type Buddy, type Dub, type MediaKind, type OnPrivatePublished } from "@craft/ui";
+import { Button, SearchField, VaultLabel, getDubSearchFilterCount, matchesOwnedPack, type ConversationRecipient, type DubSearchFilters, type PackQueueControls, type ArtistOption, type UploadResult, type Buddy, type Dub, type MediaKind, type OnPrivatePublished } from "@craft/ui";
 import { PackEditor } from "./PackEditor";
 import { PackView, type PackPlayback } from "./PackView";
 import { OwnedPackCard } from "./OwnedPackCard";
@@ -34,11 +34,13 @@ interface Props extends PackQueueControls {
   onCreatePack?: () => void;
   hideCreateAction?: boolean;
   onEditPack?: (pack: Pack) => void;
+  onActivity?: (result: UploadResult) => void;
   onBusyChange?: (busy: boolean) => void;
   onDirtyChange?: (dirty: boolean) => void;
   onPrivatePublished?: OnPrivatePublished;
   renderDeliveryResult?: (id: string) => ReactNode;
   conversation?: ConversationRecipient;
+  initialFiles?: File[];
 }
 
 export function PackWorkspace(props: Props) {
@@ -146,8 +148,8 @@ export function PackWorkspace(props: Props) {
       : editing && editorError ? <section aria-label="Pack editor unavailable"><p role="alert">{editorError}</p>
         <Button onClick={() => void edit(selected)}>Retry loading pack</Button>
         <Button variant="tertiary" onClick={() => setEditing(false)}>Back to pack</Button></section>
-      : editing ? <PackEditor key={selected.id} pack={selected} creating={creatingPack} dubs={props.dubs.filter((dub) => dub.uploader === props.username)} artists={props.artists}
-      onBusyChange={setEditorBusy} onDirtyChange={props.onDirtyChange}
+      : editing ? <PackEditor key={selected.id} pack={selected} creating={creatingPack} initialFiles={creatingPack ? props.initialFiles : undefined} dubs={props.dubs.filter((dub) => dub.uploader === props.username)} artists={props.artists}
+      onActivity={props.onActivity} onBusyChange={setEditorBusy} onDirtyChange={props.onDirtyChange}
       buddies={props.buddies} onPrivatePublished={props.onPrivatePublished} conversation={props.conversation}
       onCommunityChange={props.onCommunityChange} onClose={() => {
         setEditing(false);

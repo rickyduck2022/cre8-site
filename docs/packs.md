@@ -33,6 +33,29 @@ release edits keep their normal sharing controls.
 See [group conversations](features/group-conversations.md#private-publishing)
 for limits, permission details and the retry contract.
 
+Sharing a pack and sharing a single file use the same design-system
+component, `ShareDialog` (`@craft/ui`), through the thin `SharePackDialog`
+and `ShareDubDialog` wrappers; the pack page's friends sharing opens the
+same dialog instead of a separate picker. Both payloads get the same flow:
+friend search and picker, per-recipient sent and failed tracking, pending
+and cancellation behaviour, and the same retry pattern. A pack payload
+shows the compact pack card instead of the track player, keeps the private
+access confirmation for Private packs, and sends with **Send pack** or
+**Send bundle**; a pack is sent once per recipient as a pack, never as
+separate tracks. Payload examples: a single sends
+`onSendMessage(buddyId, text, dubId)` per recipient, a pack sends
+`onSendPack(buddyId, pack, confirmAccess)` per recipient. When every
+recipient succeeds, the dialog closes and the caller shows exactly one
+standard success notification ("{title} was sent to {names} in Messenger.")
+via `onShared(sentIds)`. When a send fails (network error, invalid
+recipient, blocked or rate-limited), the dialog stays open with the
+accessible inline alert "Could not send to {names}" plus the server
+message, the selection and message are kept, pending clears, and **Retry
+selected** resends only to the failed recipients — successful recipients
+are never sent to twice. A rate-limit message with a delay disables retry
+until that wait elapses. The caller does not add its own error toast for
+dialog-driven sends, so success and failure each surface exactly once.
+
 ## Getting started and tutorials
 
 The account menu's **Help & tutorials** opens a replayable, six-lesson checklist:
@@ -112,10 +135,9 @@ independently below its heading and navigation. It docks flush to the right edge
 fills the space between the app header and footer, without an exterior gap or
 obsolete desktop player-tab clearance. When the desktop vault has enough vertical space,
 the release list scrolls beneath the vault heading and search controls. On
-desktops with a mouse or trackpad, both
-scrollbars are visually hidden until you hover over or focus their column,
-without resizing the content. Contrast preferences keep the usual scrollbar
-styling. On mobile, open **More -> Your Space -> Your Circle** for the same
+desktops with a mouse or trackpad, both scrollbars stay thin under the shared
+scrollbar styling, and their stable gutter keeps content from resizing when a
+bar appears; on mobile the bars are hidden and no gutter is reserved. Open **More -> Your Space -> Your Circle** for the same
 content and actions in a full-width page. The primary navigation tabs stay
 unchanged. Between 761px and 1050px, the left navigation uses aligned icon-only
 controls with hover labels, visible counts and a profile shortcut. Explore,
@@ -364,8 +386,14 @@ mappings, including on A-List packs. Filters and sorting remain unchanged when
 arranging windows. Only standalone files appear as single cards; pack members
 remain inside their eligible pack cards, using full-width responsive release rows.
 Search can match a release title or a member file; file-detail criteria must
-match the same member. Search, audience filters and sorting stay applied when
-searching. In the discovery vaults, more results appear as you scroll to the
+match the same member. Within a discovery section, searching, paging and
+reselecting the section preserve the current filters and sort order. Leaving
+Dubs, Vocals, Stems/Presets Vault or any A-List feed clears its query and
+restores its default filters, including on browser Back and Forward. The
+destination feed starts with newest-first sorting. Member searches and owned
+collection filters have separate lifecycles.
+
+In the discovery vaults, more results appear as you scroll to the
 end of the list. **Load more releases** is also available for keyboard or manual
 use. New results append without replacing existing cards or splitting pack tracks
 into separate entries. Applying filters or changing the sort starts the list over.
@@ -406,11 +434,16 @@ Starting or resuming from the embedded player expands the inline playlist, match
 playlist; pausing leaves it open. Player transport, volume, share/download
 and layout controls use solid icon variants in every player mode without
 changing unrelated navigation icons.
-Owner-only **Edit pack** and **Delete pack** sit in a dedicated two-button
-control row below the other actions, separated by a divider. Both owner controls stay
-visible on mobile instead of moving into the overflow menu.
-Deletion requires confirmation, preserves the underlying files, and reports
-failures inline so owners can retry.
+Owner-only **Edit pack** and **Delete pack** live in the card's **More
+actions** popout menu (`ActionMenu`, labelled "More actions for {title}"), not
+as standalone buttons on the card surface, so cards stay clean and deletion
+cannot be hit by accident. The menu dismisses on outside click, **Escape**
+(which returns focus to the trigger), selection, or resize, and opens with
+Arrow Up/Down from the trigger. Choosing **Delete pack** still requires the
+inline **Confirm delete pack** step; deletion preserves the underlying files
+and reports failures inline so owners can retry. The same popout appears on
+every pack card (vault lists, owned workspaces and profiles) through the
+shared `PackEditorActions` component.
 **Show playlist / Hide playlist** is not an overflow action. It includes a media-specific file count,
 rotating chevron and expanded media styling. The header stays outside the bounded,
 scrollable track list, which sits directly below the browsing row without other
@@ -418,9 +451,8 @@ actions or messages in between. Opening scrolls the playlist into the
 main viewport without moving keyboard focus, respecting reduced-motion settings.
 The list height adapts to short screens. Closing does not
 stop playback, reset progress or change the queue.
-Expanded pack tracks place play, adjustable volume and waveform in that order.
-Narrow rows compact the volume slider and hide timestamps to retain waveform
-space; standalone cards and main-player layouts are unchanged. The shared
+Expanded pack tracks place play beside the waveform. Narrow rows hide
+timestamps to retain waveform space. The shared
 DubCard playlist variant retains individual playback and downloads. Embedded pack playback and
 **Download Pack** operate on the whole pack; individual playback, seeking and
 downloads remain available in the expanded list.
@@ -430,17 +462,15 @@ into the card's **More actions** menu. This applies to release cards, playlist
 files and pack workspace cards, but never the dedicated playlist disclosure. Expanding a pack highlights its playlist
 toggle in the release's media colour (gold for A-List) until it is collapsed.
 Vault grid pack cards instead keep their actions visible in the button grid.
-Shared audio volume controls are borderless and offer **Mute / Unmute**, restoring
-the last audible volume (70% when first opened muted). Narrow vault cards retain
-the mute button while hiding the slider to leave room for transport.
-Card and pack-card volume sliders use a muted version of their media accent
-while idle or paused, returning to the full accent only during playback.
-Volume remains adjustable in either state; A-List release colours retain precedence.
+Only the main footer player offers volume and **Mute / Unmute**, restoring
+the last audible volume (70% when first opened muted). Embedded players,
+pack and track windows, Messenger and standalone shared previews omit both
+controls. Playback in the app uses the same shared volume.
 
-Owners can choose **Edit pack** directly from their pack workspace cards or
-owned release cards in the vault, Your Dubs/Samples and their profile. The button
-sits beside **Delete pack** in the separated control row. Other members do not
-see either control. Opening the editor fetches the
+Owners can choose **Edit pack** from the **More actions** popout on their pack
+workspace cards or owned release cards in the vault, Your Dubs/Samples and
+their profile. **Delete pack** sits beside it in the same menu. Other members
+do not see the menu trigger at all. Opening the editor fetches the
 latest saved details and file order, with retry/cancel controls if loading fails.
 Existing drafts use **Edit pack**; newly created packs use **Create pack**.
 Published edits use **Save changes**, without republishing or changing the
@@ -450,6 +480,81 @@ edits or saves are pending. A failed save keeps the form; a successful save
 followed by a failed community refresh offers **Retry refresh** without writing
 the pack again. File ordering, title/description, type/licence and replacement
 artwork remain editable; private additions still require access confirmation.
+
+### Drag and drop uploads
+
+One design-system component, `Dropzone` (`@craft/ui`, Storybook:
+Molecules/Dropzone), powers every file drop in the app. Dragging files over
+a target shows the unified drag-over outline and label; dropping uploads or
+attaches at once. Unsupported types and files over the size limit are
+rejected with the standard error alert (and the error notification at app
+level), while valid files in the same drop still go through.
+
+- **Messenger threads:** drop audio on a conversation to open its locked
+  private upload with the first file attached.
+- **Single uploads (dubs, vocals, artwork):** drop on the audio or artwork
+  field; an empty title is filled from the file name.
+- **Pack editor:** drop audio into step 2 to queue files, or artwork into
+  step 1 (up to 50 files, 100 MB each, matching the file input).
+- **Stems/Presets bundle upload:** drop audio stems or preset ZIPs.
+- **Anywhere else in the app:** dropping files opens the upload for the
+  current area (Vocals → vocal, Samples/Stems → bundle, otherwise dub), or
+  the open Messenger conversation when you are in Messenger.
+
+Props: `accept` (extensions or MIME types, wildcards such as `audio/*`),
+`maxSizeBytes`, `maxFiles`, `multiple`, `disabled`, `label`, `hint`,
+`onFiles(files)` and `onIssues(issues)`. The pure helpers
+`partitionDroppedFiles` and `fileMatchesAccept` in
+`packages/ui/src/molecules/Dropzone/dropzoneFiles.ts` own validation and are
+unit-tested with the component.
+
+### Draft validation and public surfaces
+
+A pack draft is saved only when it is not completely empty. **Save draft**
+rejects a blank title with no files ("Empty drafts cannot be saved") in the
+editor and in `PATCH /api/packs/:id`; a blank title with files still gets the
+title error, and the title field shows the standard invalid state
+(`aria-invalid` with the form alert). A titled draft with no files yet can
+still be saved, because files are added in step 2 and uploaded after the
+first save. Publishing always requires 1–50 files.
+
+Drafts and empty packs never reach public surfaces. The community snapshot
+and the public vault, Full Library and Shared With Me queries
+(`isPublicPack`: published with at least one file or preset ZIP) exclude
+drafts and empty published packs, including older auto-saved ones. Owned
+surfaces (Your packs and uploads) still show the owner's drafts so they can
+be finished or deleted. Sharing follows the same rule: `canSharePack`
+requires a public pack, so draft and empty packs have no working share
+action; pack cards disable Share for drafts.
+
+### Reordering tracks on Add/Edit Pack
+
+Step 3 (**Arrange & review**) sequences the pack with the design system's
+`SortableList` and `DragHandle` primitives (`@craft/ui`). Only the drag handle
+starts a drag, so buttons, text and the file-details editor inside a row never
+start a drag by accident and no input is dropped. While dragging, the dragged
+row fades and a line above or below the row under the pointer shows exactly
+where the file will land; the indicator uses an inset shadow, so rows never
+shift, jump or resize while you aim. Dropping on the same row is a no-op.
+
+Keyboard and pointer give the same result and share one order state:
+
+- **Pointer:** drag the grip handle onto the top or bottom half of another row.
+- **Buttons:** **Move up** / **Move down** beside every file (also the touch
+  path, since native drag does not run on touch screens).
+- **Drag-handle keys:** focus a handle and press **Arrow Up** / **Arrow Down**
+  to swap with the neighbour, or **Home** / **End** to jump to the ends. Focus
+  stays on the handle after the move, and a polite live region announces
+  "Title moved to position N of M."
+
+Reordering only changes the editor's in-memory order and marks the pack dirty
+(**Unsaved changes**). Nothing is written until **Save draft** / **Save
+changes** (or publish) sends the ordered `dubIds` in one `PATCH
+/api/packs/:id`; a failed save keeps the order you arranged. The pure helpers
+`moveItem`, `swapAdjacent` and `reorderByDrop` in
+`packages/ui/src/utils/reorder.ts` own the array math and are unit-tested
+alongside the primitives; `Packs.test.tsx` covers drag, handle-key and button
+reorders and their persisted `dubIds` order.
 
 Search includes accessible published pack titles and descriptions. Filters
 retain matching files inside the playlist, with a matching count and an

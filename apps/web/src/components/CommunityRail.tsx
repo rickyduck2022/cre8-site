@@ -35,7 +35,7 @@ function SuggestedMember({ person, onAdd, onProfile }: { person: MemberProfile; 
   return <li>
     <ArtistCard variant="card" name={person.displayName} username={person.username} avatarUrl={person.avatarUrl} aListApproved={person.aListApproved}
       detail={person.genre} onOpenProfile={onProfile}
-      action={<Button size="small" variant="primary" leadingIcon={<UserPlus />} aria-label={`Add ${person.displayName} as a friend`}
+      action={<Button social size="small" variant="primary" leadingIcon={<UserPlus />} aria-label={`Add ${person.displayName} as a friend`}
         loading={submission.pending} disabled={submission.pending}
         onClick={() => void submission.run(async () => Boolean(await onAdd(person.username)))}>Add</Button>} />
     {submission.error && <p role="alert">{submission.error}</p>}
@@ -88,7 +88,7 @@ function InviteManager({ ownerId, rail, onClose }: Pick<Props, "ownerId" | "rail
           await navigator.clipboard.writeText(link);
           setNotice("Invite link copied.");
         })}>Copy link</Button>}
-        {link && typeof navigator.share === "function" && <Button variant="secondary" disabled={submission.pending}
+        {link && typeof navigator.share === "function" && <Button social variant="secondary" disabled={submission.pending}
           onClick={() => void submission.run(async () => {
             try { await navigator.share({ title: "Join me on cre8", url: link }); }
             catch (error) { if (!(error instanceof DOMException && error.name === "AbortError")) throw error; }

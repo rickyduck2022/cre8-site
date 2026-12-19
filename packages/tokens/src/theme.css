@@ -121,6 +121,18 @@
   --shadow-input: inset 0 0.125rem 0.375rem rgb(0 0 0 / 28%);
   --shadow-tag: 0 0.125rem 0.25rem rgb(0 0 0 / 20%);
 
+  /* Dropzone and upload activity. Idle is quiet, drag-over and uploading
+     share the high-contrast active border and glow so busy reads the same
+     everywhere, and complete uses the success tone. The fade token covers
+     the overlay and border/glow change; reduced motion turns it off in the
+     component. See STORY-4.2. */
+  --dropzone-border-idle: var(--border-default);
+  --dropzone-border-active: var(--audio-active);
+  --dropzone-glow-active: 0 0 0.75rem var(--glow-teal);
+  --dropzone-border-complete: var(--color-green-400);
+  --dropzone-glow-complete: 0 0 0.75rem color-mix(in srgb, var(--color-green-400) 45%, transparent);
+  --dropzone-fade: 180ms ease;
+
   --text-primary: var(--color-neutral-50);
   --text-secondary: var(--color-neutral-400);
   --text-on-accent: var(--color-neutral-950);

@@ -15,7 +15,7 @@ import { DubCardList, type DubCardListProps } from "../shared/DubCardList";
 import { DubSearchToolbar } from "../shared/DubSearchToolbar";
 import { CollectionHeaderContext } from "../shared/CollectionHeaderContext";
 import { allDistributions, dubFileType, hasInvalidDubSearchRange, matchesDubSearch } from "../shared/dubSearchFilters";
-import { getMediaCollectionEntries, matchesCollectionPack, matchingCollectionPackDubIds } from "../../utils/mediaCollection";
+import { getMediaCollectionEntries, isPublicPack, matchesCollectionPack, matchingCollectionPackDubIds } from "../../utils/mediaCollection";
 import { useMobileLayout } from "../../utils/useMobileLayout";
 import "../CommunityPageTemplates.css";
 
@@ -60,7 +60,7 @@ export function SharedWithMeTemplate({
     return dubs.filter((dub) => matchesDubSearch(dub, query, filters));
   }, [dubs, filters, invalidRange, query]);
   const entries = useMemo(() => {
-    const received = onPlayPack && onOpenPack ? packs.filter((pack) => pack.status === "published" && (!mediaKind || pack.kind === mediaKind)) : [];
+    const received = onPlayPack && onOpenPack ? packs.filter((pack) => isPublicPack(pack) && (!mediaKind || pack.kind === mediaKind)) : [];
     return getMediaCollectionEntries(filteredDubs, received, {
       matchesDub: () => !invalidRange,
       matchesPack: (pack) => !invalidRange && matchesCollectionPack(pack, query, filters),
@@ -82,7 +82,7 @@ export function SharedWithMeTemplate({
           <h1 id="stems-title">Stems/Presets</h1>
           <p>Save audio stems and preset ZIPs privately, or send one bundle to a friend or group in Messenger. Only you and the people you share with can access it.</p>
         </div>
-        {onUploadStems && !mobile && <Button actionDomain="stems-presets" leadingIcon={<Upload />} onClick={onUploadStems}>Upload Stems/Presets</Button>}
+        {onUploadStems && !mobile && <Button actionDomain="stems-presets" leadingIcon={<Upload />} onClick={onUploadStems}>Upload stems/presets</Button>}
       </section>}
       {!mobile && collectionTabs}
       {!isStems && <section className="page-intro">
@@ -91,7 +91,7 @@ export function SharedWithMeTemplate({
         <Badge>{entries.length} shared {entries.length === 1 ? "release" : "releases"}</Badge>
       </section>}
       {(!isStems || tab === "shared" || mobile) && <DubSearchToolbar query={query}
-        actions={isStems && mobile && onUploadStems ? <Button actionDomain="stems-presets" aria-label="Upload Stems/Presets" leadingIcon={<Upload />} onClick={onUploadStems} /> : undefined}
+        actions={isStems && mobile && onUploadStems ? <Button actionDomain="stems-presets" aria-label="Upload stems/presets" leadingIcon={<Upload />} onClick={onUploadStems} /> : undefined}
         activeCount={getDubSearchFilterCount(filters, distributions) + (query.trim() ? 1 : 0)}
         error={invalidRange ? "Minimum values must be less than or equal to maximum values." : null}>
         {(onSearch) => <DubSearch mediaKind={mediaKind} query={query} onQueryChange={setQuery} filters={filters} onFiltersChange={setFilters} onSearch={onSearch}

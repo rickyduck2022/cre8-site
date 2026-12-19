@@ -2,7 +2,7 @@
 * {
   scrollbar-color: color-mix(in srgb, var(--text-secondary) 42%, transparent)
     transparent;
-  scrollbar-width: none;
+  scrollbar-width: thin;
 }
 
 ::-webkit-scrollbar {
@@ -31,12 +31,110 @@
   background: transparent;
 }
 
+/*
+ * Standardized legacy scroll regions. These selectors are not rendered via
+ * ScrollViewport yet, so they share its contract here instead of inventing
+ * per-component scrollbar, gutter or overscroll rules: a stable gutter keeps
+ * content from jumping when a bar appears, and containment stops wheel/touch
+ * chaining into an ancestor once the region reaches its boundary. New scroll
+ * containers must use ScrollViewport instead of extending this list.
+ */
+.action-menu__popover,
+.activity-window__content,
+.activity-windows--overlay,
+.alist-reviews__queue,
+.app-sidebar .navigation__sections,
+.app-upload-activity,
+.chat-compose textarea,
+.chat-composer-section__list.scroll-viewport,
+.chat-panel,
+.community-dashboard-template--has-player.community-dashboard-template--player-docked .app-sidebar .navigation__sections,
+.community-dashboard-template--player-right .app-player.audio-player--controller:not(.audio-player--minimized),
+.community-dashboard-template--player-right .app-player > .audio-player__metadata,
+.community-dashboard-template--simple .app-player > .audio-player__metadata,
+.crate-manager__track-list,
+.crate-picker__list,
+.dashboard-template__body--split > .dashboard-template__community,
+.dashboard-template__page-viewport .latest-dubs-template__results,
+.dub-pack-card__playlist,
+.dub-search--takeover .dub-search__body,
+.feature-window > .floating-window__content > .feature-window__body,
+.floating-window__content,
+.floating-window__menu-panel,
+.friend-picker__list,
+.modal__content,
+.navigation--sidebar .navigation__sections,
+.notification-center__panel,
+.pack-picker,
+.player-position-menu__popover,
+.tutorial-guide,
+.tutorial-guide__body,
+.window-group-form,
+.window-layer__dock-groups,
+.workspace-activity-stack,
+.workspace-explorer__body,
+.workspace-runtime__body,
+.workspace-sidebar,
+.workspace-sidebar__controls,
+.admin-sidebar .navigation,
+.collection-header .dub-search-toolbar--vault > .dub-search-toolbar__content {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+/* Horizontal-only legacy regions: contain chaining on x, keep y chaining. */
+.collection-tabs,
+.data-table-wrap,
+.mobile-tabs,
+.track-metadata--inline,
+.window-layer__group-tabs {
+  overscroll-behavior-x: contain;
+}
+
 @media (max-width: 760px) {
   * {
     scrollbar-width: none;
   }
 
   .scroll-viewport {
+    scrollbar-gutter: auto;
+  }
+
+  .action-menu__popover,
+  .activity-window__content,
+  .activity-windows--overlay,
+  .alist-reviews__queue,
+  .app-sidebar .navigation__sections,
+  .app-upload-activity,
+  .chat-compose textarea,
+  .chat-composer-section__list.scroll-viewport,
+  .chat-panel,
+  .crate-manager__track-list,
+  .crate-picker__list,
+  .dashboard-template__body--split > .dashboard-template__community,
+  .dashboard-template__page-viewport .latest-dubs-template__results,
+  .dub-pack-card__playlist,
+  .dub-search--takeover .dub-search__body,
+  .feature-window > .floating-window__content > .feature-window__body,
+  .floating-window__content,
+  .floating-window__menu-panel,
+  .friend-picker__list,
+  .modal__content,
+  .navigation--sidebar .navigation__sections,
+  .notification-center__panel,
+  .pack-picker,
+  .player-position-menu__popover,
+  .tutorial-guide,
+  .tutorial-guide__body,
+  .window-group-form,
+  .window-layer__dock-groups,
+  .workspace-activity-stack,
+  .workspace-explorer__body,
+  .workspace-runtime__body,
+  .workspace-sidebar,
+  .workspace-sidebar__controls,
+  .admin-sidebar .navigation,
+  .collection-header .dub-search-toolbar--vault > .dub-search-toolbar__content {
     scrollbar-gutter: auto;
   }
 

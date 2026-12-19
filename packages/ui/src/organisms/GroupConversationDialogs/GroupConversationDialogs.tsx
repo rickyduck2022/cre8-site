@@ -84,7 +84,7 @@ export function GroupDetailsDialog({ group, currentUserId, buddies, onAction, on
       }}>
         <h4>Invite more friends</h4>
         <FriendPicker buddies={available} selectedIds={inviting} onChange={setInviting} disabled={submission.pending} selectionLimit={slots} />
-        <Button type="submit" disabled={submission.pending || !inviting.length || inviting.length > slots}>Invite selected friends</Button>
+        <Button social type="submit" disabled={submission.pending || !inviting.length || inviting.length > slots}>Invite selected friends</Button>
       </form>}
     </>}
     {submission.error && <p role="alert">{submission.error}</p>}

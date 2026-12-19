@@ -144,3 +144,24 @@ describe("ModalFooter", () => {
     });
   });
 });
+
+it("shows Back beside Close on editor pages and keeps them separate", () => {
+  const close = vi.fn();
+  const back = vi.fn();
+  render(<Modal isOpen presentation="page" title="Add Dub" onClose={close} onBack={back}>
+    <button>Form field</button>
+  </Modal>);
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(back).toHaveBeenCalledOnce();
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Close Add Dub" }));
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it("omits Back on editor pages without an origin", () => {
+  render(<Modal isOpen presentation="page" title="Add Dub" onClose={vi.fn()}>
+    <button>Form field</button>
+  </Modal>);
+  expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Close Add Dub" })).toBeVisible();
+});

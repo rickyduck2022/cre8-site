@@ -32,7 +32,7 @@ export function InviteCard({
         <div className="invite-card__title">{title}</div>
         <p className="invite-card__description">{description}</p>
       </div>
-      <Button
+      <Button social
         leadingIcon={<UserPlus aria-hidden="true" />}
         onClick={onInvite}
         size="small"

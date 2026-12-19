@@ -34,7 +34,8 @@ describe("ProfileTemplate ownership controls", () => {
     expect(screen.getByRole("article", { name: "Dub Pack: Exclusive release" })).toBeVisible();
     expect(screen.queryByText("Hidden draft")).not.toBeInTheDocument();
     expect(screen.queryByText("Other artist")).not.toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole("article", { name: "Dub Pack: Dub release" })).getByRole("button", { name: "Edit pack" }));
+    fireEvent.click(within(screen.getByRole("article", { name: "Dub Pack: Dub release" })).getByRole("button", { name: "More actions for Dub release" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit pack" }));
     expect(props.onEditPack).toHaveBeenCalledWith(pack);
     rerender(<ProfileTemplate {...props} isOwnProfile={false} currentUsername="other" />);
     expect(screen.queryByRole("article", { name: "Dub Pack: Dub release" })).not.toBeInTheDocument();

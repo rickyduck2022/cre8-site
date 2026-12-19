@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Mail, Upload } from "@craft/icons";
+import { Mail, Plus } from "@craft/icons";
 import { Button } from "../../atoms/Button/Button";
 import { AccountMenu } from "../../molecules/AccountMenu/AccountMenu";
 import { Brand } from "../../molecules/Brand/Brand";
@@ -7,7 +7,6 @@ import type { NotificationMessage } from "../../molecules/notificationTypes";
 import { SearchField } from "../../molecules/SearchField/SearchField";
 import { NotificationCenter } from "../NotificationCenter/NotificationCenter";
 import { ThemeToggle } from "../../molecules/ThemeToggle/ThemeToggle";
-import type { ActionDomain } from "../../types/domain";
 import "../Organisms.css";
 
 export interface AppHeaderProps {
@@ -17,7 +16,6 @@ export interface AppHeaderProps {
   variant?: "default" | "compact" | "mobile";
   onCreate?: () => void;
   createLabel?: string;
-  createActionDomain?: ActionDomain;
   onEditProfile?: () => void;
   onAccountSettings?: () => void;
   onLogout?: () => void;
@@ -47,7 +45,6 @@ export function AppHeader({
   brandDescriptor,
   onCreate,
   createLabel = "Share a dub",
-  createActionDomain,
   onEditProfile,
   onAccountSettings,
   onLogout,
@@ -121,13 +118,16 @@ export function AppHeader({
           pushSettings={pushSettings}
         />
         <Button
-          actionDomain={createActionDomain}
+          actionDomain="general"
           aria-label={createLabel}
           compactOnMobile
-          leadingIcon={<Upload aria-hidden="true" />}
+          leadingIcon={<Plus aria-hidden="true" />}
           onClick={onCreate}
           size="small"
-        />
+          variant="secondary"
+        >
+          {createLabel}
+        </Button>
         {onEditProfile && onLogout && (
           <AccountMenu
             onExplorer={onExplorer}

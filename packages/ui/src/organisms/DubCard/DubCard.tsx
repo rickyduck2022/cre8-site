@@ -191,8 +191,17 @@ function TrackDubCard({
       title={dub.title}
     />
   ) : null;
+  const openNoun = mediaKind === "vocal" ? "vocal" : mediaKind === "stems-presets" ? "sample" : "dub";
   const downloadAndShare = [
-     
+      onOpenDub && variant !== "playlist" && (
+        <Button key="open" variant="secondary" size="small" leadingIcon={<WindowRestore />}
+          aria-label={`Open ${openNoun}: ${dub.title}`} onClick={() => onOpenDub(dub)}>Open</Button>
+      ),
+      onShareWithFriend && (
+        <Button social key="share" actionDomain="general" aria-label={`Share ${dub.title}`} leadingIcon={<MessageCircle />} onClick={() => onShareWithFriend(dub)} size="small" variant="primary">
+          {!mobile && "Share"}
+        </Button>
+      ),
       <Button
         key="download"
         actionDomain={mediaKind}
@@ -206,12 +215,6 @@ function TrackDubCard({
       >
         {variant === "message" ? "Download" : (!mobile || !hasLiked) && (hasLiked ? "Download again" : "Download · Like")}
       </Button>,
-      onShareWithFriend && (
-        <Button key="share" actionDomain="general" aria-label={`Share ${dub.title}`} leadingIcon={<MessageCircle />} onClick={() => onShareWithFriend(dub)} size="small" variant="primary">
-          {!mobile && "Share"}
-        </Button>
-      ),
-  
   ];
   const manageAccess = manageable && dub.distribution === "private" && onManageAccess && (
     <Button

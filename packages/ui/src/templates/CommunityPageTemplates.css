@@ -816,7 +816,7 @@ button {
   width: 100%;
 }
 
-.share-a-dub {
+.chat-composer-section {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -825,63 +825,66 @@ button {
   padding: 0.5rem 0.75rem;
   position: relative;
 }
-.share-a-dub > .chat-panel__submission { flex-basis: 100%; }
+.chat-composer-section > .chat-panel__submission { flex-basis: 100%; }
 
-.share-a-dub__popover {
+.chat-composer-section__popover {
   background: var(--surface-raised);
   border: 1px solid var(--border-default);
   border-radius: 0.5rem;
   bottom: calc(100% - 0.25rem);
   box-shadow: var(--shadow-floating);
-  left: 0.75rem;
-  overflow: hidden;
+  box-sizing: border-box;
+  right: 0.75rem;
+  max-height: 65dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   position: absolute;
-  width: min(22rem, calc(100vw - 1.5rem));
+  width: min(22rem, calc(100% - 1.5rem));
   z-index: 2;
 }
 
-.share-a-dub__list.scroll-viewport {
+.chat-composer-section__list.scroll-viewport {
   max-height: min(60vh, 24rem);
   overflow-y: auto;
   scrollbar-gutter: auto;
 }
 
-.share-a-dub__results {
+.chat-composer-section__results {
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
   padding: 0.375rem;
 }
 
-.share-a-dub__create {
+.chat-composer-section__create {
   align-items: center;
   display: flex;
   gap: 0.5rem;
   padding: 0.5rem;
 }
 
-.share-a-dub__create {
+.chat-composer-section__create {
   border-bottom: 1px solid var(--border-default);
   justify-content: space-between;
   margin-bottom: 0.25rem;
 }
 
-.share-a-dub__create > span {
+.chat-composer-section__create > span {
   color: var(--text-secondary);
   font-size: var(--type-size-micro);
 }
 
-.share-a-dub__upload {
+.chat-composer-section__upload {
   min-width: 2rem;
   padding: 0.375rem;
 }
 
-.share-a-dub__empty {
+.chat-composer-section__empty {
   color: var(--text-secondary);
   font-size: var(--type-size-micro);
 }
 
-.share-a-dub__empty {
+.chat-composer-section__empty {
   margin: 0;
   padding: 0.5rem;
 }
@@ -1382,6 +1385,22 @@ button {
 .app-player .now-playing__artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-sticky-footer { container-name: global-player-footer; container-type: inline-size; }
 @media (min-width: 761px) {
+  @container global-player-footer (width > 48rem) {
+    .app-player.app-player--desktop-full:not(.audio-player--minimized) {
+      grid-template-columns: minmax(9rem, 1fr) auto auto minmax(10rem, 1.5fr);
+      column-gap: var(--spacing-2);
+    }
+    .app-player.app-player--desktop-full:not(.audio-player--minimized) > .audio-player__volume {
+      grid-column: 3;
+    }
+    .app-player.app-player--desktop-full:not(.audio-player--minimized) > .transport-controls,
+    .app-player.app-player--desktop-full:not(.audio-player--minimized) > .audio-player__end-action {
+      grid-column: 2;
+    }
+    .app-player.app-player--desktop-full:not(.audio-player--minimized) > .audio-player__timeline {
+      grid-column: 4;
+    }
+  }
   @container global-player-footer (max-width: 48rem) {
     .app-player.audio-player--controller:not(.audio-player--minimized):not(.app-player--collapsed) {
       gap: var(--spacing-2);
@@ -2435,3 +2454,20 @@ button {
   .profile-upload { grid-template-columns: auto minmax(0, 1fr) auto; }
   .profile-upload__supporters { grid-column: 2 / -1; }
 }
+
+.community-dashboard-template .dashboard-template__page-viewport > .dashboard-template__content > .app-content[hidden],
+.community-dashboard-template .app-content[hidden],
+.upload-workspace[hidden] { display: none; }
+.upload-workspace {
+  box-sizing: border-box;
+  width: min(100%, 62rem);
+  margin-inline: auto;
+  padding: var(--spacing-4) var(--inset-page-inline) var(--spacing-6);
+  min-width: 0;
+}
+.modal.editor-page { position: static; max-width: none; max-height: none; margin: 0; display: grid; gap: var(--spacing-4); min-width: 0; }
+.editor-page__heading { display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-2); }
+.editor-page__heading h1 { overflow-wrap: anywhere; }
+.editor-page > * { min-width: 0; }
+.community-dashboard-template--messenger .dashboard-template__content:has(.upload-workspace:not([hidden])) { overflow: auto; overscroll-behavior: contain; }
+.dashboard-template__body:has(.upload-workspace:not([hidden])) .dashboard-template__collection-header { display: none; }

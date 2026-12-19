@@ -5,17 +5,16 @@ import { AppHeader } from "./AppHeader";
 afterEach(cleanup);
 
 describe("AppHeader", () => {
-  it("colours only the upload action with its explicit domain and retains its callback", () => {
+  it("keeps the upload action neutral and retains its callback", () => {
     const onCreate = vi.fn();
-    const { rerender } = render(<AppHeader createLabel="Upload" createActionDomain="vocal" onCreate={onCreate} onMessages={vi.fn()} />);
-    const upload = screen.getByRole("button", { name: "Upload", exact: true });
-    expect(upload).toHaveAttribute("data-action-domain", "vocal");
-    expect(upload).toHaveClass("button--primary");
+    render(<AppHeader createLabel="+ Upload" onCreate={onCreate} onMessages={vi.fn()} />);
+    const upload = screen.getByRole("button", { name: "+ Upload", exact: true });
+    expect(upload).toHaveAttribute("data-action-domain", "general");
+    expect(upload).toHaveClass("button--secondary");
+    expect(upload).toHaveTextContent("+ Upload");
     expect(screen.getByRole("button", { name: "Messages" })).not.toHaveAttribute("data-action-domain");
     fireEvent.click(upload);
     expect(onCreate).toHaveBeenCalledOnce();
-    rerender(<AppHeader createLabel="Upload" createActionDomain="stems-presets" onCreate={onCreate} />);
-    expect(upload).toHaveAttribute("data-action-domain", "stems-presets");
   });
   it("keeps private Account settings separate from public Edit profile", () => {
     const settings = vi.fn();
@@ -51,7 +50,7 @@ describe("AppHeader", () => {
     render(<AppHeader />);
     const button = screen.getByRole("button", { name: "Share a dub" });
     expect(button.querySelector("svg")).toBeInTheDocument();
-    expect(button).not.toHaveTextContent("Share a dub");
+    expect(button).toHaveTextContent("Share a dub");
   });
 
   it("opens messages and displays the unread message count separately from notifications", () => {

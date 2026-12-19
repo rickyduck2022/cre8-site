@@ -74,7 +74,7 @@ it("marks saved and unsaved vault members without changing the pack queue", () =
   expect(onPlayAll).toHaveBeenCalledWith(pack.items.map(({ dub }) => dub), pack.id);
 });
 
-it.each(["dub", "stems-presets", "vocal"] as const)("uses subject-owned primary actions and orange sharing for the %s A-List pack", (kind) => {
+it.each(["dub", "stems-presets", "vocal"] as const)("uses secondary Open, subject player domain and orange social sharing for the %s A-List pack", (kind) => {
   const onOpenPack = vi.fn();
   const onSharePack = vi.fn();
   const release = { ...pack, kind, distribution: "alist" as const };
@@ -82,9 +82,10 @@ it.each(["dub", "stems-presets", "vocal"] as const)("uses subject-owned primary 
   expect(screen.getByRole("button", { name: kind === "stems-presets" ? "Show Bundle" : "Show playlist" })).toHaveClass("button--secondary");
   const open = screen.getByRole("button", { name: kind === "stems-presets" ? "Open bundle" : "Open pack" });
   const share = screen.getByRole("button", { name: kind === "stems-presets" ? "Share bundle" : "Share pack" });
-  expect(open).toHaveClass("button--primary");
+  expect(open).toHaveClass("button--secondary");
   expect(open).toHaveAttribute("data-action-domain", kind);
   expect(share).toHaveClass("button--primary");
+  expect(share).toHaveAttribute("data-social", "true");
   expect(share).toHaveAttribute("data-action-domain", "general");
   expect(screen.getByRole("button", { name: "Play", exact: true })).toHaveAttribute("data-action-domain", kind);
   fireEvent.click(open);
@@ -104,7 +105,8 @@ it("uses the embedded player and a visible grid of full-width actions in the gri
   render(<DubPackCard {...props} layout="grid" currentUsername="amber" onEditPack={onEditPack} onDeletePack={vi.fn()} onDownloadPack={vi.fn()} onSharePack={vi.fn()} />);
   const article = screen.getByRole("article");
   expect(article).toHaveClass("dub-pack-card--grid");
-  const edit = screen.getByRole("button", { name: "Edit pack" });
+  expect(screen.queryByRole("button", { name: "Edit pack" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Delete pack", exact: true })).not.toBeInTheDocument();
   const open = screen.getByRole("button", { name: "Open bundle" });
   const browsing = screen.getByRole("group", { name: "Bundle actions" });
   expect(open).toBe(within(browsing).getByRole("button", { name: "Open bundle" }));
@@ -113,18 +115,16 @@ it("uses the embedded player and a visible grid of full-width actions in the gri
   expect(browsing.parentElement?.nextElementSibling).toHaveAttribute("hidden");
   expect(screen.getByRole("button", { name: "Share bundle" }).parentElement?.nextElementSibling)
     .toContainElement(screen.getByRole("button", { name: "Download Bundle" }));
-  const controls = screen.getByRole("group", { name: "Pack controls" });
-  expect(controls).toHaveClass("card-actions--separated");
-  expect(within(controls).getAllByRole("button")).toHaveLength(2);
   expect(open.closest(".card-actions")).toHaveClass("card-actions--responsive-grid");
-  expect(within(controls).getByRole("button", { name: "Delete pack" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Play all" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Play pack", exact: true })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Download Bundle" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Play", exact: true }));
   expect(props.onPlayAll).toHaveBeenCalledWith(pack.items.map(({ dub }) => dub), pack.id);
-  fireEvent.click(edit);
+  fireEvent.click(screen.getByRole("button", { name: "More actions for Night Sessions" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Edit pack" }));
   expect(onEditPack).toHaveBeenCalledWith(pack);
+  expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 });
 
 it.each(["list", "grid"] as const)("expands the inline playlist from the embedded player in %s cards", (layout) => {
@@ -144,24 +144,21 @@ it.each(["dub", "stems-presets", "vocal"] as const)("offers editing an owned %s 
   const owned = { ...pack, kind };
   const onEditPack = vi.fn();
   const { rerender } = render(<DubPackCard {...props} pack={owned} currentUsername="amber" onEditPack={onEditPack} onDeletePack={vi.fn()} />);
-  const edit = screen.getByRole("button", { name: "Edit pack" });
-  const open = screen.getByRole("button", { name: kind === "stems-presets" ? "Open bundle" : "Open pack" });
-  expect(edit.closest(".card-actions")).not.toBe(open.closest(".card-actions"));
-  expect(screen.getByRole("group", { name: "Pack controls" })).toHaveClass("card-actions--separated");
+  expect(screen.queryByRole("button", { name: "Edit pack" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Play", exact: true })).toBeVisible();
-  expect(screen.getAllByRole("button", { name: "Edit pack" })).toHaveLength(1);
-  fireEvent.click(edit);
+  fireEvent.click(screen.getByRole("button", { name: "More actions for Night Sessions" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Edit pack" }));
   expect(onEditPack).toHaveBeenCalledWith(owned);
   expect(props.onPlayAll).not.toHaveBeenCalled();
   expect(props.onOpenPack).not.toHaveBeenCalled();
   rerender(<DubPackCard {...props} pack={owned} currentUsername="other" onEditPack={onEditPack} onDeletePack={vi.fn()} />);
-  expect(screen.queryByRole("button", { name: "Edit pack" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Delete pack", exact: true })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "More actions for Night Sessions" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("menuitem", { name: "Edit pack" })).not.toBeInTheDocument();
   rerender(<DubPackCard {...props} pack={owned} onEditPack={onEditPack} />);
-  expect(screen.queryByRole("button", { name: "Edit pack" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "More actions for Night Sessions" })).not.toBeInTheDocument();
 });
 
-it("keeps Edit pack and Delete pack visible in their separate mobile row", () => {
+it("keeps Edit pack and Delete pack reachable from the popout menu on mobile", () => {
   vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({
     matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn(),
   }));
@@ -173,9 +170,10 @@ it("keeps Edit pack and Delete pack visible in their separate mobile row", () =>
   const onEditPack = vi.fn();
   try {
     render(<DubPackCard {...props} currentUsername="amber" onEditPack={onEditPack} onDeletePack={vi.fn()} />);
-    const controls = screen.getByRole("group", { name: "Pack controls" });
-    expect(within(controls).getByRole("button", { name: "Delete pack" })).toBeVisible();
-    fireEvent.click(within(controls).getByRole("button", { name: "Edit pack" }));
+    expect(screen.queryByRole("button", { name: "Edit pack" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More actions for Night Sessions" }));
+    expect(screen.getByRole("menuitem", { name: "Delete pack" })).toBeVisible();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit pack" }));
     expect(onEditPack).toHaveBeenCalledWith(pack);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(props.onPlayAll).not.toHaveBeenCalled();
@@ -241,7 +239,7 @@ it("keeps packs compact until expanded and uses ordered shared playlist cards", 
   fireEvent.click(within(screen.getByRole("group", { name: "Night Sessions playback controls" })).getByRole("button", { name: "Play", exact: true }));
   expect(props.onPlayAll).toHaveBeenCalledWith(pack.items.map(({ dub }) => dub), pack.id);
   const openPack = screen.getByRole("button", { name: "Open bundle" });
-  expect(openPack).toHaveClass("button--primary");
+  expect(openPack).toHaveClass("button--secondary");
   fireEvent.click(openPack);
   expect(props.onOpenPack).toHaveBeenCalledWith(pack);
   fireEvent.click(screen.getByRole("button", { name: "Hide Bundle" }));
@@ -360,10 +358,9 @@ it.each(["dub", "stems-presets", "vocal"] as const)("composes a %s pack from Dub
   fireEvent.keyDown(within(controls).getByRole("slider", { name: "Opening playback progress" }), { key: "End" });
   expect(onActivateQueue).toHaveBeenCalledTimes(2);
   expect(onSeekProgress).toHaveBeenCalledWith(1, pack.items[0].dub);
-  const volume = within(controls).getByRole("slider", { name: "Volume" });
-  expect(volume).toHaveValue("40");
-  fireEvent.change(volume, { target: { value: "80" } });
-  expect(onVolumeChange).toHaveBeenCalledWith(0.8);
+  expect(within(controls).queryByRole("slider", { name: "Volume" })).not.toBeInTheDocument();
+  expect(within(controls).queryByRole("button", { name: /^(Mute|Unmute)$/ })).not.toBeInTheDocument();
+  expect(onVolumeChange).not.toHaveBeenCalled();
 
   rerender(<DubPackCard {...props} pack={{ ...pack, kind }} nowPlayingId="1" isPlaying currentTimeSeconds={15}
     durationSeconds={60} onActivateQueue={onActivateQueue} onSeekProgress={onSeekProgress} />);
@@ -395,6 +392,7 @@ it("retains empty packs without fabricating a track or player", () => {
   expect(screen.getByRole("heading", { name: pack.title })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Play pack" })).not.toBeInTheDocument();
   expect(screen.queryByRole("group", { name: "Night Sessions playback controls" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Edit pack" }));
+  fireEvent.click(screen.getByRole("button", { name: "More actions for Night Sessions" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Edit pack" }));
   expect(onEditPack).toHaveBeenCalledWith(expect.objectContaining({ status: "draft", items: [] }));
 });

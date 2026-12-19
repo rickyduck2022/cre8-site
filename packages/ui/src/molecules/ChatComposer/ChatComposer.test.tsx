@@ -10,6 +10,8 @@ describe("ChatComposer", () => {
     const props = { recipientName: "Amber", onChange: vi.fn(), onSubmit: submit };
     const { rerender } = render(<ChatComposer {...props} value=" " />);
     const send = screen.getByRole("button", { name: "Send message" });
+    expect(send).toHaveClass("button--primary");
+    expect(send).toHaveAttribute("data-action-domain", "general");
     expect(send).toBeDisabled();
     expect(send).toHaveClass("button--hide-label-mobile");
     expect(send.querySelector(".button__icon svg")).toBeInTheDocument();

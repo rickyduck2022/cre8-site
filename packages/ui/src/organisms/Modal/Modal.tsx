@@ -19,11 +19,13 @@ export interface ModalProps {
   children: ReactNode;
   className?: string;
   closeDisabled?: boolean;
-  presentation?: "feature" | "modal";
+  presentation?: "feature" | "modal" | "page";
   nonModal?: boolean;
   openRequest?: number;
   guardModeChange?: boolean;
   onModeChangeClose?: () => void;
+  /** Editor pages only: return to the originating section. Rendered as a Back action beside Close. */
+  onBack?: () => void;
 }
 
 function FeatureDialogWindow({ title, onClose, closeDisabled, className, children, system, openRequest = 1 }: Omit<ModalProps, "isOpen"> & { system: FeatureWindowSystem }) {
@@ -51,10 +53,37 @@ export function Modal(props: ModalProps) {
   const system = useFeatureWindowSystem();
   const mode = useAppMode();
   useModeChangeGuard(props.isOpen && props.guardModeChange !== false, Boolean(props.closeDisabled), props.onModeChangeClose ?? props.onClose);
+  if (props.presentation === "page") return props.isOpen ? <EditorPage {...props} /> : null;
   if (mode === "explorer" && system && props.presentation !== "modal") {
     return props.isOpen ? <FeatureDialogWindow {...props} system={system} /> : null;
   }
   return <BlockingModal key={props.nonModal ? "non-modal" : "modal"} {...props} />;
+}
+
+function EditorPage({ title, children, className, onBack, onClose, closeDisabled, openRequest }: ModalProps) {
+  const titleId = useId();
+  const mode = useAppMode();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const source = document.activeElement;
+    heading.current?.focus();
+    return () => {
+      if (source instanceof HTMLElement && source.isConnected && document.activeElement === document.body) source.focus();
+    };
+  }, [openRequest]);
+  return <dialog open className={cn("modal", "editor-page", className)} aria-labelledby={titleId}
+    onKeyDown={(event) => {
+      if (event.key !== "Escape" || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
+      event.stopPropagation();
+      if (!closeDisabled) onClose();
+    }}>
+    <header className="editor-page__heading">
+      <h1 id={titleId} tabIndex={-1} ref={heading}>{title}</h1>
+      {onBack && <Button aria-label="Back" disabled={closeDisabled} onClick={onBack} size="small" variant="tertiary">Back</Button>}
+      <Button aria-label={mode === "explorer" && title !== "Upload Stems/Presets" ? `Close ${title}` : "Close"} disabled={closeDisabled} onClick={onClose} size="small" variant="tertiary">Close</Button>
+    </header>
+    <ModalFooterOutlet>{children}</ModalFooterOutlet>
+  </dialog>;
 }
 
 function BlockingModal({

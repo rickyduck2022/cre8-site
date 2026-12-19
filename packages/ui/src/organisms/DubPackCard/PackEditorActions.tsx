@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { Ellipsis, Pencil, Trash } from "@craft/icons";
 import { Button } from "../../atoms/Button/Button";
+import { ActionMenu } from "../../molecules/ActionMenu/ActionMenu";
 import { CardActions } from "../../molecules/CardActions/CardActions";
 import { useAsyncSubmission } from "../../utils/useAsyncSubmission";
 import type { MediaKind } from "../../types/domain";
@@ -15,12 +17,17 @@ export function PackEditorActions({ title, mediaKind, onEdit, onDelete, disabled
   const [confirming, setConfirming] = useState(false);
   const deletion = useAsyncSubmission("The pack could not be deleted.", title);
   if (!onEdit && !onDelete) return null;
+  const items = [
+    ...(onEdit ? [{ id: "edit", label: "Edit pack", icon: <Pencil aria-hidden="true" /> }] : []),
+    ...(onDelete ? [{ id: "delete", label: "Delete pack", icon: <Trash aria-hidden="true" /> }] : []),
+  ];
   return <div className="pack-editor-actions">
-    <CardActions title={`${title} controls`} label="Pack controls" layout="grid" separated>
-      {onEdit && <Button actionDomain={mediaKind} size="small" variant={mediaKind ? "primary" : "secondary"} disabled={disabled || deletion.pending} onClick={onEdit}>Edit pack</Button>}
-      {onDelete && <Button size="small" variant="secondary" disabled={disabled || deletion.pending}
-        aria-expanded={confirming} onClick={() => setConfirming(!confirming)}>Delete pack</Button>}
-    </CardActions>
+    <ActionMenu actionDomain={mediaKind} label={`More actions for ${title}`} icon={<Ellipsis aria-hidden="true" />}
+      disabled={disabled || deletion.pending} items={items}
+      onSelect={(id) => {
+        if (id === "edit") onEdit?.();
+        else setConfirming(true);
+      }} />
     {confirming && onDelete && <div role="group" aria-label="Confirm pack deletion">
       <p>Delete {title}? Its files remain in Your Dubs, Your Stems/Presets or Your Vocals based on their remaining published pack memberships. Pack-only access will be removed; downloaded files cannot be recalled.</p>
       <CardActions title={`${title} deletion`} layout="grid">

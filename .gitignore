@@ -14,6 +14,8 @@ node_modules/
 docs/guides/videos/
 
 # Local data and environment
+/tasks/runs/
+/tasks/lessons/*.pending.md
 apps/api/data/
 .env
 .env.*

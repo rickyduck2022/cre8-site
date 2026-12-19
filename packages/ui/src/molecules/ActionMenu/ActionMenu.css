@@ -1,4 +1,12 @@
 .action-menu { display: inline-flex; }
+.action-menu > .button.action-menu__active-media {
+  background: color-mix(in srgb, var(--media-accent) 16%, var(--surface-control));
+  border-color: var(--media-selection-border);
+  color: var(--text-primary);
+}
+.action-menu > .button.action-menu__active-media:not(:disabled):hover {
+  background: color-mix(in srgb, var(--media-accent) 24%, var(--surface-control));
+}
 .action-menu__popover {
   background: var(--surface-raised);
   border: 1px solid var(--border-default);

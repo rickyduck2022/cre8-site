@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Dub, DubPack } from "../types/domain";
-import { getMediaCollectionEntries, matchesCollectionPack } from "./mediaCollection";
+import { getMediaCollectionEntries, isEmptyPack, isPublicPack, matchesCollectionPack } from "./mediaCollection";
 import { createEmptyDubSearchFilters } from "../organisms/DubSearch/DubSearch";
 
 const member: Dub = { id: "member", title: "Night Drive", artist: "Amber", uploader: "amber",
@@ -46,5 +46,19 @@ describe("mixed media collections", () => {
   });
   it("keeps empty drafts searchable without requiring member metadata", () => {
     expect(matchesCollectionPack({ ...pack, status: "draft", items: [] }, "Sessions", createEmptyDubSearchFilters())).toBe(true);
+  });
+  it("classifies empty and draft packs as non-public while keeping owned surfaces untouched", () => {
+    const emptyPublished = { ...pack, id: "empty", items: [] };
+    const draftWithFile = { ...pack, id: "draft-file", status: "draft" as const };
+    const presetOnly = { ...pack, id: "presets", kind: "stems-presets" as const, items: [], presets: [{ id: "p", name: "Presets.zip", bytes: 1, downloadUrl: "/p" }] };
+    expect(isEmptyPack(pack)).toBe(false);
+    expect(isEmptyPack(emptyPublished)).toBe(true);
+    expect(isEmptyPack(presetOnly)).toBe(false);
+    expect(isPublicPack(pack)).toBe(true);
+    expect(isPublicPack(emptyPublished)).toBe(false);
+    expect(isPublicPack(draftWithFile)).toBe(false);
+    expect(isPublicPack(presetOnly)).toBe(true);
+    const entries = getMediaCollectionEntries([member], [pack, emptyPublished, draftWithFile], { matchesPack: isPublicPack });
+    expect(ids(entries)).toEqual(["release"]);
   });
 });

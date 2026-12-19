@@ -169,7 +169,7 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
   const initialLoadFailed = useRef(false);
   const notificationState = useNotifications();
   const { notify } = notificationState;
-  const { uploadResults, finishUpload, dismissUploadResult } = useUploadResults(notify, state.member?.id);
+  const { uploadResults, reportUpload, finishUpload, dismissUploadResult } = useUploadResults(notify, state.member?.id, true);
   const playbackTracks = useMemo(() => [...state.dubs, ...state.draftDubs], [state.dubs, state.draftDubs]);
   const communityRail = useCommunityRail(state.member?.id);
   const playback = useAudioPlayback(playbackTracks, notify, state.member?.id, state.lastPlayback, async (position) => {
@@ -445,7 +445,7 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
         setState((current) => ({ ...current, dubs: [...current.dubs.filter((item) => item.id !== dub.id), dub] }));
       }
       if (tutorialOwner.current !== ownerId) return null;
-      finishUpload(`${values.title.trim()} was uploaded${dub.distribution === "private" ? " privately" : dub.distribution === "alist" ? " to A-List" : dub.mediaKind === "vocal" ? " to the Vocal Vault" : " to the Dub Vault"}.`);
+      finishUpload(`${values.title.trim()} was uploaded${dub.distribution === "private" ? " privately" : dub.distribution === "alist" ? " to A-List" : dub.mediaKind === "vocal" ? " to the Vocal Vault" : " to the Dub Vault"}.`, "success", { domain: dub.mediaKind ?? "dub", destination: dub.distribution });
       return dub;
     } catch (requestError) {
       if (tutorialOwner.current !== ownerId) return null;
@@ -532,7 +532,7 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
       temporaryUploadIds = [];
       if (values.audioFile && playback.state.nowPlayingId === dubId) playback.reset();
       await refreshCommunity();
-      finishUpload(`${dub.title} was updated.`);
+      finishUpload(`${dub.title} was updated.`, "success", { domain: dub.mediaKind ?? "dub", destination: dub.distribution });
       return dub;
     } catch (requestError) {
       const message = requestError instanceof Error ? requestError.message : "The dub could not be updated.";
@@ -696,7 +696,7 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     }
   }
 
-  async function sendMessage(buddyId: string, text: string, dubId?: string, packId?: string, confirmPackAccess = false, requestId?: string): Promise<boolean> {
+  async function sendMessage(buddyId: string, text: string, dubId?: string, packId?: string, confirmPackAccess = false, requestId?: string, options?: { notifyOnError?: boolean; throwOnError?: boolean }): Promise<boolean> {
     const ownerId = state.member?.id;
     try {
       const snapshot = await requestApi<CommunitySnapshot>(
@@ -709,12 +709,13 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
       if (dubId || packId) reportTutorialActivity({ type: "media-shared" });
       return true;
     } catch (requestError) {
-      if (tutorialOwner.current === ownerId) notify(requestError instanceof Error ? requestError.message : "Message could not be sent.", "error");
+      if (options?.throwOnError) throw requestError;
+      if (options?.notifyOnError !== false && tutorialOwner.current === ownerId) notify(requestError instanceof Error ? requestError.message : "Message could not be sent.", "error");
       return false;
     }
   }
 
-  async function shareDubWithAListMember(userId: string, text: string, dubId: string): Promise<string | null> {
+  async function shareDubWithAListMember(userId: string, text: string, dubId: string, options?: { notifyOnError?: boolean; throwOnError?: boolean }): Promise<string | null> {
     try {
       const result = await requestApi<{ buddyId: string; snapshot: CommunitySnapshot }>(
         `/api/dubs/${encodeURIComponent(dubId)}/share-member`,
@@ -724,7 +725,8 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
       reportTutorialActivity({ type: "media-shared" });
       return result.buddyId;
     } catch (requestError) {
-      notify(requestError instanceof Error ? requestError.message : "The dub could not be sent.", "error");
+      if (options?.throwOnError) throw requestError;
+      if (options?.notifyOnError !== false) notify(requestError instanceof Error ? requestError.message : "The dub could not be sent.", "error");
       return null;
     }
   }
@@ -867,6 +869,7 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     },
     uploadProgress,
     uploadResults,
+    reportUpload,
     dismissUploadResult,
     uploadError,
     notify,
@@ -920,8 +923,8 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     loadOlderMessages,
     searchMessages,
     sendMessage,
-    sendPackMessage: (buddyId: string, pack: DubPack, confirmAccess: boolean) =>
-      sendMessage(buddyId, `Shared a ${pack.kind === "vocal" ? "Vocal" : pack.kind === "stems-presets" ? "Stems/Presets" : "Dub"} Pack: ${pack.title}`, undefined, pack.id, confirmAccess),
+    sendPackMessage: (buddyId: string, pack: DubPack, confirmAccess: boolean, options?: { notifyOnError?: boolean; throwOnError?: boolean }) =>
+      sendMessage(buddyId, `Shared a ${pack.kind === "vocal" ? "Vocal" : pack.kind === "stems-presets" ? "Stems/Presets" : "Dub"} Pack: ${pack.title}`, undefined, pack.id, confirmAccess, undefined, options),
     shareDubWithAListMember,
     unsendMessage,
     createCrate,
