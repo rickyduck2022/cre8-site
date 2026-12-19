@@ -45,3 +45,4 @@ export * from "./PreviewNotice/PreviewNotice";
 export * from "./SortableList/SortableList";
 export * from "./Dropzone/Dropzone";
 export * from "./Dropzone/dropzoneFiles";
+export * from "./Dropzone/FileName";

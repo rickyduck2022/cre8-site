@@ -74,7 +74,7 @@ it("marks saved and unsaved vault members without changing the pack queue", () =
   expect(onPlayAll).toHaveBeenCalledWith(pack.items.map(({ dub }) => dub), pack.id);
 });
 
-it.each(["dub", "stems-presets", "vocal"] as const)("uses subject-owned primary actions and orange sharing for the %s A-List pack", (kind) => {
+it.each(["dub", "stems-presets", "vocal"] as const)("uses secondary Open, subject player domain and orange social sharing for the %s A-List pack", (kind) => {
   const onOpenPack = vi.fn();
   const onSharePack = vi.fn();
   const release = { ...pack, kind, distribution: "alist" as const };
@@ -82,9 +82,10 @@ it.each(["dub", "stems-presets", "vocal"] as const)("uses subject-owned primary 
   expect(screen.getByRole("button", { name: kind === "stems-presets" ? "Show Bundle" : "Show playlist" })).toHaveClass("button--secondary");
   const open = screen.getByRole("button", { name: kind === "stems-presets" ? "Open bundle" : "Open pack" });
   const share = screen.getByRole("button", { name: kind === "stems-presets" ? "Share bundle" : "Share pack" });
-  expect(open).toHaveClass("button--primary");
+  expect(open).toHaveClass("button--secondary");
   expect(open).toHaveAttribute("data-action-domain", kind);
   expect(share).toHaveClass("button--primary");
+  expect(share).toHaveAttribute("data-social", "true");
   expect(share).toHaveAttribute("data-action-domain", "general");
   expect(screen.getByRole("button", { name: "Play", exact: true })).toHaveAttribute("data-action-domain", kind);
   fireEvent.click(open);
@@ -238,7 +239,7 @@ it("keeps packs compact until expanded and uses ordered shared playlist cards", 
   fireEvent.click(within(screen.getByRole("group", { name: "Night Sessions playback controls" })).getByRole("button", { name: "Play", exact: true }));
   expect(props.onPlayAll).toHaveBeenCalledWith(pack.items.map(({ dub }) => dub), pack.id);
   const openPack = screen.getByRole("button", { name: "Open bundle" });
-  expect(openPack).toHaveClass("button--primary");
+  expect(openPack).toHaveClass("button--secondary");
   fireEvent.click(openPack);
   expect(props.onOpenPack).toHaveBeenCalledWith(pack);
   fireEvent.click(screen.getByRole("button", { name: "Hide Bundle" }));

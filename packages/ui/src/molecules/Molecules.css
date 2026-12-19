@@ -1192,3 +1192,65 @@
   font-weight: 700;
   letter-spacing: 0.04em;
 }
+
+/* Single-upload creation workspace: audio-first, details, sharing and artwork
+   sections in the main column with a release summary aside. */
+.dub-upload-form__workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem);
+  gap: 1.5rem;
+  align-items: start;
+}
+.dub-upload-form__main { display: grid; gap: 1.25rem; min-width: 0; align-content: start; }
+.dub-upload-form__section {
+  background: var(--surface-raised);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+}
+.dub-upload-form__section > h2 { font-size: var(--type-size-body); margin: 0; }
+.dub-upload-form__main .dropzone { padding: 1.75rem 1.25rem; }
+.dub-upload-form__aside { position: sticky; top: 1rem; min-width: 0; }
+.dub-upload-summary {
+  background: var(--surface-raised);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.25rem;
+}
+.dub-upload-summary h2 { font-size: var(--type-size-body); margin: 0; }
+.dub-upload-summary dl { display: grid; gap: 0.5rem; margin: 0; }
+.dub-upload-summary dl > div { display: flex; gap: 1rem; justify-content: space-between; }
+.dub-upload-summary dt { color: var(--text-secondary); flex: 0 0 auto; font-size: var(--type-size-compact); }
+.dub-upload-summary dd { font-size: var(--type-size-compact); margin: 0; overflow-wrap: anywhere; text-align: right; }
+.dub-upload-form__filerow {
+  align-items: center;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: 0.35rem 0.75rem;
+  padding: 0.75rem 1rem;
+}
+.dub-upload-form__filename { font-weight: 600; min-width: 0; }
+.dub-upload-form__filerow > small { color: var(--text-secondary); font-size: var(--type-size-compact); }
+.dub-upload-form__filerow-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.dub-upload-form__artwork-preview {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  height: 4rem;
+  object-fit: cover;
+  width: 4rem;
+}
+.dub-upload-form__section > h2 > small {
+  color: var(--text-secondary);
+  font-size: var(--type-size-compact);
+  font-weight: 400;
+}
+@media (max-width: 900px) {
+  .dub-upload-form__workspace { grid-template-columns: minmax(0, 1fr); }
+  .dub-upload-form__aside { position: static; }
+}

@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from "react";
-import { Button, Dropzone, Modal, PrivateDeliveryField, ProgressBar, packSize, privateDeliveryValid, type Buddy, type ConversationRecipient, type DubPack, type PrivateDeliverySelection } from "@craft/ui";
+import { Button, Dropzone, FileName, Modal, PrivateDeliveryField, ProgressBar, packSize, privateDeliveryValid, type UploadResult, type Buddy, type ConversationRecipient, type DubPack, type PrivateDeliverySelection } from "@craft/ui";
 import { packRequest } from "../services/packs";
 import { readAudioDurationSeconds } from "../services/readAudioDuration";
 import { uploadFile } from "../services/uploadFile";
@@ -11,6 +11,7 @@ type Props = {
   conversation?: ConversationRecipient;
   onSend: (recipient: string, pack: DubPack, requestId: string) => Promise<boolean>;
   onCreateGroup: (name: string, userIds: string[], pack: DubPack, requestId: string) => Promise<string | null | undefined>;
+  onActivity?: (result: UploadResult) => void;
   onSaved: () => void;
   onClose: () => void;
   initialFiles?: File[];
@@ -19,7 +20,8 @@ const megabyte = 1024 * 1024;
 const isZip = (file: File) => /\.zip$/i.test(file.name);
 const accept = ".wav,.mp3,.ogg,.m4a,.aac,.flac,.webm,.zip";
 
-export function StemBundleUpload({ buddies, groups, initialRecipient = "", onSend, onCreateGroup, onSaved, onClose, conversation, initialFiles }: Props) {
+export function StemBundleUpload({ onActivity, buddies, groups, initialRecipient = "", onSend, onCreateGroup, onSaved, onClose, conversation, initialFiles }: Props) {
+  const [activityId] = useState(() => crypto.randomUUID());
   const formId = useId();
   const [files, setFiles] = useState<File[]>(() => initialFiles ?? []);
   const [title, setTitle] = useState(() => initialFiles?.[0]?.name.replace(/\.[^.]+$/, "").slice(0, 100) ?? "");
@@ -29,9 +31,24 @@ export function StemBundleUpload({ buddies, groups, initialRecipient = "", onSen
     ? { mode: "individual", buddyIds: [initialRecipient] } : { mode: "none" });
   const [pending, setPending] = useState(false);
   const [progress, setProgress] = useState(0);
+  function reportProgress(value: number) {
+    setProgress(value);
+    onActivity?.({ id: activityId, domain: "Stems/Presets", destination: "Private", message: title.trim(), type: "success", progress: value });
+  }
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<DubPack | null>(null);
   const staged = useRef(new Map<File, { uploadId: string; durationSeconds?: number }>());
+  const stemInput = useRef<HTMLInputElement>(null);
+  function addFiles(added: File[]) {
+    if (!added.length) return;
+    const next = [...files, ...added];
+    if (added.some((file) => !file.size)) { setError("Choose non-empty supported audio files or preset ZIPs."); return; }
+    if (next.length > 50 || next.reduce((sum, file) => sum + file.size, 0) > 500 * megabyte) {
+      setError("Choose up to 50 files, 100 MB each and 500 MB total."); return;
+    }
+    setFiles(next); setError("");
+    if (!title) setTitle(added[0].name.replace(/\.[^.]+$/, "").slice(0, 100) || "Stems/Presets");
+  }
   const finalization = useRef<{ key: string; id: string } | null>(null);
   const deliveryId = useRef("");
   const delivered = useRef(new Set<string>());
@@ -79,13 +96,13 @@ export function StemBundleUpload({ buddies, groups, initialRecipient = "", onSen
           if (!entry) {
             const durationSeconds = isZip(file) ? undefined : await readAudioDurationSeconds(file);
             const { uploadId } = await uploadFile(file, isZip(file) ? "preset" : "stem",
-              (loaded) => setProgress(Math.round((completed + Math.min(file.size, loaded)) * 100 / total)));
+              (loaded) => reportProgress(Math.round((completed + Math.min(file.size, loaded)) * 100 / total)));
             entry = { uploadId, durationSeconds };
             staged.current.set(file, entry);
           }
           uploads.push(entry);
           completed += file.size;
-          setProgress(Math.round(completed * 100 / total));
+          reportProgress(Math.round(completed * 100 / total));
         }
         const details = { title: title.trim(), note: note.trim(), files: uploads };
         const key = JSON.stringify(details);
@@ -107,69 +124,74 @@ export function StemBundleUpload({ buddies, groups, initialRecipient = "", onSen
         }
         if (delivered.current.size < recipients.length) throw new Error("Some messages could not be sent.");
       }
+      onActivity?.({ id: activityId, domain: "Stems/Presets", destination: "Private", message: pack.title, type: "success" });
       onClose();
     } catch (failure) {
-      setError(pack ? delivered.current.size
+      const message = pack ? delivered.current.size
         ? `Bundle saved; sent to ${delivered.current.size}. Retry the remaining deliveries without uploading again.`
         : "Saved privately, not sent. Retry sending without uploading again."
-        : failure instanceof Error ? failure.message : "Could not save your bundle.");
+        : failure instanceof Error ? failure.message : "Could not save your bundle.";
+      setError(message);
+      onActivity?.({ id: activityId, domain: "Stems/Presets", destination: "Private", message, type: "error", saved: Boolean(pack) });
     } finally { busy.current = false; setPending(false); }
   }
 
-  return <Modal isOpen title="Upload Stems/Presets" presentation="modal" className="pack-editor" closeDisabled={pending} onClose={() => void close()}>
+  return <Modal isOpen title="Upload Stems/Presets" presentation="page" className="pack-editor" closeDisabled={pending} onClose={() => void close()}>
     <form id={formId} className="pack-editor__form" onSubmit={(event) => void submit(event)}>
       <p className="pack-notice"><strong>Private only.</strong> Save for yourself or send one bundle to a friend or group.</p>
+      <div className="pack-editor__workspace"><div className="pack-editor__main">
       <fieldset className="pack-fields" disabled={pending || Boolean(saved)}>
         <legend className="sr-only">Bundle details</legend>
-        <Dropzone label="Drop audio stems or preset ZIPs to add them" hint="Or drag files here · up to 50 files, 100 MB each, 500 MB total"
-          status={pending ? "uploading" : saved ? "complete" : "idle"}
-          accept={accept.split(",")} maxFiles={50} maxSizeBytes={100 * megabyte}
-          onFiles={(added) => {
-            if (!added.length) return;
-            const next = [...files, ...added];
-            if (added.some((file) => !file.size)) { setError("Choose non-empty supported audio files or preset ZIPs."); return; }
-            if (next.reduce((sum, file) => sum + file.size, 0) > 500 * megabyte) {
-              setError("Choose up to 50 files, 100 MB each and 500 MB total."); return;
-            }
-            setFiles(next); setError("");
-            if (!title) setTitle(added[0].name.replace(/\.[^.]+$/, "").slice(0, 100) || "Stems/Presets");
-          }}
-          showError={false} onIssues={(issues) => setError(issues.map((issue) => issue.message).join(" "))}>
-          <label>Audio stems and preset ZIPs<input type="file" multiple accept={accept} onChange={(event) => {
-            const added = Array.from(event.currentTarget.files ?? []);
-            event.currentTarget.value = "";
-            if (!added.length) return;
-            const next = [...files, ...added];
-            if (added.some((file) => !file.size || !accept.split(",").some((ext) => file.name.toLowerCase().endsWith(ext)))) {
-              setError("Choose non-empty supported audio files or preset ZIPs."); return;
-            }
-            if (next.length > 50 || added.some((file) => file.size > 100 * megabyte) || next.reduce((sum, file) => sum + file.size, 0) > 500 * megabyte) {
-              setError("Choose up to 50 files, 100 MB each and 500 MB total."); return;
-            }
-            setFiles(next); setError("");
-            if (!title) setTitle(added[0].name.replace(/\.[^.]+$/, "").slice(0, 100) || "Stems/Presets");
-          }} /></label>
-        </Dropzone>
-        <p>Up to 50 files, 100 MB per file and 500 MB total.</p>
-        {files.length > 0 && <ul className="stems-upload__files" aria-label="Selected files">{files.map((file, index) => <li key={index}>
-          <div><strong>{file.name}</strong><small>{isZip(file) ? "Preset ZIP" : "Audio stem"} · {packSize(file.size)}</small></div>
-          <Button size="small" variant="tertiary" aria-label={`Remove ${file.name}`} onClick={async () => {
-            if (busy.current) return;
-            busy.current = true; setPending(true); setError("");
-            try { await discard(file); setFiles((current) => current.filter((entry) => entry !== file)); }
-            catch (failure) { setError(failure instanceof Error ? failure.message : "Could not remove the file."); }
-            finally { busy.current = false; setPending(false); }
-          }}>Remove</Button>
-        </li>)}</ul>}
+        {files.length === 0 ? (
+          <Dropzone tone="audio" accent="stems-presets"
+            label="Drop audio stems or preset ZIPs to add them"
+            heading="Drop stems or preset ZIPs here" touchHeading="Choose stems or preset ZIPs"
+            status={pending ? "uploading" : saved ? "complete" : "idle"}
+            accept={accept.split(",")} multiple maxFiles={50} maxSizeBytes={100 * megabyte}
+            totalLabel="500 MB combined"
+            inputLabel="Audio stems and preset ZIPs" inputRef={stemInput}
+            onFiles={addFiles}
+            showError={false} onIssues={(issues) => setError(issues.map((issue) => issue.message).join(" "))} />
+        ) : (<>
+          <ul className="stems-upload__files" aria-label="Selected files">{files.map((file, index) => <li key={index}>
+            <div><FileName name={file.name} /><small>{isZip(file) ? "Preset ZIP" : "Audio stem"} · {packSize(file.size)} · Ready</small></div>
+            <Button size="small" variant="tertiary" aria-label={`Remove ${file.name}`} onClick={async () => {
+              if (busy.current) return;
+              busy.current = true; setPending(true); setError("");
+              try { await discard(file); if (stemInput.current) stemInput.current.value = ""; setFiles((current) => current.filter((entry) => entry !== file)); }
+              catch (failure) { setError(failure instanceof Error ? failure.message : "Could not remove the file."); }
+              finally { busy.current = false; setPending(false); }
+            }}>Remove</Button>
+          </li>)}</ul>
+          <Dropzone tone="audio" compact accent="stems-presets"
+            label="Drop audio stems or preset ZIPs to add them"
+            browseLabel="Add more files"
+            status={pending ? "uploading" : saved ? "complete" : "idle"}
+            accept={accept.split(",")} multiple maxFiles={50} maxSizeBytes={100 * megabyte}
+            totalLabel="500 MB combined"
+            inputLabel="Audio stems and preset ZIPs" inputRef={stemInput}
+            onFiles={addFiles}
+            showError={false} onIssues={(issues) => setError(issues.map((issue) => issue.message).join(" "))} />
+        </>)}
         <label>Bundle name<input required maxLength={100} value={title} onChange={(event) => setTitle(event.currentTarget.value)} /></label>
         <label>Usage note (optional)<textarea maxLength={4000} value={note} onChange={(event) => setNote(event.currentTarget.value)} /></label>
       </fieldset>
+      </div>
+      <aside className="pack-editor__aside"><section className="pack-summary" aria-label="Bundle summary">
+        <h2>Bundle summary</h2>
+        <dl>
+          <div><dt>Name</dt><dd>{title.trim() || "Untitled bundle"}</dd></div>
+          <div><dt>Files</dt><dd>{files.length ? `${files.length} ${files.length === 1 ? "file" : "files"}` : "No files yet"}</dd></div>
+          <div><dt>Total size</dt><dd>{files.length ? `${packSize(total)} of 500 MB` : "-"}</dd></div>
+        </dl>
+      </section></aside>
+      </div>
       <PrivateDeliveryField value={delivery} onChange={setDelivery} buddies={buddies} title={title} disabled={pending || Boolean(saved)}
         conversation={conversation} bundleGroups={{ options: groups, selected: existingGroup, onSelect: setExistingGroup }} />
       {conversation && !deliveryValid && <p role="alert">This conversation is no longer available. Close this upload and choose an available conversation.</p>}
       {pending && !saved && <ProgressBar value={progress} label="Uploading bundle" />}
       {error && <p role="alert">{error}</p>}
-      <div className="pack-actions">
+      <div className="pack-actions pack-editor__footer">
         <Button actionDomain="stems-presets" type="submit" loading={pending} disabled={pending || (Boolean(conversation) && !deliveryValid) || (!saved && (!files.length || !title.trim() || !deliveryValid))}>
           {saved ? "Retry sending" : conversation || existingGroup !== null || delivery.mode !== "none" ? "Upload and send" : "Save privately"}
         </Button>

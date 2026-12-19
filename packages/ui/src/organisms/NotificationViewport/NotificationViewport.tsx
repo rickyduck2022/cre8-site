@@ -20,7 +20,7 @@ export function useNotificationPortalTarget(includeWindows = false) {
     if (typeof document === "undefined" || !document.body) return;
 
     function syncPortalTarget() {
-      const openDialogs = [...document.querySelectorAll<HTMLDialogElement>(includeWindows ? "dialog[open]" : "dialog.modal[open]")];
+      const openDialogs = [...document.querySelectorAll<HTMLDialogElement>(includeWindows ? "dialog[open]" : "dialog.modal[open]:not(.editor-page)")];
       const focusedDialog = document.activeElement?.closest<HTMLDialogElement>("dialog[open]");
       const nextTarget = includeWindows
         ? (focusedDialog?.matches(":modal") ? focusedDialog : openDialogs.filter((dialog) => dialog.matches(":modal")).at(-1)) ?? document.body

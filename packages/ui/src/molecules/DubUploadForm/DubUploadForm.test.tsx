@@ -24,13 +24,13 @@ describe("DubUploadForm", () => {
     expect(screen.getByText(/not a supported file type/)).toBeVisible();
     fireEvent.drop(zone, transfer([new File(["audio"], "Night Drive.wav", { type: "audio/wav" })]));
     expect(screen.queryByText(/not a supported file type/)).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/Title/)).toHaveValue("Night Drive");
+    expect(screen.getByLabelText("Track title")).toHaveValue("Night Drive");
   });
 
   it("seeds the audio file from an initially dropped file", () => {
     const seeded = new File(["audio"], "Seeded Take.wav", { type: "audio/wav" });
     render(<DubUploadForm artists={[{ id: "artist", name: "Artist" }]} initialAudioFile={seeded} onSubmit={vi.fn()} onCancel={vi.fn()} />);
-    expect(screen.getByLabelText(/Title/)).toHaveValue("Seeded Take");
+    expect(screen.getByLabelText("Track title")).toHaveValue("Seeded Take");
   });
 
   it("updates the primary upload action when its media subject changes", () => {
@@ -244,5 +244,69 @@ describe("DubUploadForm", () => {
     expect(screen.getByRole("button", { name: "Jump Up" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Jungle" })).toHaveAttribute("aria-pressed", "true");
     expect(container.querySelectorAll(".tag-selector__options button[aria-pressed='true']")).toHaveLength(2);
+  });
+});
+
+describe("DubUploadForm audio panel", () => {
+  const transfer = (files: File[]) => ({
+    dataTransfer: { files, types: ["Files"], dropEffect: "", effectAllowed: "", setData: vi.fn(), getData: vi.fn(() => "") },
+  });
+  const props = { artists: [{ id: "artist", name: "Artist" }], onSubmit: vi.fn(), onCancel: vi.fn() };
+
+  it("replaces the empty panel with a file row showing name, size and status", () => {
+    render(<DubUploadForm {...props} />);
+    const zone = screen.getByLabelText("Audio file").closest(".dropzone")!;
+    fireEvent.drop(zone, transfer([new File(["audio"], "Night Drive.wav", { type: "audio/wav" })]));
+    expect(screen.queryByText("Drop your dub here")).not.toBeInTheDocument();
+    expect(screen.getByTitle("Night Drive.wav")).toHaveTextContent("Night Drive");
+    expect(screen.getByText("0.0 MB · Ready")).toBeVisible();
+    expect(screen.getByLabelText("Track title")).toHaveValue("Night Drive");
+  });
+
+  it("removes the selection, restores focus and allows same-file reselection", () => {
+    const file = new File(["audio"], "Night Drive.wav", { type: "audio/wav" });
+    render(<DubUploadForm {...props} />);
+    const zone = screen.getByLabelText("Audio file").closest(".dropzone")!;
+    fireEvent.drop(zone, transfer([file]));
+    expect(screen.getByLabelText("Track title")).toHaveValue("Night Drive");
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(screen.getByText("Drop your dub here")).toBeVisible();
+    expect(screen.getByLabelText("Track title")).toHaveValue("Night Drive");
+    expect(document.activeElement).toBe(screen.getByLabelText("Audio file"));
+    fireEvent.change(screen.getByLabelText("Audio file"), { target: { files: [file] } });
+    expect(screen.queryByText("Drop your dub here")).not.toBeInTheDocument();
+    expect(screen.getByTitle("Night Drive.wav")).toBeVisible();
+  });
+
+  it("opens the picker from Replace without clearing the selection", () => {
+    const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+    render(<DubUploadForm {...props} />);
+    const zone = screen.getByLabelText("Audio file").closest(".dropzone")!;
+    fireEvent.drop(zone, transfer([new File(["audio"], "Night Drive.wav", { type: "audio/wav" })]));
+    fireEvent.click(screen.getByRole("button", { name: "Replace" }));
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(screen.getByTitle("Night Drive.wav")).toBeVisible();
+    click.mockRestore();
+  });
+
+  it("rejects files picked through the dialog with the same rules as drops", () => {
+    render(<DubUploadForm {...props} />);
+    fireEvent.change(screen.getByLabelText("Audio file"), { target: { files: [new File(["x"], "notes.txt", { type: "text/plain" })] } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/not a supported file type/);
+    expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
+  });
+
+  it("shows an artwork preview for a picked image and rejects other files", () => {
+    const original = URL.createObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:artwork-preview");
+    render(<DubUploadForm {...props} />);
+    const artwork = screen.getByLabelText("Track artwork");
+    fireEvent.change(artwork, { target: { files: [new File(["x"], "cover.txt", { type: "text/plain" })] } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/not a supported file type/);
+    fireEvent.change(artwork, { target: { files: [new File(["img"], "cover.png", { type: "image/png" })] } });
+    const preview = document.querySelector(".dub-upload-form__artwork-preview");
+    expect(preview?.getAttribute("src")).toBe("blob:artwork-preview");
+    if (original) URL.createObjectURL = original;
+    else delete (URL as { createObjectURL?: unknown }).createObjectURL;
   });
 });

@@ -365,7 +365,7 @@ it("preserves upload edits across Next, Back and returning to the same step", as
   fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
   await waitFor(() => expect(window.location.hash).toBe("#my-stems-presets"));
   expect(screen.getByRole("textbox", { name: "Track title" })).toHaveValue("Keep my unsaved upload");
-  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  fireEvent.click(within(screen.getByRole("complementary", { name: "Tutorial guide" })).getByRole("button", { name: "Back" }));
   fireEvent.click(screen.getByRole("button", { name: "Return to this step" }));
   expect(screen.getByRole("textbox", { name: "Track title" })).toHaveValue("Keep my unsaved upload");
   expect(mocks.community.mock.results.at(-1)?.value.addDub).not.toHaveBeenCalled();
@@ -392,6 +392,23 @@ it("closes only a clean tutorial-opened upload when moving on to pack browsing",
   await waitFor(() => expect(window.location.hash).toBe("#my-stems-presets"));
   expect(screen.queryByRole("dialog", { name: "Upload" })).not.toBeInTheDocument();
 });
+it("returns Back to the originating section and closes the editor", async () => {
+  window.history.replaceState(null, "", "/#dubs");
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "Upload a dub" }));
+  expect(await screen.findByRole("dialog", { name: "Upload" })).toBeVisible();
+  await help();
+  fireEvent.click(screen.getByRole("button", { name: "Start Upload and organise" }));
+  fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
+  fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
+  await waitFor(() => expect(window.location.hash).toBe("#my-stems-presets"));
+  const editor = screen.getByRole("dialog", { name: "Upload" });
+  expect(editor).toBeVisible();
+  fireEvent.click(within(editor).getByRole("button", { name: "Back" }));
+  expect(screen.queryByRole("dialog", { name: "Upload" })).not.toBeInTheDocument();
+  expect(window.location.hash).toBe("#dubs");
+});
+
 it("never auto-closes a pre-existing user-opened upload", async () => {
   render(<App />);
   fireEvent.click(screen.getByRole("button", { name: "+ Upload" }));

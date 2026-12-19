@@ -454,3 +454,16 @@ it("retains the legacy library entry and the separate full-library view", () => 
   expect(window.location.hash).toBe("#full-library");
   expect(screen.getByRole("region", { name: "Audio player: Accessible Not Saved" })).toBeVisible();
 });
+
+it("preserves the mounted upload editor when minimizing and resuming", () => {
+  window.history.replaceState(null, "", "/#dubs");
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "Upload a dub" }));
+  const editor = screen.getByRole("combobox", { name: "Media type" });
+  fireEvent.click(screen.getByRole("button", { name: "Minimize upload" }));
+  expect(editor).not.toBeVisible();
+  expect(screen.getByRole("button", { name: "Open Amber" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Resume upload" }));
+  expect(screen.getByRole("combobox", { name: "Media type" })).toBe(editor);
+  expect(editor).toBeVisible();
+});

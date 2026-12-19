@@ -819,8 +819,8 @@ export function Workspace({ children, initialWorkspace, onWorkspaceChange, depen
         {records.map((record) => <WorkspaceLayer key={record.id} record={record} stage={stage} onContext={bindContext(record.id)}
           onChange={(layout) => updateLayout(record.id, layout)} suspended={!enabled} featureWindows={enabled ? props.featureWindows : undefined} tracklistControl={props.tracklistControl} />)}
       </>}
-      {enabled && <div className="workspace-activity-stack" data-window-system data-workspace-navigator>
-        {enabled && activityWindows}{enabled && mobile && workspaceControls}
+      {(enabled || activityWindows) && <div className="workspace-activity-stack" data-window-system data-workspace-navigator>
+        {activityWindows}{enabled && mobile && workspaceControls}
       </div>}
       {enabled && stage && browserOpen && mobile && <WorkspaceSheet context={`${workspaceId}:${view}`} nonModal={!entryPending && tutorialBrowser} onClose={() => { setBrowserOpen(false); setTutorialBrowser(false); tutorialOpenedBrowser.current = false; }}>{browser}</WorkspaceSheet>}
     </div>{hasSidebar && <aside aria-label="Workspace and player" className="workspace-sidebar" data-window-system data-workspace-navigator>

@@ -191,7 +191,7 @@ export function ShareDialog({ subject, buddies, friends = buddies, onClose, onFi
           {submission.error && <p className="share-dub-dialog__error" role="alert">{submission.error}</p>}
           <ModalFooter>
             <Button disabled={pending} onClick={close} variant="secondary">Cancel</Button>
-            <Button actionDomain="general" disabled={!selectedIds.length || pending || retryWaitSeconds > 0 || (privatePack && !confirmAccess)} form={formId} loading={pending} type="submit">{failed ? "Retry selected" : sendLabel}</Button>
+            <Button social actionDomain="general" disabled={!selectedIds.length || pending || retryWaitSeconds > 0 || (privatePack && !confirmAccess)} form={formId} loading={pending} type="submit">{failed ? "Retry selected" : sendLabel}</Button>
           </ModalFooter>
         </>
       ) : (

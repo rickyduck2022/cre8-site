@@ -37,6 +37,13 @@
   margin: 0;
 }
 
+.latest-dubs-template__uploads {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+
 .latest-dubs-template__upload {
   flex: 0 1 auto;
   min-height: 2.75rem;

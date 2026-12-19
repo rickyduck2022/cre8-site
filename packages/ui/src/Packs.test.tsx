@@ -879,3 +879,54 @@ describe("Pack viewing and discovery", () => {
     expect(screen.getByText("This pack has an incompatible media type or audience.")).toBeVisible();
   });
 });
+
+describe("Add page audio panels", () => {
+  const transfer = (files: File[]) => ({
+    dataTransfer: { files, types: ["Files"], dropEffect: "", effectAllowed: "", setData: vi.fn(), getData: vi.fn(() => "") },
+  });
+
+  it("swaps the empty audio panel for rows with a compact add-more target", () => {
+    render(<PackEditor {...editorProps} pack={{ ...pack, items: [] }} dubs={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
+    expect(screen.getByText("Drop audio files here")).toBeVisible();
+    const zone = screen.getByLabelText("Upload audio files").closest(".dropzone")!;
+    fireEvent.drop(zone, transfer([new File(["audio"], "Dropped.wav", { type: "audio/wav" })]));
+    expect(screen.queryByText("Drop audio files here")).not.toBeInTheDocument();
+    expect(screen.getByTitle("Dropped.wav")).toHaveTextContent("Dropped");
+    expect(screen.getByText("Add more files")).toBeVisible();
+    expect(screen.getByText("WAV · 0.0 MB")).toBeVisible();
+    expect(screen.getByText("1 file staged - 0.0 MB total.")).toBeVisible();
+  });
+
+  it("allows the same file again after removing its staged row", () => {
+    render(<PackEditor {...editorProps} pack={{ ...pack, items: [] }} dubs={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
+    const file = new File(["audio"], "Dropped.wav", { type: "audio/wav" });
+    fireEvent.change(screen.getByLabelText("Upload audio files"), { target: { files: [file] } });
+    expect(screen.getByTitle("Dropped.wav")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Dropped.wav" }));
+    expect(screen.getByText("Drop audio files here")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Upload audio files"), { target: { files: [file] } });
+    expect(screen.getByTitle("Dropped.wav")).toBeVisible();
+  });
+
+  it("rejects files picked through the dialog with the same rules as drops", () => {
+    render(<PackEditor {...editorProps} pack={{ ...pack, items: [] }} dubs={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
+    fireEvent.change(screen.getByLabelText("Upload audio files"), { target: { files: [new File(["x"], "notes.txt", { type: "text/plain" })] } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/not a supported file type/);
+    expect(screen.queryByTitle("notes.txt")).not.toBeInTheDocument();
+    expect(screen.getByText("Drop audio files here")).toBeVisible();
+  });
+
+  it("replaces the bundle panel with file rows and a compact add-more target", () => {
+    render(<StemBundleUpload buddies={[{ id: "friend", userId: "user-ben", username: "ben", displayName: "Ben", presence: "online", genre: "", role: "", bio: "", groups: [] }]}
+      groups={[]} onSend={vi.fn()} onCreateGroup={vi.fn()} onClose={vi.fn()} onSaved={vi.fn()} />);
+    expect(screen.getByText("Drop stems or preset ZIPs here")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Audio stems and preset ZIPs"), { target: { files: [new File(["audio"], "stem.wav", { type: "audio/wav" })] } });
+    expect(screen.queryByText("Drop stems or preset ZIPs here")).not.toBeInTheDocument();
+    expect(screen.getByTitle("stem.wav")).toBeVisible();
+    expect(screen.getByText("Add more files")).toBeVisible();
+    expect(screen.getByText("Audio stem · 0.0 MB · Ready")).toBeVisible();
+  });
+});

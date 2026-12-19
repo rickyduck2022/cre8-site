@@ -113,7 +113,7 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
           {published && <Button actionDomain={pack.kind} variant="primary" leadingIcon={<Download aria-hidden="true" />} disabled={pending || (!pack.items.length && !pack.presets?.length)} loading={downloading} onClick={download}>{authenticated ? (noun === "bundle" ? "Download Bundle" : "Download Pack") : `Sign in to download ${noun}`}</Button>}
         </div>}
         <div className="pack-actions__secondary">
-        {published && (owner || publicPack) && <Button actionDomain="general" variant="primary" onClick={() => setSharing(!sharing)} aria-expanded={sharing}>Share {noun}</Button>}
+        {published && (owner || publicPack) && <Button social actionDomain="general" variant="primary" onClick={() => setSharing(!sharing)} aria-expanded={sharing}>Share {noun}</Button>}
         {owner && !pack.presets && <Button actionDomain={pack.kind} variant="primary" onClick={onEdit}>{published ? `Edit ${noun}` : "Continue editing"}</Button>}
         {owner && pack.distribution === "private" && published && <Button variant="tertiary" onClick={() => { setSharing(true); setSection("friends"); }}>
           Manage access · {pack.grants?.length ?? 0}</Button>}
@@ -167,7 +167,7 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
         </> : owner ? <>
           <h2>Share with friends</h2>
           <p>Recipients get access to this pack's current files. Adding files later requires explicit confirmation. Separately granted dub access is unaffected by pack revocation.</p>
-          <Button actionDomain="general" onClick={() => setShareDialogOpen(true)}>Share with friends</Button>
+          <Button social actionDomain="general" onClick={() => setShareDialogOpen(true)}>Share with friends</Button>
           {shareDialogOpen && <SharePackDialog pack={pack} buddies={buddies} onClose={() => setShareDialogOpen(false)}
             onSend={async (buddyId, sharedPack, confirmAccess) => {
               await packRequest(`/api/conversations/${encodeURIComponent(buddyId)}/messages`, "POST", {

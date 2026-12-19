@@ -1,6 +1,6 @@
 import { useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, Search, Upload } from "@craft/icons";
+import { ChevronRight, Folder, Search, Upload } from "@craft/icons";
 import { Badge } from "../../atoms/Badge/Badge";
 import { Button } from "../../atoms/Button/Button";
 import { ScrollTrigger, useScrollTrigger } from "../../atoms/ScrollTrigger/ScrollTrigger";
@@ -87,6 +87,8 @@ export interface LatestDubsTemplateProps {
   onShareWithFriend?: (dub: Dub) => void;
   /** Page-level upload entry point; omit for accounts without upload access. */
   onUpload?: () => void;
+  /** Page-level pack entry point; omit for accounts without upload access. */
+  onUploadPack?: () => void;
   onAddToCrate?: (dubId: string) => void;
   onRemoveFromCrate?: (crateId: string, dubId: string) => void;
   ownedCollection?: {
@@ -156,6 +158,7 @@ export function LatestDubsTemplate({
   onDeleteDub,
   onShareWithFriend,
   onUpload,
+  onUploadPack,
   onAddToCrate,
   onRemoveFromCrate,
   ownedCollection,
@@ -243,18 +246,28 @@ export function LatestDubsTemplate({
       </DubSearchToolbar>
     </>
   );
-  const uploadButton = onUpload ? (
-    <Button actionDomain={mediaKind === "vocal" ? "vocal" : "dub"} className="latest-dubs-template__upload"
-      leadingIcon={<Upload aria-hidden="true" />} onClick={onUpload}>
-      {mediaKind === "vocal" ? "Upload vocals" : "Upload a dub"}
-    </Button>
+  const uploadActions = onUpload || onUploadPack ? (
+    <span className="latest-dubs-template__uploads">
+      {onUpload && (
+        <Button actionDomain={mediaKind === "vocal" ? "vocal" : "dub"} className="latest-dubs-template__upload"
+          leadingIcon={<Upload aria-hidden="true" />} onClick={onUpload}>
+          {mediaKind === "vocal" ? "Upload vocals" : "Upload a dub"}
+        </Button>
+      )}
+      {onUploadPack && (
+        <Button actionDomain={mediaKind === "vocal" ? "vocal" : "dub"} className="latest-dubs-template__upload"
+          leadingIcon={<Folder aria-hidden="true" />} onClick={onUploadPack}>
+          Add pack
+        </Button>
+      )}
+    </span>
   ) : null;
   const collectionHeader = (
     <>
       {compactHeader ? (
         <div className="vault-collection-heading">
           <div><VaultLabel>{owned ? "Your archive" : "Community archive"}</VaultLabel><h1>{crateName ?? feedName}</h1></div>
-          {ownedCollection?.actions ?? uploadButton ?? <span className="vault-collection-heading__detail">Browse &middot; Play &middot; Collect</span>}
+          {ownedCollection?.actions ?? uploadActions ?? <span className="vault-collection-heading__detail">Browse &middot; Play &middot; Collect</span>}
         </div>
       ) : showIntro ? (
         <section className={brandingImageSrc ? "page-intro latest-dubs-template__intro" : "page-intro"}>
@@ -277,12 +290,12 @@ export function LatestDubsTemplate({
           <Badge dot variant="audio">
             {dubs.length} fresh {noun}
           </Badge>
-          {uploadButton}
+          {uploadActions}
         </section>
       ) : (
         <div className="vault-collection-heading">
           <h1 className="latest-dubs-template__title">{crateName ?? feedName}</h1>
-          {uploadButton}
+          {uploadActions}
         </div>
       )}
 

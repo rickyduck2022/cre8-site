@@ -92,3 +92,54 @@ it("cleans up upload-result timers on account changes and unmount", () => {
   act(() => vi.advanceTimersByTime(30000));
   expect(notify).not.toHaveBeenCalled();
 });
+
+it("filters session activity and hides it without deleting or cancelling transfers", () => {
+  const remove = vi.fn();
+  const add = vi.fn();
+  render(<ActivityWindows session notifications={[]} activeNotifications={[]} unreadCount={0}
+    onRead={vi.fn()} onDismiss={vi.fn()} onClear={vi.fn()} onDismissUpload={remove} onAdd={add}
+    uploadResults={[{ id: "1", type: "success", message: "Glass Harbour" }, { id: "2", type: "error", message: "Try again" }]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Failed 1" }));
+  expect(screen.queryByText("Glass Harbour")).not.toBeInTheDocument();
+  expect(screen.getByText("Try again")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Skipped" }));
+  expect(screen.getByText("No skipped items.")).toBeVisible();
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /^Activity/ }));
+  fireEvent.click(screen.getByRole("button", { name: "All 2" }));
+  expect(screen.getByText("Glass Harbour")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  expect(add).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Clear results" }));
+  expect(remove.mock.calls).toEqual([["1"], ["2"]]);
+});
+
+it("labels saved-but-undelivered rows and reports completed, total and unresolved", () => {
+  render(<ActivityWindows session notifications={[]} activeNotifications={[]} unreadCount={0}
+    onRead={vi.fn()} onDismiss={vi.fn()} onClear={vi.fn()} onDismissUpload={vi.fn()}
+    uploadResults={[
+      { id: "1", type: "success", message: "Done file" },
+      { id: "2", type: "error", message: "Saved privately, not sent.", saved: true },
+      { id: "3", type: "error", message: "Network down" },
+    ]} />);
+  expect(screen.getByText("Saved privately · Delivery failed")).toBeVisible();
+  expect(screen.getByText("1 of 3 completed · 2 unresolved")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Failed 2" }));
+  expect(screen.queryByText("Done file")).not.toBeInTheDocument();
+  expect(screen.getByText("Saved privately · Delivery failed")).toBeVisible();
+});
+
+it("retains session results after expiry and ignores a late completion for a previous owner", () => {
+  vi.useFakeTimers();
+  const notify = vi.fn();
+  const { result, rerender } = renderHook(({ owner }) => useUploadResults(notify, owner, true), { initialProps: { owner: "one" } });
+  const finish = result.current.finishUpload;
+  act(() => finish("Saved"));
+  act(() => vi.advanceTimersByTime(60000));
+  expect(result.current.uploadResults).toHaveLength(1);
+  rerender({ owner: "two" });
+  act(() => finish("Late completion"));
+  expect(result.current.uploadResults).toEqual([]);
+  expect(notify).not.toHaveBeenCalled();
+});

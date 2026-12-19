@@ -26,6 +26,10 @@ not by treating every URL as a community section.
 
 ## Shared UI and styling
 
+On Add pages, single-file, pack and Stems/Presets actions stick to the bottom
+of the editor scroll area. Keep the final fields and validation messages
+reachable above the action bar. The global player retains its own space.
+
 Media collections default to one newest-first list of packs and standalone
 singles, without All / Singles / Packs or media-type view tabs. The
 [collection model](../../packages/ui/src/utils/mediaCollection.ts) determines
@@ -52,6 +56,43 @@ border change fade with `--dropzone-fade`, and reduced motion disables it.
 The shared [Dropzone](../../packages/ui/src/molecules/Dropzone/Dropzone.tsx)
 exposes these as `data-dropzone-state` (`idle`, `drag-over`, `uploading`,
 `complete`); callers pass `status` from their real upload state.
+
+### Audio dropzone presentation
+
+Add pages use the opt-in `tone="audio"` presentation for a single obvious panel:
+one panel, one file control, rule-derived guidance. It reuses the `--dropzone-*`
+tokens, the existing depth-counter drag logic and the `Plus` icon; media tints
+resolve through the existing `media-kind--*` classes (`--media-accent`), so no
+new colours are introduced.
+
+- Empty state: 64px tinted circle with a 36px plus, one strong heading, an
+  actionable browse label and a limits line derived from the active file rules
+  (`describeFileRules` in `dropzoneFiles.ts`). Desktop heading first, touch
+  heading on coarse pointers (`touchHeading`).
+- Entry headings: Add Dub `Drop your dub here` / `Choose your dub`, Add Vocals
+  `Drop your vocal here` / `Choose your vocal`, Add Pack `Drop audio files here` /
+  `Choose audio files`, private Stems/Presets bundle `Drop stems or preset ZIPs
+  here` / `Choose stems or preset ZIPs`. Advertise ZIPs only where the rules
+  include them.
+- The panel owns its single visually-hidden file control (`inputLabel` keeps the
+  established accessible names: `Upload audio files`, `Audio file`,
+  `Audio stems and preset ZIPs`). Clicking anywhere on the panel opens the
+  picker exactly once; the input is described by the limits line. Local drops
+  stop propagation so they never reach the global uploader (covered by test).
+- Selected state is owned by the forms, not the dropzone: the panel is replaced
+  by file rows (filename via `FileName`, which keeps the extension visible and
+  exposes the full name in `title`, plus type, readable size and `Ready`
+  status) with actions outside the picker trigger. Batches keep a `compact`
+  add-more target that preserves drop support.
+- Picker selections travel through the same `partitionDroppedFiles` rules as
+  drops, so type, count and size enforcement is identical. Forms keep file
+  ownership plus their own cumulative rules (for example the 500 MB bundle
+  total). Removing a staged file clears the control value so the same file can
+  be picked again; cancelling the picker never clears anything.
+- `disabled` + `disabledReason` explain unavailable targets (for example while
+  saving). No pulsing, no auto-publish/send/playback on selection. Reduced
+  motion, forced colours and the 220px/160px panel heights follow the same
+  tokens as the default dropzone.
 
 Use the shared [DismissibleNotice](../../packages/ui/src/molecules/DismissibleNotice/DismissibleNotice.tsx)
 for persistent informational sections, including local-backend and recovery-email

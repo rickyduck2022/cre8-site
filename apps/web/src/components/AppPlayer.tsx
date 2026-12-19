@@ -109,7 +109,7 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
           }}
           variant="full"
           endAction={(onShare || onDownload) && <div className="app-player__actions" role="group" aria-label="Share and download">
-            {onShare && <Button actionDomain="general" aria-label={`Share ${pack ? packTypeLabel(pack.kind) : track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"}: ${pack?.title ?? track.title}`}
+            {onShare && <Button social actionDomain="general" aria-label={`Share ${pack ? packTypeLabel(pack.kind) : track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"}: ${pack?.title ?? track.title}`}
               title={pack ? `Share ${pack.kind === "stems-presets" ? "bundle" : "pack"} in Messenger` : `Share ${track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"} in Messenger`} leadingIcon={<MessageCircle aria-hidden="true" />}
               size="small" variant="primary" onClick={onShare} />}
             {onDownload && <Button actionDomain={pack?.kind ?? track.mediaKind ?? "dub"} aria-label={`Download ${pack ? packTypeLabel(pack.kind) : track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"}: ${pack?.title ?? track.title}`}

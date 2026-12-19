@@ -2454,3 +2454,20 @@ button {
   .profile-upload { grid-template-columns: auto minmax(0, 1fr) auto; }
   .profile-upload__supporters { grid-column: 2 / -1; }
 }
+
+.community-dashboard-template .dashboard-template__page-viewport > .dashboard-template__content > .app-content[hidden],
+.community-dashboard-template .app-content[hidden],
+.upload-workspace[hidden] { display: none; }
+.upload-workspace {
+  box-sizing: border-box;
+  width: min(100%, 62rem);
+  margin-inline: auto;
+  padding: var(--spacing-4) var(--inset-page-inline) var(--spacing-6);
+  min-width: 0;
+}
+.modal.editor-page { position: static; max-width: none; max-height: none; margin: 0; display: grid; gap: var(--spacing-4); min-width: 0; }
+.editor-page__heading { display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-2); }
+.editor-page__heading h1 { overflow-wrap: anywhere; }
+.editor-page > * { min-width: 0; }
+.community-dashboard-template--messenger .dashboard-template__content:has(.upload-workspace:not([hidden])) { overflow: auto; overscroll-behavior: contain; }
+.dashboard-template__body:has(.upload-workspace:not([hidden])) .dashboard-template__collection-header { display: none; }

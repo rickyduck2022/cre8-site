@@ -336,6 +336,29 @@ describe("LatestDubsTemplate ownership controls", () => {
     expect(onUpload).toHaveBeenCalledOnce();
   });
 
+  it.each([["dub", "dub"], ["vocal", "vocal"]] as const)("shows an Add pack action beside the %s page upload", (kind, domain) => {
+    const onUploadPack = vi.fn();
+    render(<LatestDubsTemplate
+      dubs={[dub]} mediaKind={kind} compactHeader
+      likedDubIds={new Set()} nowPlayingId={null} isPlaying={false}
+      onDownload={vi.fn()} onOpenProfile={vi.fn()} onPlay={vi.fn()} onUploadPack={onUploadPack}
+    />);
+    const button = screen.getByRole("button", { name: "Add pack" });
+    expect(button).toHaveAttribute("data-action-domain", domain);
+    expect(button).toHaveClass("button--primary");
+    fireEvent.click(button);
+    expect(onUploadPack).toHaveBeenCalledOnce();
+  });
+
+  it("renders no Add pack without a pack handler", () => {
+    render(<LatestDubsTemplate
+      dubs={[dub]} mediaKind="dub" compactHeader
+      likedDubIds={new Set()} nowPlayingId={null} isPlaying={false}
+      onDownload={vi.fn()} onOpenProfile={vi.fn()} onPlay={vi.fn()}
+    />);
+    expect(screen.queryByRole("button", { name: "Add pack" })).not.toBeInTheDocument();
+  });
+
   it("renders no page upload without an upload handler", () => {
     render(<LatestDubsTemplate
       dubs={[dub]} mediaKind="dub" compactHeader

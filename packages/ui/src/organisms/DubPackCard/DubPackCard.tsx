@@ -115,6 +115,7 @@ export function DubPackCard({
   const matches = pack.items.filter(({ dub }) => !matchingDubIds || matchingDubIds.has(dub.id));
   const tracks = pack.items.map(({ dub }) => dub);
   const isBundle = pack.kind === "stems-presets";
+  const fileLabel = (count: number) => isBundle ? count + (count === 1 ? " File" : " Files") : packFileCount(pack.kind, count);
   const releaseNoun = isBundle ? "bundle" : "pack";
   const disclosureLabel = `${expanded ? "Hide" : "Show"} ${isBundle ? "Bundle" : "playlist"}`;
   const current = activePackId === undefined || activePackId === pack.id ? tracks.find((dub) => dub.id === nowPlayingId) : undefined;
@@ -169,17 +170,17 @@ export function DubPackCard({
           aria-expanded={expanded} aria-controls={playlistId} onClick={() => setExpanded(!expanded)}
           leadingIcon={<ChevronDown aria-hidden="true" />}>
           <span>{disclosureLabel}</span>
-          <span id={`${playlistId}-count`} className="dub-pack-card__count">{packFileCount(pack.kind, pack.items.length + (pack.presets?.length ?? 0))}</span>
+          <span id={`${playlistId}-count`} className="dub-pack-card__count">{fileLabel(pack.items.length + (pack.presets?.length ?? 0))}</span>
         </Button>
- 
-       
+        <Button variant="secondary" size="small" actionDomain={pack.kind} leadingIcon={<Folder aria-hidden="true" />}
+          disabled={isDraft && currentUsername !== pack.ownerUsername} onClick={() => onOpenPack(pack)}>Open {releaseNoun}</Button>
+        {onSharePack && <Button social actionDomain="general" size="small" variant="primary" disabled={isDraft || (disabled && !pack.presets?.length)} leadingIcon={<MessageCircle aria-hidden="true" />}
+          onClick={() => onSharePack(pack)}>Share {releaseNoun}</Button>}
         {onDownloadPack && <Button actionDomain={pack.kind} size="small" variant="primary" leadingIcon={<Download aria-hidden="true" />} disabled={isDraft || (disabled && !pack.presets?.length) || download.pending} loading={download.pending}
           onClick={() => void download.run(() => onDownloadPack(pack))}>Download {isBundle ? "Bundle" : "Pack"}</Button>}
-        {onSharePack && <Button actionDomain="general" size="small" variant="primary" disabled={isDraft || (disabled && !pack.presets?.length)} leadingIcon={<MessageCircle aria-hidden="true" />}
-          onClick={() => onSharePack(pack)}>Share {releaseNoun}</Button>}
       </CardActions>
       <div ref={playlist} id={playlistId} className="dub-pack-card__playlist-panel" hidden={!expanded}>
-        {expanded && matches.length !== pack.items.length && <p className="pack-muted">{packFileCount(pack.kind, matches.length)} {matches.length === 1 ? "matches" : "match"} your filters. Open the {releaseNoun} to see all files.</p>}
+        {expanded && matches.length !== pack.items.length && <p className="pack-muted">{fileLabel(matches.length)} {matches.length === 1 ? "matches" : "match"} your filters. Open the {releaseNoun} to see all files.</p>}
         {expanded && tracks.length > 0 && <PackPlaylist {...playback} activePackId={activePackId} pack={pack} nowPlayingId={nowPlayingId} isPlaying={isPlaying}
           likedDubIds={likedDubIds} onPlayAll={onPlayAll} matchingDubIds={matchingDubIds} savedDubIds={savedDubIds}
           showControls={false} disabled={disabled} downloadDisabled={isDraft || disabled} />}

@@ -127,3 +127,17 @@
   .workspace-runtime--icon > header { border: 0; padding: 0; }
   .workspace-runtime--icon > header > .button { height: 2.75rem; min-width: 2.75rem; padding: var(--spacing-2); width: 2.75rem; }
 }
+
+.workspace-stage > .workspace-activity-stack:has(.activity-windows:not(:empty)) {
+  position: absolute;
+  box-sizing: border-box;
+  bottom: calc(max(var(--workspace-footer-height, 0px), var(--app-player-height, 0px), var(--mobile-navigation-height, 0px)) + var(--spacing-2) + env(safe-area-inset-bottom));
+  max-height: 45dvh;
+  overscroll-behavior: contain;
+}
+@media (min-width: 761px) {
+  .workspace-stage:has(.dashboard-template__body--split) > .workspace-activity-stack:has(.activity-windows:not(:empty)) {
+    right: clamp(14.5rem, 23vw, 21rem);
+    max-width: calc(100% - clamp(14.5rem, 23vw, 21rem));
+  }
+}

@@ -290,3 +290,12 @@
   gap: var(--spacing-2);
   padding: var(--inset-compact);
 }
+
+.dub-card:not(.dub-card--alist, .dub-card--private):is(.dub-card--collection, .dub-card--message, .vault-panel) {
+  background-image: radial-gradient(ellipse at top left, color-mix(in srgb, var(--media-accent) 8%, transparent), transparent 54%);
+  border-color: color-mix(in srgb, var(--media-accent) 28%, var(--border-default));
+}
+.dub-card:not(.dub-card--alist, .dub-card--private):is(.dub-card--current, :focus-within, :hover) {
+  border-color: color-mix(in srgb, var(--media-accent) 60%, var(--border-default));
+  box-shadow: var(--shadow-card), 0 0 0.3rem color-mix(in srgb, var(--media-accent) 18%, transparent);
+}

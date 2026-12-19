@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   AudioLines,
   Disc3,
@@ -613,7 +613,10 @@ export function MessengerTemplate({
                 <p>{selectedGroup.invitations.length ? `${selectedGroup.invitations.length} invitations waiting for a response. Friends can read this conversation after accepting. Write a welcome while you wait.` : "Say hello, share a track, or invite more friends to join you."}</p>
                 {onGroupDetails && <Button variant="secondary" size="small" onClick={() => onGroupDetails(selectedGroup.id)}>Manage invitations</Button>}
               </section>}
-              {(selectedConversation?.messages ?? []).map((chatMessage) => {
+              {(selectedConversation?.messages ?? []).map((chatMessage, index, messages) => {
+                const day = new Date(chatMessage.sentAt);
+                const previous = messages[index - 1];
+                const startsDay = !previous || new Date(previous.sentAt).toDateString() !== day.toDateString();
                 const sharedDub = chatMessage.dubId
                   ? dubs.find((dub) => dub.id === chatMessage.dubId)
                   : undefined;
@@ -621,10 +624,11 @@ export function MessengerTemplate({
                   ? packs.find((pack) => pack.id === chatMessage.packId)
                   : undefined;
                 return (
-                  <div
-                    className={`chat-message chat-message--${chatMessage.sender}`}
-                    key={chatMessage.id}
-                  >
+                  <Fragment key={chatMessage.id}>
+                  {startsDay && Number.isFinite(day.getTime()) && <time className="chat-day" dateTime={chatMessage.sentAt}>
+                    {day.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
+                  </time>}
+                  <div className={`chat-message chat-message--${chatMessage.sender}`}>
                     <div className="chat-message__row">
                       {chatMessage.sender === "you" && (
                         <div className="chat-message__meta">
@@ -687,6 +691,7 @@ export function MessengerTemplate({
                       </time>
                     )}
                   </div>
+                  </Fragment>
                 );
               })}
             </InfiniteScroll>
@@ -756,7 +761,7 @@ export function MessengerTemplate({
                     onLoadMore={() => setVisibleDubCount((count) => Math.min(count + 20, sharingPacks ? filteredPacks.length : filteredDubs.length))}
                   >
                     {sharingPacks ? visiblePacks.map((pack) => <CompactDubPackCard key={pack.id} pack={pack} onOpenProfile={onOpenProfile}
-                      action={onSendPack && <Button actionDomain="general" size="small" variant="primary" aria-label={`Share ${pack.title}`} leadingIcon={<Link />} onClick={() => {
+                      action={onSendPack && <Button social actionDomain="general" size="small" variant="primary" aria-label={`Share ${pack.title}`} leadingIcon={<Link />} onClick={() => {
                         if (selectedGroup) { setGroupSharingPack(pack); setConfirmGroupAccess(false); }
                         else if (selectedDirect) setSharingPack({ pack, buddy: selectedDirect });
                         setIsShareMenuOpen(false);
@@ -768,7 +773,7 @@ export function MessengerTemplate({
                           dub={dub}
                           onOpenProfile={onOpenProfile}
                           shared={shared}
-                          action={<Button
+                          action={<Button social
                             actionDomain="general"
                             aria-label={`Share ${dub.title}${shared ? " again" : ""} with ${selectedBuddy.displayName}`}
                             disabled={sharing}

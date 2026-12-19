@@ -320,11 +320,11 @@ describe("Messenger friends and threads", () => {
     fireEvent.scroll(messages);
     await waitFor(() => expect(load).toHaveBeenCalledWith(id, id === "ben" ? "hello" : "group-message"));
     const timestamp = "2026-11-17T12:00:00Z";
-    expect(messages.querySelector("time")).toHaveAttribute("datetime", timestamp);
-    expect(messages.querySelector("time")).toHaveTextContent(formatLocalTimestamp(timestamp));
+    expect(messages.querySelector(".chat-message time")).toHaveAttribute("datetime", timestamp);
+    expect(messages.querySelector(".chat-message time")).toHaveTextContent(formatLocalTimestamp(timestamp));
     const preview = screen.getByRole("button", { name: id === "ben" ? "Open conversation with Ben" : "Open group conversation Studio" });
     expect(preview.querySelector("time")).toHaveTextContent(formatLocalTimestamp(reply.sentAt));
-    expect(messages.querySelectorAll("time")[1]).toHaveTextContent(formatLocalTimestamp(reply.sentAt));
+    expect(messages.querySelectorAll(".chat-message time")[1]).toHaveTextContent(formatLocalTimestamp(reply.sentAt));
   });
 
   it("selects Conversations after creation and explains the creator's pending, empty thread", () => {

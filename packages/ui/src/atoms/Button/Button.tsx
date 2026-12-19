@@ -8,6 +8,7 @@ export type ButtonVariant = "primary" | "secondary" | "tertiary" | "audio" | "au
 export type ButtonSize = "small" | "medium" | "large";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  social?: boolean;
   actionDomain?: ActionDomain;
   variant?: ButtonVariant;
   size?: ButtonSize;
@@ -18,6 +19,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button({
+  social = false,
   actionDomain,
   children,
   className,
@@ -43,6 +45,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   return (
     <button
       ref={ref}
+      data-social={social || undefined}
       data-action-domain={actionDomain}
       aria-busy={loading || undefined}
       className={classes}
