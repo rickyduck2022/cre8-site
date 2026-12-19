@@ -378,8 +378,14 @@ mappings, including on A-List packs. Filters and sorting remain unchanged when
 arranging windows. Only standalone files appear as single cards; pack members
 remain inside their eligible pack cards, using full-width responsive release rows.
 Search can match a release title or a member file; file-detail criteria must
-match the same member. Search, audience filters and sorting stay applied when
-searching. In the discovery vaults, more results appear as you scroll to the
+match the same member. Within a discovery section, searching, paging and
+reselecting the section preserve the current filters and sort order. Leaving
+Dubs, Vocals, Stems/Presets Vault or any A-List feed clears its query and
+restores its default filters, including on browser Back and Forward. The
+destination feed starts with newest-first sorting. Member searches and owned
+collection filters have separate lifecycles.
+
+In the discovery vaults, more results appear as you scroll to the
 end of the list. **Load more releases** is also available for keyboard or manual
 use. New results append without replacing existing cards or splitting pack tracks
 into separate entries. Applying filters or changing the sort starts the list over.

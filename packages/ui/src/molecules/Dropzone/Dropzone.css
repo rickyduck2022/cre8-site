@@ -1,7 +1,17 @@
 .dropzone {
+  border: 1px solid var(--dropzone-border-idle);
   border-radius: var(--radius-md);
   min-width: 0;
   position: relative;
+  transition: border-color var(--dropzone-fade), box-shadow var(--dropzone-fade);
+}
+
+/* Drag-over and uploading share the high-contrast active treatment, so a
+   busy dropzone reads the same whether the file is arriving or in flight. */
+.dropzone--active,
+.dropzone--uploading {
+  border-color: var(--dropzone-border-active);
+  box-shadow: var(--dropzone-glow-active);
 }
 
 .dropzone--active {
@@ -9,8 +19,14 @@
   outline-offset: -6px;
 }
 
+.dropzone--complete {
+  border-color: var(--dropzone-border-complete);
+  box-shadow: var(--dropzone-glow-complete);
+}
+
 .dropzone__overlay {
   align-items: center;
+  animation: dropzone-fade-in var(--dropzone-fade);
   background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
   border-radius: inherit;
   color: var(--text-primary);
@@ -23,6 +39,16 @@
   position: absolute;
   text-align: center;
   z-index: 2;
+}
+
+@keyframes dropzone-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dropzone { transition: none; }
+  .dropzone__overlay { animation: none; }
 }
 
 .dropzone__overlay--global {

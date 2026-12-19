@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import type { NotificationMessage } from "../../molecules/notificationTypes";
+import type { NotificationMessage, UploadProgressState, UploadResult } from "../../molecules/notificationTypes";
 import { NotificationToast } from "../../molecules/NotificationToast/NotificationToast";
+import { UploadToast } from "../../molecules/NotificationToast/UploadToast";
 import "./NotificationViewport.css";
 
 export interface NotificationViewportProps {
   notifications: NotificationMessage[];
   onDismiss: (id: string) => void;
+  uploadProgress?: UploadProgressState | null;
+  uploadResults?: UploadResult[];
+  onDismissUpload?: (id: string) => void;
 }
 
 export function useNotificationPortalTarget(includeWindows = false) {
@@ -41,14 +45,21 @@ export function useNotificationPortalTarget(includeWindows = false) {
 export function NotificationViewport({
   notifications,
   onDismiss,
+  uploadProgress,
+  uploadResults = [],
+  onDismissUpload,
 }: NotificationViewportProps) {
   const portalTarget = useNotificationPortalTarget();
+  const hasUpload = Boolean(uploadProgress) || uploadResults.length > 0;
 
-  if (notifications.length === 0) return null;
+  if (notifications.length === 0 && !hasUpload) return null;
   if (!portalTarget) return null;
 
   return createPortal((
     <div aria-label="Recent notifications" className="notification-viewport">
+      {hasUpload && (
+        <UploadToast progress={uploadProgress} results={uploadResults} onDismissResult={onDismissUpload ?? (() => {})} />
+      )}
       {notifications.map((notification) => (
         <NotificationToast
           key={notification.id}

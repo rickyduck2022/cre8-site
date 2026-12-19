@@ -112,6 +112,56 @@ export const AudioPlayer = forwardRef<HTMLElement, AudioPlayerProps>(function Au
     if (volumeLevel > 0) audibleVolume.current = volumeLevel;
   }, [volumeLevel]);
 
+  // Scrub state (STORY-4.3): while dragging or focused, the displayed volume
+  // is local and parent updates go out at most once per animation frame,
+  // with the final value always sent on release.
+  const [scrubVolume, setScrubVolume] = useState<number | null>(null);
+  const scrubbing = useRef(false);
+  const scrubFrame = useRef<number | null>(null);
+  const pendingVolume = useRef<number | null>(null);
+  const sentVolume = useRef(volumeLevel);
+  const displayVolume = scrubVolume ?? volumeLevel;
+  useEffect(() => () => {
+    if (scrubFrame.current !== null) cancelAnimationFrame(scrubFrame.current);
+  }, []);
+  function endScrub() {
+    if (!scrubbing.current) return;
+    scrubbing.current = false;
+    if (scrubFrame.current !== null) {
+      cancelAnimationFrame(scrubFrame.current);
+      scrubFrame.current = null;
+    }
+    const final = pendingVolume.current;
+    pendingVolume.current = null;
+    if (final !== null && final !== sentVolume.current) {
+      sentVolume.current = final;
+      if (volume === undefined) setInternalVolume(final);
+      onVolumeChange?.(final);
+    }
+    setScrubVolume(null);
+  }
+  function scrubTo(nextVolume: number) {
+    setScrubVolume(nextVolume);
+    if (nextVolume > 0) audibleVolume.current = nextVolume;
+    if (scrubFrame.current !== null) {
+      pendingVolume.current = nextVolume;
+      return;
+    }
+    sentVolume.current = nextVolume;
+    if (volume === undefined) setInternalVolume(nextVolume);
+    onVolumeChange?.(nextVolume);
+    scrubFrame.current = requestAnimationFrame(() => {
+      scrubFrame.current = null;
+      const pending = pendingVolume.current;
+      pendingVolume.current = null;
+      if (pending !== null && pending !== sentVolume.current) {
+        sentVolume.current = pending;
+        if (volume === undefined) setInternalVolume(pending);
+        onVolumeChange?.(pending);
+      }
+    });
+  }
+
   const trackDuration = track
     ? durationSeconds && durationSeconds > 0
       ? durationSeconds
@@ -136,13 +186,21 @@ export const AudioPlayer = forwardRef<HTMLElement, AudioPlayerProps>(function Au
   if (!track) return null;
 
   const volumeControls = <div className="audio-player__volume" role="group" aria-label="Volume controls">
-    <button type="button" className="audio-player__mute" aria-label={volumeLevel === 0 ? "Unmute" : "Mute"}
-      aria-pressed={volumeLevel === 0} title={volumeLevel === 0 ? "Unmute" : "Mute"}
-      onClick={() => handleVolumeChange(volumeLevel === 0 ? audibleVolume.current : 0)}>
-      {volumeLevel === 0 ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
+    <button type="button" className="audio-player__mute" aria-label={displayVolume === 0 ? "Unmute" : "Mute"}
+      aria-pressed={displayVolume === 0} title={displayVolume === 0 ? "Unmute" : "Mute"}
+      onClick={() => handleVolumeChange(displayVolume === 0 ? audibleVolume.current : 0)}>
+      {displayVolume === 0 ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
     </button>
-    <input aria-label="Volume" max="100" min="0" type="range" value={Math.round(volumeLevel * 100)}
-      onChange={(event) => handleVolumeChange(Number(event.currentTarget.value) / 100)} />
+    <input aria-label="Volume" max="100" min="0" type="range" value={Math.round(displayVolume * 100)}
+      onPointerDown={() => { scrubbing.current = true; }}
+      onPointerUp={endScrub}
+      onFocus={() => { scrubbing.current = true; }}
+      onBlur={endScrub}
+      onChange={(event) => {
+        const nextVolume = Number(event.currentTarget.value) / 100;
+        if (scrubbing.current) scrubTo(nextVolume);
+        else handleVolumeChange(nextVolume);
+      }} />
   </div>;
 
   return (

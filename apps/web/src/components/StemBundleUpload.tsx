@@ -122,6 +122,7 @@ export function StemBundleUpload({ buddies, groups, initialRecipient = "", onSen
       <fieldset className="pack-fields" disabled={pending || Boolean(saved)}>
         <legend className="sr-only">Bundle details</legend>
         <Dropzone label="Drop audio stems or preset ZIPs to add them" hint="Or drag files here · up to 50 files, 100 MB each, 500 MB total"
+          status={pending ? "uploading" : saved ? "complete" : "idle"}
           accept={accept.split(",")} maxFiles={50} maxSizeBytes={100 * megabyte}
           onFiles={(added) => {
             if (!added.length) return;

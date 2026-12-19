@@ -50,3 +50,39 @@
   color: var(--text-inverse);
   outline: 2px solid var(--audio-inverse-active);
 }
+
+.notification-toast__content {
+  display: grid;
+  flex: 1;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.notification-toast__meta {
+  align-items: baseline;
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+}
+
+.notification-toast__percent {
+  color: var(--audio-inverse-active);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-size-caption);
+}
+
+.notification-toast__hint {
+  color: var(--text-inverse-secondary);
+  font-size: var(--type-size-caption);
+  line-height: 1.4;
+  margin: 0;
+}
+
+.notification-toast--progress .progress-bar {
+  background: color-mix(in srgb, var(--text-inverse) 22%, transparent);
+}
+
+.notification-toast--progress .progress-bar__value {
+  background: var(--audio-inverse-active);
+}

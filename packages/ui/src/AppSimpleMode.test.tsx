@@ -158,11 +158,15 @@ it("uses the profile page and its native pack detail rather than creating profil
   expect(document.querySelector(".profile-window")).not.toBeInTheDocument();
   expect(window.location.hash).toBe("#profile?user=amber");
 });
-it("blocks switching during an upload and keeps its feedback inline", () => {
+it("blocks switching during an upload and keeps its feedback inline", async () => {
   const data = community();
   mocks.community.mockReturnValue({ ...data, uploadProgress: { phase: "uploading", fileName: "release.wav", progress: 50 } });
   render(<App />);
-  expect(screen.getByRole("region", { name: "Upload activity" })).toHaveTextContent("Uploading release.wav");
+  expect(screen.queryByRole("region", { name: "Upload activity" })).not.toBeInTheDocument();
+  // The toast portals into the top modal dialog, which jsdom cannot present;
+  // query it there. Its on-screen presentation is covered by the toast tests.
+  expect(await screen.findByRole("progressbar", { name: "Uploading release.wav", hidden: true })).toHaveAttribute("aria-valuenow", "50");
+  expect(screen.getByText("50%")).toBeInTheDocument();
   enableExplorer();
   expect(data.notify).toHaveBeenCalledWith("Finish the current save or upload before switching modes.", "info");
   expect(screen.getByRole("dialog", { name: "Choose how you work" })).toBeVisible();

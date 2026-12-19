@@ -2,6 +2,7 @@ export * from "./SearchField/SearchField";
 export * from "./FriendPicker/FriendPicker";
 export * from "./DubUploadForm/DubUploadForm";
 export * from "./NotificationToast/NotificationToast";
+export * from "./NotificationToast/UploadToast";
 export * from "./DismissibleNotice/DismissibleNotice";
 export * from "./UploadProgress/UploadProgress";
 export * from "./notificationTypes";

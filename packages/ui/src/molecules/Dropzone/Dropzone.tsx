@@ -2,18 +2,22 @@ import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import { partitionDroppedFiles, type DroppedFileIssue, type DropzoneFileRules } from "./dropzoneFiles";
 import "./Dropzone.css";
 
+export type DropzoneStatus = "idle" | "uploading" | "complete";
+
 export interface DropzoneProps extends DropzoneFileRules {
   label: string;
   hint?: string;
   disabled?: boolean;
   showError?: boolean;
   className?: string;
+  /** Activity owned by the caller. Drag-over is internal and wins over this. */
+  status?: DropzoneStatus;
   onFiles: (files: File[]) => void;
   onIssues?: (issues: DroppedFileIssue[]) => void;
   children: ReactNode;
 }
 
-export function Dropzone({ label, hint, disabled = false, showError = true, className, onFiles, onIssues, children, accept, maxFiles, maxSizeBytes, multiple }: DropzoneProps) {
+export function Dropzone({ label, hint, disabled = false, showError = true, className, status = "idle", onFiles, onIssues, children, accept, maxFiles, maxSizeBytes, multiple }: DropzoneProps) {
   const [active, setActive] = useState(false);
   const [error, setError] = useState("");
   const depth = useRef(0);
@@ -41,10 +45,13 @@ export function Dropzone({ label, hint, disabled = false, showError = true, clas
     if (accepted.length) onFiles(accepted);
   }
 
+  const visualState = active ? "drag-over" : status;
   return (
     <div
-      className={`dropzone${active ? " dropzone--active" : ""}${className ? ` ${className}` : ""}`}
+      className={`dropzone dropzone--${visualState}${active ? " dropzone--active" : ""}${className ? ` ${className}` : ""}`}
       data-dropzone-active={active || undefined}
+      data-dropzone-state={visualState}
+      aria-busy={visualState === "uploading" || undefined}
       aria-disabled={disabled || undefined}
       onDragEnter={(event) => {
         if (disabled || !hasFiles(event)) return;

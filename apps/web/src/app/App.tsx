@@ -24,7 +24,6 @@ import {
   type AppMode,
   type ModeChangeGuard,
   NotificationViewport,
-  UploadProgress,
   ThemeToggle,
   TutorialNavigationContext,
   TutorialActivityContext,
@@ -373,6 +372,11 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
   const history = useAppHistory(() => {
     const section = getSectionFromHash(window.location.hash);
     const params = new URLSearchParams(window.location.hash.split("?")[1]);
+    // Clear the departing discovery search in the same update as navigation.
+    if (section !== activeSection && (vaultKind || aListView)) {
+      setSearchQuery("");
+      setDubSearchFilters(createEmptyDubSearchFilters());
+    }
     setActiveSection(section);
     setProfileUsername(section === "profile" ? params.get("user") ?? "" : "");
     setChatBuddyId(section === "messenger" ? params.get("group") ? `group:${params.get("group")}` : params.get("buddy") ?? "" : "");
@@ -1628,13 +1632,6 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
           <a className="button button--primary" data-action-domain="general" href={signupJourney.sharedHref}
             onClick={() => setSignupJourney(null)}>Open shared release</a>
         </section>}
-        {simple && !isUploadOpen && (uploadProgress || uploadResults?.length > 0) && <section aria-label="Upload activity" className="organism-card app-upload-activity">
-          <h2>Upload activity</h2>
-          {uploadProgress && <UploadProgress progress={uploadProgress} />}
-          {uploadResults?.map((result) => <div key={result.id} role={result.type === "error" ? "alert" : "status"} className="app-upload-activity__result">
-            <p>{result.message}</p><Button size="small" variant="tertiary" onClick={() => dismissUploadResult(result.id)}>Dismiss upload result</Button>
-          </div>)}
-        </section>}
         {!isUploadOpen && renderDeliveryResults()}
         {activeSection !== "messenger" && <DemoModeNotice />}
         {activeSection === "your-circle" && circle}
@@ -2039,6 +2036,9 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
             setUploadPackMounted(false); setPackJourneyDirty(false); setUploadFormDirty(false);
             setCreatePack(false); setPendingPackDub(null); setPendingEditPack(null);
             setAppDropActive(false);
+            if(appDropActive) {
+              
+            }
           }
         }}
         title={uploadChooser ? "Upload" : uploadMode === "pack" ? packJourneyKind === "vocal" ? "Vocal Pack" : packJourneyKind === "stems-presets" ? "Stems/Presets" : "Dub Pack" : uploadMediaKind === "vocal" ? "Add Vocal" : "Add Dub"}
@@ -2165,7 +2165,13 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
     </div>}
     </TutorialNavigationContext.Provider>
     </TutorialActivityContext.Provider>
-    {simple && <NotificationViewport notifications={activeNotifications} onDismiss={dismissNotification} />}
+    <NotificationViewport
+      notifications={simple ? activeNotifications : []}
+      onDismiss={dismissNotification}
+      uploadProgress={uploadProgress}
+      uploadResults={simple ? uploadResults : []}
+      onDismissUpload={dismissUploadResult}
+    />
     <Modal isOpen={explorerIntroduction} presentation="modal" guardModeChange={false} title="Choose how you work" onClose={() => setExplorerIntroduction(false)}>
       <p>Simple mode keeps music, uploads and conversations in pages and dialogs. Explorer adds workspaces, grouped windows and custom arrangements.</p>
       <p>Your previous Explorer session is preserved. Enabling it will not start audio.</p>

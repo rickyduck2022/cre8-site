@@ -102,6 +102,15 @@ must not escape to another pack sharing a track. Opening/focusing a window alone
 must not start playback. Revoked or removed tracks cannot remain playable because
 they were once present in a snapshot.
 
+Volume follows the scrub contract in STORY-4.3. While the shared slider is
+being dragged or focused, its position is local to the player and parent
+updates are sent at most once per animation frame, with the final value
+always sent on release; outside a scrub the slider follows the controlled
+volume. `setVolume` in the audio hook writes the clamped gain to the single
+audio element immediately and coalesces rapid calls into one state update
+per animation frame carrying the final value, so gain and UI cannot drift
+apart and no second gain path exists.
+
 ## Workspaces, windows and feature dialogs
 
 Core modules:

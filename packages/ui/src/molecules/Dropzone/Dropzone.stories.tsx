@@ -34,6 +34,20 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const AudioUpload: Story = {};
+export const Uploading: Story = {
+  render: () => (
+    <Dropzone label="Drop audio files" status="uploading" onFiles={() => {}}>
+      <p>Uploading… the border and glow show the system is busy.</p>
+    </Dropzone>
+  ),
+};
+export const Complete: Story = {
+  render: () => (
+    <Dropzone label="Drop audio files" status="complete" onFiles={() => {}}>
+      <p>Upload complete. The success border confirms it finished.</p>
+    </Dropzone>
+  ),
+};
 export const Disabled: Story = {
   render: () => (
     <Dropzone label="Drop audio files" disabled onFiles={() => {}}>

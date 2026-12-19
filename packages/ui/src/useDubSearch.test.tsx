@@ -18,7 +18,7 @@ it("scopes server search by media kind and cancels in-flight requests when switc
   rerender({ kind: "stems-presets" });
   expect(signal.aborted).toBe(true);
   await act(async () => { await vi.advanceTimersByTimeAsync(200); });
-  expect(fetcher.mock.calls[1][0]).toContain("mediaKind=sample");
+  expect(fetcher.mock.calls[1][0]).toContain("mediaKind=stems-presets");
   expect(fetcher.mock.calls[1][0]).toContain("distributionType=worldwide");
 });
 it("sends multiple quick styles through the existing tag filters without losing other criteria", async () => {

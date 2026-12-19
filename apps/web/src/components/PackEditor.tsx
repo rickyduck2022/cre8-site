@@ -336,6 +336,7 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
               <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.currentTarget.checked)} />
               Grant existing pack recipients access to files added in this session.</label>}
             <Dropzone label="Drop audio files to add them" hint="Or drag audio files here · up to 50 files, 100 MB each"
+              status={rows.some((row) => row.state === "uploading") ? "uploading" : rows.length > 0 && rows.every((row) => row.state === "done") ? "complete" : "idle"}
               accept={AUDIO_ACCEPT.split(",")} maxFiles={50} maxSizeBytes={MAX_AUDIO_BYTES}
               onFiles={(files) => addFiles(files)}
               showError={false} onIssues={(issues) => setError(issues.map((issue) => issue.message).join(" "))}>

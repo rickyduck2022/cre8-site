@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { ComponentProps, ReactNode } from "react";
 import { App } from "../../../apps/web/src/app/App";
-import type { Dub, DubPack, LibraryDownload } from "@craft/ui";
+import { createEmptyDubSearchFilters, type Dub, type DubPack, type LibraryDownload } from "@craft/ui";
 
 const upload = vi.hoisted(() => ({ addDub: vi.fn(), distribution: "worldwide" as "worldwide" | "alist" }));
 const scope = vi.hoisted(() => ({
@@ -115,6 +115,49 @@ it("supports a desktop Circle deep link without duplicating the sidebar", () => 
   expect(screen.queryByRole("region", { name: "Your Circle content" })).not.toBeInTheDocument();
 });
 
+function applyDiscoverySearch() {
+  const feed = scope.feed.mock.calls.at(-1)![0];
+  const filters = { ...feed.filters, tags: ["Jungle"], minBpm: "120", maxBitrate: "320" };
+  act(() => {
+    feed.onQueryChange("Amber");
+    feed.onFiltersChange(filters);
+  });
+  expect(scope.feed).toHaveBeenLastCalledWith(expect.objectContaining({ query: "Amber", filters }));
+  return filters;
+}
+
+it.each(["dubs", "vocals", "stems-presets-vault", "alist", "alist-dubs", "alist-vocals", "alist-stems-presets"])(
+  "clears discovery search on leaving #%s and returning through history", async (route) => {
+    scope.approved = route.startsWith("alist");
+    window.history.replaceState(null, "", "/#" + route);
+    render(<App />);
+    applyDiscoverySearch();
+    fireEvent.click(screen.getByRole("button", { name: "Open Amber" }));
+    expect(screen.getByText("Profile: amber")).toBeInTheDocument();
+    window.history.back();
+    await screen.findByRole("button", { name: "Open Amber" });
+    expect(window.location.hash).toBe("#" + route);
+    expect(scope.feed).toHaveBeenLastCalledWith(expect.objectContaining({
+      query: "", filters: createEmptyDubSearchFilters(),
+    }));
+  },
+);
+
+it("preserves a Dubs search on reselect and clears it before switching feeds", () => {
+  window.history.replaceState(null, "", "/#dubs");
+  render(<App />);
+  const filters = applyDiscoverySearch();
+  window.history.pushState(null, "", "/#dubs?view=1");
+  fireEvent(window, new HashChangeEvent("hashchange"));
+  expect(scope.feed).toHaveBeenLastCalledWith(expect.objectContaining({ query: "Amber", filters }));
+
+  scope.search.mockClear();
+  window.history.pushState(null, "", "/#vocals");
+  fireEvent(window, new HashChangeEvent("hashchange"));
+  const firstVocalSearch = scope.search.mock.calls.find((call) => call[4] === "vocal");
+  expect(firstVocalSearch).toEqual(["", createEmptyDubSearchFilters(), true, "worldwide", "vocal"]);
+});
+
 it("restores section, profile and conversation destinations through header history", async () => {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
   window.history.replaceState(null, "", "/#dubs");
@@ -135,8 +178,10 @@ it("restores section, profile and conversation destinations through header histo
   await waitFor(() => expect(screen.getByText("Profile: amber")).toBeInTheDocument());
   fireEvent.click(back);
   await waitFor(() => expect(screen.getByRole("button", { name: "Open Amber" })).toBeInTheDocument());
+  applyDiscoverySearch();
   window.history.forward();
   await waitFor(() => expect(screen.getByText("Profile: amber")).toBeInTheDocument());
+  expect(scope.search).toHaveBeenLastCalledWith("", createEmptyDubSearchFilters(), false, "worldwide", undefined);
   window.history.forward();
   await waitFor(() => expect(screen.getByText("Conversation: friend")).toBeInTheDocument());
 });

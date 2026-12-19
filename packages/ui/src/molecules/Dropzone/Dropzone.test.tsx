@@ -37,6 +37,28 @@ describe("Dropzone", () => {
     expect(onFiles).toHaveBeenCalledWith([expect.objectContaining({ name: "track.wav" })]);
   });
 
+  it("distinguishes idle, drag-over, uploading and complete states", () => {
+    const { rerender } = render(<Dropzone label="Drop audio here" onFiles={vi.fn()}><p>Upload area</p></Dropzone>);
+    const zone = screen.getByText("Upload area").closest(".dropzone")!;
+    expect(zone).toHaveAttribute("data-dropzone-state", "idle");
+    expect(zone).toHaveClass("dropzone--idle");
+    fireEvent.dragEnter(zone, dragEvent([wav()]));
+    expect(zone).toHaveAttribute("data-dropzone-state", "drag-over");
+    expect(zone).toHaveClass("dropzone--active");
+    fireEvent.dragLeave(zone);
+    rerender(<Dropzone label="Drop audio here" status="uploading" onFiles={vi.fn()}><p>Upload area</p></Dropzone>);
+    expect(zone).toHaveAttribute("data-dropzone-state", "uploading");
+    expect(zone).toHaveAttribute("aria-busy", "true");
+    // Drag-over wins over the caller-owned activity state.
+    fireEvent.dragEnter(zone, dragEvent([wav()]));
+    expect(zone).toHaveAttribute("data-dropzone-state", "drag-over");
+    fireEvent.dragLeave(zone);
+    rerender(<Dropzone label="Drop audio here" status="complete" onFiles={vi.fn()}><p>Upload area</p></Dropzone>);
+    expect(zone).toHaveAttribute("data-dropzone-state", "complete");
+    expect(zone).toHaveClass("dropzone--complete");
+    expect(zone).not.toHaveAttribute("aria-busy");
+  });
+
   it("rejects unsupported types and oversized files with standardized error feedback and still delivers valid files", () => {
     const onFiles = vi.fn();
     const onIssues = vi.fn();

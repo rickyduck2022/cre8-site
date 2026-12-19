@@ -43,6 +43,16 @@ styles are imported by their components; global foundations and shared palettes
 define reusable roles. [UI package exports](../../packages/ui/package.json) point
 to `dist` outside the web development alias.
 
+Dropzone upload states use the `--dropzone-*` tokens in
+[tokens](../../packages/tokens/src/theme.css): idle takes
+`--dropzone-border-idle`, drag-over and uploading share
+`--dropzone-border-active` with `--dropzone-glow-active`, and complete takes
+`--dropzone-border-complete` with `--dropzone-glow-complete`. The overlay and
+border change fade with `--dropzone-fade`, and reduced motion disables it.
+The shared [Dropzone](../../packages/ui/src/molecules/Dropzone/Dropzone.tsx)
+exposes these as `data-dropzone-state` (`idle`, `drag-over`, `uploading`,
+`complete`); callers pass `status` from their real upload state.
+
 Use the shared [DismissibleNotice](../../packages/ui/src/molecules/DismissibleNotice/DismissibleNotice.tsx)
 for persistent informational sections, including local-backend and recovery-email
 reminders. Dismissal is browser-local and reports storage failures. Scope account

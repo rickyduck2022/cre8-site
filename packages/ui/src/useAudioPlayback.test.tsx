@@ -552,6 +552,29 @@ describe("useAudioPlayback", () => {
     expect(FakeAudio.latest.src).toBe("");
   });
 
+  it("coalesces rapid volume calls into one frame commit and lands the gain immediately", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const { result, unmount } = renderHook(() =>
+      useAudioPlayback(dubs, vi.fn(), "user", undefined, vi.fn().mockResolvedValue(undefined)));
+    act(() => {
+      result.current.setVolume(0.2);
+      result.current.setVolume(0.5);
+      result.current.setVolume(0.85);
+    });
+    // Gain follows at once; the shared state waits for the frame.
+    expect(FakeAudio.latest.volume).toBe(0.85);
+    expect(result.current.state.volume).not.toBe(0.85);
+    expect(frames).toHaveLength(1);
+    act(() => { frames.splice(0).forEach((cb) => cb(performance.now())); });
+    expect(result.current.state.volume).toBe(0.85);
+    unmount();
+  });
+
   it("closes playback without restoring it on refresh and preserves listening preferences", async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     const savedPosition = { dubId: "one", positionSeconds: 42 };

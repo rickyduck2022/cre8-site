@@ -70,9 +70,14 @@ export function useAudioPlayback(
   const selectedContextId = playback.nowPlayingId ? audibleContextId : selectedContext.id;
   const [packContexts, setPackContexts] = useState<Record<string, PlaybackState>>({});
   const visited = useRef(new Set<string>());
+  const pendingVolume = useRef<number | null>(null);
+  const volumeFrame = useRef<number | null>(null);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const sessionGeneration = useRef(0);
   const trackGeneration = useRef(0);
+  useEffect(() => () => {
+    if (volumeFrame.current !== null) cancelAnimationFrame(volumeFrame.current);
+  }, []);
   dubsRef.current = dubs;
   stateRef.current = playback;
   const setPlayback = useCallback((update: SetStateAction<PlaybackState>) => {
@@ -339,7 +344,22 @@ export function useAudioPlayback(
       pendingProgress.current = safeProgress;
     }
   }
-  function setVolume(volume: number) { setPlayback((current) => ({ ...current, volume: Math.max(0, Math.min(1, volume)) })); }
+  // Volume commits are frame-coalesced (STORY-4.3): the gain is written to
+  // the single audio element immediately, and rapid calls schedule one state
+  // update per animation frame carrying the final value. The volume effect
+  // below remains the safety net for outside state changes.
+  function setVolume(volume: number) {
+    const next = Math.max(0, Math.min(1, volume));
+    if (audioRef.current) audioRef.current.volume = next;
+    pendingVolume.current = next;
+    if (volumeFrame.current !== null) return;
+    volumeFrame.current = requestAnimationFrame(() => {
+      volumeFrame.current = null;
+      const final = pendingVolume.current;
+      pendingVolume.current = null;
+      if (final !== null) setPlayback((current) => ({ ...current, volume: final }));
+    });
+  }
   function setShuffle(shuffle: boolean) {
     visited.current = new Set(audioRef.current?.dataset.dubId ? [audioRef.current.dataset.dubId] : []);
     setPlayback((current) => ({ ...current, shuffle }));

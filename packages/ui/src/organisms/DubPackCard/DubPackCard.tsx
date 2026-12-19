@@ -25,7 +25,7 @@ export function packAudience(pack: Pick<DubPack, "distribution" | "aListPublic">
 }
 
 export function packFileCount(kind: DubPack["kind"], count: number) {
-  const noun = kind === "vocal" ? "vocal" : kind === "stems-presets" ? "File" : "track";
+  const noun = kind === "vocal" ? "vocal" : kind === "stems-presets" ? "sample" : "track";
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 

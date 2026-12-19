@@ -54,6 +54,35 @@ describe("AudioPlayer playback indicator", () => {
     expect(change).toHaveBeenLastCalledWith(0.45);
   });
 
+  it("throttles rapid slider input to one update per frame and sends the final value on release", () => {
+    const volumeChange = vi.fn();
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    const cancel = vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    try {
+      render(<AudioPlayer track={track} volume={0.7} onVolumeChange={volumeChange} />);
+      const slider = screen.getByRole("slider", { name: "Volume", exact: true });
+      fireEvent.pointerDown(slider);
+      for (let value = 10; value <= 90; value += 5) {
+        fireEvent.change(slider, { target: { value: String(value) } });
+      }
+      // Leading update only; the rest are coalesced into the pending frame.
+      expect(volumeChange.mock.calls.length).toBeLessThanOrEqual(2);
+      expect(slider).toHaveValue("90");
+      frames.splice(0).forEach((cb) => cb(performance.now()));
+      expect(volumeChange).toHaveBeenLastCalledWith(0.9);
+      fireEvent.change(slider, { target: { value: "40" } });
+      fireEvent.pointerUp(slider);
+      expect(volumeChange).toHaveBeenLastCalledWith(0.4);
+    } finally {
+      raf.unstub();
+      cancel.unstub();
+    }
+  });
+
   it("groups layout actions in one ordered rail independently of playback controls", () => {
     const { rerender } = render(<AudioPlayer track={track} minimized
       dragHandle={<button>Move player</button>} onMinimizedChange={vi.fn()} onClose={vi.fn()}

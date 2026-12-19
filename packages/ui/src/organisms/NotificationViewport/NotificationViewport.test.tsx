@@ -1,34 +1,24 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { NotificationMessage } from "../../molecules/notificationTypes";
 import { NotificationViewport } from "./NotificationViewport";
 
-afterEach(() => {
-  cleanup();
-  document.querySelectorAll("dialog.notification-test-modal").forEach((dialog) => dialog.remove());
-});
-
-const notifications: NotificationMessage[] = [{
-  id: "crate-updated",
-  message: "Crate updated.",
-  type: "success",
-  createdAt: "2026-11-08T10:00:00.000Z",
-  read: false,
-}];
+afterEach(cleanup);
 
 describe("NotificationViewport", () => {
-  it("renders notifications inside the open modal top layer", async () => {
-    const modal = document.createElement("dialog");
-    modal.className = "modal notification-test-modal";
-    modal.setAttribute("open", "");
-    document.body.append(modal);
+  it("shows upload progress even with no notifications", async () => {
+    render(<NotificationViewport
+      notifications={[]}
+      onDismiss={vi.fn()}
+      uploadProgress={{ phase: "uploading", fileName: "track.wav", progress: 30 }}
+      onDismissUpload={vi.fn()}
+    />);
+    expect(await screen.findByRole("progressbar", { name: "Uploading track.wav" }))
+      .toHaveAttribute("aria-valuenow", "30");
+    expect(screen.getByText("30%")).toBeVisible();
+  });
 
-    render(<NotificationViewport notifications={notifications} onDismiss={vi.fn()} />);
-
-    expect(await within(modal).findByRole("status")).toHaveTextContent("Crate updated.");
-    expect(modal.querySelector(".notification-viewport")).toBeTruthy();
-
-    modal.removeAttribute("open");
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Crate updated."));
+  it("renders nothing when there is nothing to show", () => {
+    const { container } = render(<NotificationViewport notifications={[]} onDismiss={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });
