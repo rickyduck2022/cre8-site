@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Link, MessageCircle } from "@craft/icons";
+import { Link } from "@craft/icons";
 import { Button } from "../../atoms/Button/Button";
 import { FriendPicker } from "../../molecules/FriendPicker/FriendPicker";
 import { ModalFooter } from "../../molecules/ModalFooter/ModalFooter";
@@ -10,7 +10,7 @@ import { TrackArtwork } from "../../templates/shared/TrackArtwork";
 import type { Buddy, Dub, DubPack } from "../../types/domain";
 import { CompactDubPackCard } from "../DubCard/DubCard";
 import { packTypeLabel } from "../DubPackCard/DubPackCard";
-import { shareDubToFriends } from "./shareDubToFriends";
+import { shareDubToFriends, shareRetryDelaySeconds } from "./shareDubToFriends";
 import { useAsyncSubmission } from "../../utils/useAsyncSubmission";
 import "./ShareDubDialog.css";
 
@@ -45,10 +45,9 @@ export interface ShareDialogProps {
   onUpdatePreview?: (seconds: number) => Promise<void>;
 }
 
-export function ShareDialog({ subject, buddies, friends = buddies, onClose, onFindFriends, onOpenChat, onOpenProfile, onPlay, onSeekProgress, isCurrentTrack = false, isPlaying = false, currentTimeSeconds = 0, durationSeconds, playbackError, onSendMessage, onSendPack, onShared, initialBuddyIds = [], initiallySentIds = [], initialFailure = false, externalShareUrl, onUpdatePreview }: ShareDialogProps) {
+export function ShareDialog({ subject, buddies, friends = buddies, onClose, onFindFriends, onOpenProfile, onPlay, onSeekProgress, isCurrentTrack = false, isPlaying = false, currentTimeSeconds = 0, durationSeconds, playbackError, onSendMessage, onSendPack, onShared, initialBuddyIds = [], initiallySentIds = [], initialFailure = false, externalShareUrl, onUpdatePreview }: ShareDialogProps) {
   const dub = subject.type === "dub" ? subject.dub : undefined;
   const pack = subject.type === "pack" ? subject.pack : undefined;
-  const subjectTitle = dub ? dub.title : pack!.title;
   const distribution = dub ? (dub.distribution ?? "worldwide") : pack!.distribution;
   const formId = useId();
   const noun = dub
@@ -80,7 +79,13 @@ export function ShareDialog({ subject, buddies, friends = buddies, onClose, onFi
   const [failed, setFailed] = useState(initialFailure);
   const [failedIds, setFailedIds] = useState<string[]>(initialFailure ? initialBuddyIds : []);
   const [sentIds, setSentIds] = useState<string[]>(initiallySentIds);
-  const [complete, setComplete] = useState(false);
+  const [failureDetail, setFailureDetail] = useState("");
+  const [retryWaitSeconds, setRetryWaitSeconds] = useState(0);
+  useEffect(() => {
+    if (retryWaitSeconds <= 0) return;
+    const timer = window.setInterval(() => setRetryWaitSeconds((current) => Math.max(0, current - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [retryWaitSeconds > 0]);
   const selectedIds = buddyIds.filter((id) => recipients.some((buddy) => buddy.id === id) && !sentIds.includes(id));
   const sentTo = recipients.filter((buddy) => sentIds.includes(buddy.id));
   const [copied, setCopied] = useState(false);
@@ -111,33 +116,31 @@ export function ShareDialog({ subject, buddies, friends = buddies, onClose, onFi
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedIds.length || pending) return;
+    if (!selectedIds.length || pending || retryWaitSeconds > 0) return;
     setFailed(false);
+    setFailureDetail("");
     await submission.run(async () => {
       const result = dub
         ? await shareDubToFriends(selectedIds, dub.id, message.trim() || `Shared a ${noun}: ${dub.title}`, onSendMessage!)
         : await shareDubToFriends(selectedIds, pack!.id, "", (buddyId) => onSendPack!(buddyId, pack!, confirmAccess));
       const outstanding = [...new Set([...failedIds.filter((id) => !result.sent.includes(id)), ...result.failed])];
-      setSentIds((current) => [...current, ...result.sent]);
+      const allSent = [...sentIds, ...result.sent];
+      setSentIds(allSent);
       setBuddyIds(outstanding);
       setFailed(outstanding.length > 0);
       setFailedIds(outstanding);
-      setComplete(outstanding.length === 0);
-      if (!outstanding.length && result.sent.length) onShared?.([...sentIds, ...result.sent]);
+      if (!outstanding.length && result.sent.length) {
+        // One success feedback only: the caller notifies, the dialog closes.
+        onShared?.(allSent);
+        onClose();
+      } else if (outstanding.length) {
+        setFailureDetail(result.error ?? "");
+        setRetryWaitSeconds(shareRetryDelaySeconds(result.error));
+      }
     });
   }
 
-  const friendContent = complete ? (
-    <div className="share-dub-dialog__success" role="status">
-      <MessageCircle aria-hidden="true" />
-      <strong>Sent to {sentTo.map((buddy) => buddy.displayName).join(", ")}</strong>
-      <p>{subjectTitle} is in {sentTo.length === 1 ? "your conversation" : "your conversations"}.</p>
-      <ModalFooter>
-        <Button disabled={pending} onClick={close} variant="secondary">Done</Button>
-        {sentTo.length === 1 && onOpenChat && <Button disabled={pending} onClick={() => onOpenChat(sentTo[0].id)}>Open conversation</Button>}
-      </ModalFooter>
-    </div>
-  ) : (
+  const friendContent = (
     <form aria-busy={pending} className="share-dub-dialog" id={formId} onSubmit={(event) => void submit(event)}>
       <h2 className="share-dub-dialog__section-title">{restrictedAList ? "Share with A-List members" : "Share with friends"}</h2>
       {dub ? <div className="share-dub-dialog__track">
@@ -183,11 +186,12 @@ export function ShareDialog({ subject, buddies, friends = buddies, onClose, onFi
             <textarea disabled={pending} maxLength={2000} onChange={(event) => setMessage(event.currentTarget.value)} placeholder="Say something about this dub..." rows={2} value={message} />
           </label>}
           {sentTo.length > 0 && <p className="share-dub-dialog__hint" role="status">Already sent to {sentTo.map((buddy) => buddy.displayName).join(", ")}.</p>}
-          {failed && <p className="share-dub-dialog__error" role="alert">Could not send to {recipients.filter((buddy) => failedIds.includes(buddy.id)).map((buddy) => buddy.displayName).join(", ") || "some recipients"}. Check the notification and retry selected recipients.</p>}
+          {failed && <p className="share-dub-dialog__error" role="alert">Could not send to {recipients.filter((buddy) => failedIds.includes(buddy.id)).map((buddy) => buddy.displayName).join(", ") || "some recipients"}.{failureDetail ? ` ${failureDetail}` : ""} Your selection and message are kept; retry when ready.</p>}
+          {retryWaitSeconds > 0 && <p className="share-dub-dialog__hint" role="status">Rate limited. Wait {retryWaitSeconds} {retryWaitSeconds === 1 ? "second" : "seconds"} before retrying.</p>}
           {submission.error && <p className="share-dub-dialog__error" role="alert">{submission.error}</p>}
           <ModalFooter>
             <Button disabled={pending} onClick={close} variant="secondary">Cancel</Button>
-            <Button actionDomain="general" disabled={!selectedIds.length || pending || (privatePack && !confirmAccess)} form={formId} loading={pending} type="submit">{failed ? "Retry selected" : sendLabel}</Button>
+            <Button actionDomain="general" disabled={!selectedIds.length || pending || retryWaitSeconds > 0 || (privatePack && !confirmAccess)} form={formId} loading={pending} type="submit">{failed ? "Retry selected" : sendLabel}</Button>
           </ModalFooter>
         </>
       ) : (

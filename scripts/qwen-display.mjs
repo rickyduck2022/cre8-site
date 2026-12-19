@@ -50,7 +50,9 @@ export function statusLabel(status) {
 // What happened, why it matters, and the exact next step, per failure kind
 // from classify() in qwen-checkpoints.mjs.
 const ERRORS={
-  TASK_QUEUE:{title:'The task list could not be built',next:'Check that the story links to its source files and tests, then run the command again.'},
+  ENVIRONMENT:{title:'Verification setup failed',next:'Check Node 22, pnpm 9.15.4 and the offline cache. Rerun preflight.'},
+  SOURCE:{title:'Story source unavailable',next:'Check linked paths and pinned excerpts in the story, then rerun preflight.'},
+  TASK_QUEUE:{title:'The task list could not be built',next:'Check the task or acceptance IDs named above. Use --feedback to correct the plan if the saved queue is incomplete.'},
   INTERRUPTED:{title:'Stopped before finishing',next:'Run resume to carry on from the last saved point.'},
   CONTEXT:{title:'Too much reading for one step',next:'Narrow the story, or split it into smaller tasks, then run resume.'},
   PERMISSION:{title:'A file could not be read or written',next:'Check file permissions, then run resume.'},

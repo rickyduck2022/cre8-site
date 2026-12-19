@@ -27,7 +27,7 @@ const workspaceSave = [
   '[aria-label="Workspace Explorer"] .workspace-explorer-intro > button:first-of-type',
   '.workspace-runtime__actions > button:first-child',
 ];
-const upload = [controls(".upload-choices"), '.app-header__actions [aria-label="Upload"]'];
+const upload = [controls(".upload-choices"), '.app-header__actions [aria-label="+ Upload"]', ".upload-picker"];
 const packEditor = ['.owned-media__actions > button:last-child',
   '.pack-editor :is(input, select, textarea, .pack-steps button, .pack-editor__footer button):not([aria-label^="Remove"])',
   '.pack-editor > button:not([aria-label^="Remove"])', '.pack-editor .pack-item-editor button'];

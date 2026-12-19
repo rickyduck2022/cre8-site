@@ -12,6 +12,86 @@ import { repeated } from './qwen-tools.mjs';
 const file='apps/web/src/sample.ts', spec='packages/ui/src/example.test.ts';
 const entry={title:'Adjust title',criteria:['AC1'],files:[file],tests:[spec],dependsOn:[],done:'Title corrected'};
 const encode=JSON.stringify;
+test('unchanged task responses survive an unrelated commit with fresh checks',async t=>{
+  const {root,put,opts,calls,checks,state}=setup(t);
+  await pipeline(opts);
+  const old=state().dir;
+  const count=checks.length;
+  put('unrelated.txt','new');
+  git(root,'add','unrelated.txt');
+  git(root,'commit','-qm','unrelated change');
+  await pipeline({...opts,command:'resume'});
+  assert.notEqual(state().dir,old);
+  assert.equal(calls.filter(s=>s==='implement').length,1);
+  assert.ok(checks.length>count);
+});
+test('preflight leaves the checkpoint intact and excludes unrelated files',async t=>{
+  const {opts,root,put,state,calls}=setup(t);
+  await pipeline({...opts,command:'split'});
+  const prior=state();
+  put('packages/ui/src/untracked.ts','local work');
+  const run=opts.runCommand;
+  await pipeline({...opts,command:'preflight',runCommand(cwd,args){
+    assert.ok(!existsSync(join(cwd,'packages/ui/src/untracked.ts')));
+    return run(cwd,args);
+  }});
+  assert.deepEqual(state(),prior);
+  assert.deepEqual(calls,['plan','split']);
+  put('tasks/FEATURE.md','[missing](../packages/ui/src/untracked.ts)');
+  await assert.rejects(pipeline(opts),/Missing or untracked/);
+});
+test('existing test failures stop before generation and retry on resume',async t=>{
+  const {opts,calls,state}=setup(t);
+  const run=opts.runCommand;
+  await assert.rejects(pipeline({...opts,runCommand(cwd,args){
+    const r=run(cwd,args);
+    return args.includes('vitest')?{...r,exit:1}:r;
+  }}),/Pre-existing failure/);
+  assert.deepEqual(calls,[]);
+  assert.equal(json(join(state().dir,'baseline.json')).ok,false);
+  await pipeline({...opts,command:'resume'});
+  assert.equal(state().status,'awaiting human review');
+});
+test('blocked change rolls back, defers dependents and allows independent work',async t=>{
+  const {opts,state,root}=setup(t);
+  const generate=opts.generate;
+  let reviews=0;
+  opts.generate=async input=>{
+    if(input.stage==='split') return encode({tasks:[entry,{...entry,dependsOn:[1]},
+      {...entry,title:'Check tests',files:[spec]}]});
+    if(input.stage==='review'&&!reviews++) return encode({verdict:'BLOCKED',report:'missing proof'});
+    if(input.stage==='implement'&&input.prompt.includes('Check tests'))
+      return encode({summary:'SATISFIED by existing test',edits:[],reads:[]});
+    return generate(input);
+  };
+  const run=opts.runCommand;
+  opts.runCommand=(cwd,args)=>{
+    if(reviews) assert.match(readFileSync(join(cwd,file),'utf8'),/"old"/);
+    return run(cwd,args);
+  };
+  await assert.rejects(pipeline(opts),/missing proof/);
+  assert.deepEqual(state().completed,['T03']);
+  assert.deepEqual(state().deferred,['T02']);
+  assert.equal(state().blockedTasks[0].id,'T01');
+  assert.equal(existsSync(join(state().dir,'final.patch')),false);
+  assert.equal(git(root,'worktree','list').trim().split('\n').length,1);
+});
+test('a truncated multi-file proposal can be retried file by file',async t=>{
+  const {opts,state}=setup(t);
+  const generate=opts.generate;
+  opts.generate=async input=>{
+    if(input.stage==='split') return encode({tasks:[{...entry,files:[file,spec]}]});
+    if(input.stage==='implement'){
+      if(!input.system.includes('Only produce edits for')) throw new Error('Output limit reached');
+      if(input.system.includes('Only produce edits for '+spec)) return encode({summary:'SATISFIED',edits:[]});
+    }
+    return generate(input);
+  };
+  await pipeline(opts);
+  assert.equal(state().recoveries,1);
+  await pipeline({...opts,command:'verify',generate:()=>assert.fail('verify must replay the split')});
+  assert.equal(state().status,'awaiting human review');
+});
 function setup(t) {
   const root=mkdtempSync(join(tmpdir(),'qwen-e2e-'));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
@@ -139,6 +219,20 @@ test('dependency failure blocks approval and resumes saved implementation',async
   put(file,'// changed externally\n');
   await assert.rejects(pipeline({...opts,command:'verify'}),/Source changed/);
 });
+test('an initial read of the same files is folded into implementation with dependencies preserved',()=>{
+  const info={files:[file,spec],criteria:['AC1']};
+  const tasks=[
+    {...entry,title:'Read current handling',criteria:['Inspect the handler'],tests:[]},
+    {...entry,dependsOn:[1]},
+    {...entry,dependsOn:[1,2]},
+    {...entry,dependsOn:[3]}
+  ];
+  const queue=prepareQueue({tasks},info,isTest).tasks;
+  assert.equal(queue.length,3);
+  assert.equal(queue[0].title,entry.title);
+  assert.deepEqual(queue[0].criteria,['Inspect the handler','AC1']);
+  assert.deepEqual(queue.map(t=>t.dependsOn),[[],[1],[2]]);
+});
 test('decomposition validates test paths, criteria and dependencies',()=>{
   const info={files:[file,spec],criteria:['AC1']};
   for(const change of [{dependsOn:[1]},{criteria:['AC9']},{files:['../x']},{tests:[]}])
@@ -172,6 +266,31 @@ test('extracts synopsis and bounds context and repetition',()=>{
   assert.throws(()=>fit('plan','',null,['x'.repeat(50000)]),/budget/);
   assert.ok(repeated('Repeating long phrase '.repeat(100)));
   assert.ok(!repeated('normal output'));
+});
+test('labelled IDs count and an omitted numbered check gets real regression work',()=>{
+  const info={files:[file,spec],criteria:['AC1','AC2','AC3','AC4'],story:'3. AC3 Preserve mute and keyboard control.'};
+  const raw={tasks:[{...entry,criteria:['AC1: scrubbing','AC2: updates','AC4: tests']}]};
+  const {tasks}=prepareQueue(raw,info,isTest);
+  assert.equal(tasks.length,2);
+  assert.deepEqual(tasks[1].criteria,['AC3']);
+  assert.match(tasks[1].done,/Preserve mute and keyboard control/);
+  assert.deepEqual(tasks[1].tests,[spec]);
+  assert.deepEqual(tasks[1].dependsOn,[1]);
+  assert.throws(()=>manifest({tasks:[{...entry,criteria:['AC10','see AC1']}]},info,isTest),/AC1, AC2, AC3, AC4/);
+  assert.throws(()=>prepareQueue(raw,{...info,story:'3. AC3 Verify API only.'},isTest),/decomposition: AC3/);
+});
+test('resume reuses a saved plan but replaces a rejected correction',async t=>{
+  const {opts,calls}=setup(t);
+  const generate=opts.generate;
+  let splits=0;
+  opts.generate=async input=>{
+    if(input.stage==='split' && ++splits<=2) return encode({tasks:[{...entry,criteria:['AC10']}]});
+    return generate(input);
+  };
+  await assert.rejects(pipeline({...opts,command:'split'}),/decomposition: AC1/);
+  await pipeline({...opts,command:'split'});
+  assert.equal(splits,3);
+  assert.equal(calls.filter(c=>c==='plan').length,1);
 });
 test('invalid queue gets one correction, partial run skips completed task after interruption',async t=>{
   const {opts,calls,state,root}=setup(t);

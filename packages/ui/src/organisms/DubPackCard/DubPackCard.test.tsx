@@ -357,10 +357,9 @@ it.each(["dub", "stems-presets", "vocal"] as const)("composes a %s pack from Dub
   fireEvent.keyDown(within(controls).getByRole("slider", { name: "Opening playback progress" }), { key: "End" });
   expect(onActivateQueue).toHaveBeenCalledTimes(2);
   expect(onSeekProgress).toHaveBeenCalledWith(1, pack.items[0].dub);
-  const volume = within(controls).getByRole("slider", { name: "Volume" });
-  expect(volume).toHaveValue("40");
-  fireEvent.change(volume, { target: { value: "80" } });
-  expect(onVolumeChange).toHaveBeenCalledWith(0.8);
+  expect(within(controls).queryByRole("slider", { name: "Volume" })).not.toBeInTheDocument();
+  expect(within(controls).queryByRole("button", { name: /^(Mute|Unmute)$/ })).not.toBeInTheDocument();
+  expect(onVolumeChange).not.toHaveBeenCalled();
 
   rerender(<DubPackCard {...props} pack={{ ...pack, kind }} nowPlayingId="1" isPlaying currentTimeSeconds={15}
     durationSeconds={60} onActivateQueue={onActivateQueue} onSeekProgress={onSeekProgress} />);

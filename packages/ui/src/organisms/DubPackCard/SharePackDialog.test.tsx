@@ -17,7 +17,8 @@ const buddies: Buddy[] = ["Amber", "Ben"].map((displayName) => ({ id: displayNam
 it.each(["dub", "stems-presets", "vocal"] as const)("requires private %s pack access confirmation and prevents duplicate sends", async (kind) => {
   let finish!: (value: boolean) => void;
   const onSend = vi.fn(() => new Promise<boolean>((resolve) => { finish = resolve; }));
-  render(<SharePackDialog pack={{ ...pack, kind }} buddies={buddies} onClose={vi.fn()} onSend={onSend} initialBuddyIds={["amber"]} />);
+  const onClose = vi.fn();
+  render(<SharePackDialog pack={{ ...pack, kind }} buddies={buddies} onClose={onClose} onSend={onSend} initialBuddyIds={["amber"]} />);
   const send = screen.getByRole("button", { name: kind === "stems-presets" ? "Send bundle" : "Send pack" });
   expect(send).toBeDisabled();
   fireEvent.click(screen.getByRole("checkbox", { name: /Grant selected friends access/ }));
@@ -25,8 +26,8 @@ it.each(["dub", "stems-presets", "vocal"] as const)("requires private %s pack ac
   expect(onSend).toHaveBeenCalledOnce();
   expect(onSend).toHaveBeenCalledWith("amber", expect.objectContaining({ kind }), true);
   finish(true);
-  expect(await screen.findByText("Sent to Amber")).toBeVisible();
-  expect(screen.getByText(/is in your conversation/)).toBeVisible();
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(screen.queryByText(/Sent to Amber/)).not.toBeInTheDocument();
 });
 
 it("retries only failed recipients and gates private forwarding", async () => {
@@ -44,17 +45,16 @@ it("retries only failed recipients and gates private forwarding", async () => {
   expect(canSharePack({ ...pack, status: "draft" }, "you")).toBe(false);
 });
 
-it("reports a successful pack share through onShared and opens the conversation", async () => {
+it("reports a successful pack share through onShared and closes for the caller's notification", async () => {
   const onSend = vi.fn().mockResolvedValue(true);
   const onShared = vi.fn();
-  const onOpenChat = vi.fn();
-  render(<SharePackDialog pack={{ ...pack, distribution: "worldwide" }} buddies={buddies} onClose={vi.fn()} onSend={onSend}
-    onShared={onShared} onOpenChat={onOpenChat} initialBuddyIds={["amber"]} />);
+  const onClose = vi.fn();
+  render(<SharePackDialog pack={{ ...pack, distribution: "worldwide" }} buddies={buddies} onClose={onClose} onSend={onSend}
+    onShared={onShared} initialBuddyIds={["amber"]} />);
   fireEvent.click(screen.getByRole("button", { name: "Send bundle" }));
-  expect(await screen.findByText("Sent to Amber")).toBeVisible();
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   expect(onShared).toHaveBeenCalledWith(["amber"]);
-  fireEvent.click(screen.getByRole("button", { name: "Open conversation" }));
-  expect(onOpenChat).toHaveBeenCalledWith("amber");
+  expect(onSend).toHaveBeenCalledOnce();
 });
 
 it("keeps the pack share flow open and retryable when sending throws a network error", async () => {
@@ -62,15 +62,17 @@ it("keeps the pack share flow open and retryable when sending throws a network e
   try {
     const onSend = vi.fn().mockRejectedValueOnce(new Error("Network down")).mockResolvedValueOnce(true);
     const onShared = vi.fn();
-    render(<SharePackDialog pack={{ ...pack, distribution: "worldwide" }} buddies={buddies} onClose={vi.fn()} onSend={onSend}
+    const onClose = vi.fn();
+    render(<SharePackDialog pack={{ ...pack, distribution: "worldwide" }} buddies={buddies} onClose={onClose} onSend={onSend}
       onShared={onShared} initialBuddyIds={["amber"]} />);
     fireEvent.click(screen.getByRole("button", { name: "Send bundle" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not send to Amber");
+    expect(screen.getByRole("alert")).toHaveTextContent("Network down");
     expect(screen.getByRole("dialog")).toBeVisible();
     expect(screen.getByRole("checkbox", { name: /Amber/ })).toBeChecked();
     expect(onShared).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Retry selected" }));
-    expect(await screen.findByText("Sent to Amber")).toBeVisible();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(onSend).toHaveBeenCalledTimes(2);
     expect(onShared).toHaveBeenCalledWith(["amber"]);
   } finally {

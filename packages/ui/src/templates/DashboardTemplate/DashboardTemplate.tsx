@@ -128,6 +128,7 @@ export function DashboardTemplate({
         <div className="dashboard-template__filter-host" ref={setFilterHost} />
         <div className={splitScroll ? "dashboard-template__body dashboard-template__body--split" : "dashboard-template__viewport-shell"}>
         <ScrollViewport
+          contained={false}
           aria-label={scrollContent ? "Page content" : undefined}
           className={[
             splitScroll ? "dashboard-template__page-viewport" : "dashboard-template__body",

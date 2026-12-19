@@ -20,6 +20,7 @@ const meta = {
     onOpenChat: () => undefined,
     onPlay: () => undefined,
     onSendMessage: async () => true,
+    onShared: () => undefined,
   },
 } satisfies Meta<typeof ShareDubDialog>;
 

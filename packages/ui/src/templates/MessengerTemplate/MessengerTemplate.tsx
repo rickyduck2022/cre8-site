@@ -705,7 +705,8 @@ export function MessengerTemplate({
               onSubmit={submitMessage}
               recipientName={selectedBuddy.displayName}
               value={message}
-              actions={<ActionMenu actionDomain="general" key={selectedBuddy.id} label="Share" icon={<Link />} disabled={selectedGroup?.archived}
+              actions={<ActionMenu key={selectedBuddy.id} label="Share media" icon={<Link />} disabled={selectedGroup?.archived}
+                activeMediaKind={isShareMenuOpen ? (shareCategory === "stems" ? "stems-presets" : shareKind) : undefined}
                 items={[
                   { id: "dubs", label: "Dubs", mediaKind: "dub", icon: <Disc3 /> },
                   { id: "vocals", label: "Vocals", mediaKind: "vocal", icon: <Microphone /> },

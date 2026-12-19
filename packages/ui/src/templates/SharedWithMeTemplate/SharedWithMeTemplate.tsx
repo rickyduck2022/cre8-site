@@ -82,7 +82,7 @@ export function SharedWithMeTemplate({
           <h1 id="stems-title">Stems/Presets</h1>
           <p>Save audio stems and preset ZIPs privately, or send one bundle to a friend or group in Messenger. Only you and the people you share with can access it.</p>
         </div>
-        {onUploadStems && !mobile && <Button actionDomain="general" leadingIcon={<Upload />} onClick={onUploadStems}>Upload Stems/Presets</Button>}
+        {onUploadStems && !mobile && <Button actionDomain="stems-presets" leadingIcon={<Upload />} onClick={onUploadStems}>Upload stems/presets</Button>}
       </section>}
       {!mobile && collectionTabs}
       {!isStems && <section className="page-intro">
@@ -91,7 +91,7 @@ export function SharedWithMeTemplate({
         <Badge>{entries.length} shared {entries.length === 1 ? "release" : "releases"}</Badge>
       </section>}
       {(!isStems || tab === "shared" || mobile) && <DubSearchToolbar query={query}
-        actions={isStems && mobile && onUploadStems ? <Button actionDomain="general" aria-label="Upload Stems/Presets" leadingIcon={<Upload />} onClick={onUploadStems} /> : undefined}
+        actions={isStems && mobile && onUploadStems ? <Button actionDomain="stems-presets" aria-label="Upload stems/presets" leadingIcon={<Upload />} onClick={onUploadStems} /> : undefined}
         activeCount={getDubSearchFilterCount(filters, distributions) + (query.trim() ? 1 : 0)}
         error={invalidRange ? "Minimum values must be less than or equal to maximum values." : null}>
         {(onSearch) => <DubSearch mediaKind={mediaKind} query={query} onQueryChange={setQuery} filters={filters} onFiltersChange={setFilters} onSearch={onSearch}

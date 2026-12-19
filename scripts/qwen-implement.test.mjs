@@ -8,6 +8,16 @@ import { makePatch, propose } from './qwen-implement.mjs';
 
 const file = 'apps/web/src/App.tsx';
 const raw = '// existing user edit\r\nconst title = "Dubs";\r\n';
+test('no-op edits are rejected clearly or skipped alongside real changes under autocrlf', t=>{
+  const {root,git}=fixture(t);
+  const snapshots=new Map([[file,{raw,shown:[raw]}]]);
+  const same={file,before:raw,after:raw.replaceAll('\r\n','\n')};
+  assert.throws(()=>makePatch(root,snapshots,[same]),/No effective patch.*identical/);
+  const patch=makePatch(root,snapshots,[same,{file,before:'Dubs',after:'Tracks'}]);
+  assert.match(patch,/\+const title = "Tracks"/);
+  assert.equal(git('config','core.autocrlf').trim(),'true');
+  assert.equal(readFileSync(join(root,file),'utf8'),raw);
+});
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'qwen-fixture-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

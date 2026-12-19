@@ -833,10 +833,13 @@ button {
   border-radius: 0.5rem;
   bottom: calc(100% - 0.25rem);
   box-shadow: var(--shadow-floating);
-  left: 0.75rem;
-  overflow: hidden;
+  box-sizing: border-box;
+  right: 0.75rem;
+  max-height: 65dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   position: absolute;
-  width: min(22rem, calc(100vw - 1.5rem));
+  width: min(22rem, calc(100% - 1.5rem));
   z-index: 2;
 }
 
@@ -1382,6 +1385,22 @@ button {
 .app-player .now-playing__artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-sticky-footer { container-name: global-player-footer; container-type: inline-size; }
 @media (min-width: 761px) {
+  @container global-player-footer (width > 48rem) {
+    .app-player.app-player--desktop-full:not(.audio-player--minimized) {
+      grid-template-columns: minmax(9rem, 1fr) auto auto minmax(10rem, 1.5fr);
+      column-gap: var(--spacing-2);
+    }
+    .app-player.app-player--desktop-full:not(.audio-player--minimized) > .audio-player__volume {
+      grid-column: 3;
+    }
+    .app-player.app-player--desktop-full:not(.audio-player--minimized) > .transport-controls,
+    .app-player.app-player--desktop-full:not(.audio-player--minimized) > .audio-player__end-action {
+      grid-column: 2;
+    }
+    .app-player.app-player--desktop-full:not(.audio-player--minimized) > .audio-player__timeline {
+      grid-column: 4;
+    }
+  }
   @container global-player-footer (max-width: 48rem) {
     .app-player.audio-player--controller:not(.audio-player--minimized):not(.app-player--collapsed) {
       gap: var(--spacing-2);

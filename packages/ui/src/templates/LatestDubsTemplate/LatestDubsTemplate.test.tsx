@@ -322,6 +322,29 @@ describe("LatestDubsTemplate ownership controls", () => {
     expect(screen.getByRole("tablist", { name: "Sort dubs" })).toBeInTheDocument();
   });
 
+  it.each([["dub", "Upload a dub"], ["vocal", "Upload vocals"]] as const)("shows a %s page upload beside the heading with its media accent", (kind, label) => {
+    const onUpload = vi.fn();
+    render(<LatestDubsTemplate
+      dubs={[dub]} mediaKind={kind} compactHeader
+      likedDubIds={new Set()} nowPlayingId={null} isPlaying={false}
+      onDownload={vi.fn()} onOpenProfile={vi.fn()} onPlay={vi.fn()} onUpload={onUpload}
+    />);
+    const button = screen.getByRole("button", { name: label });
+    expect(button).toHaveAttribute("data-action-domain", kind);
+    expect(button.closest(".vault-collection-heading")).not.toBeNull();
+    fireEvent.click(button);
+    expect(onUpload).toHaveBeenCalledOnce();
+  });
+
+  it("renders no page upload without an upload handler", () => {
+    render(<LatestDubsTemplate
+      dubs={[dub]} mediaKind="dub" compactHeader
+      likedDubIds={new Set()} nowPlayingId={null} isPlaying={false}
+      onDownload={vi.fn()} onOpenProfile={vi.fn()} onPlay={vi.fn()}
+    />);
+    expect(screen.queryByRole("button", { name: /Upload a dub|Upload vocals/ })).not.toBeInTheDocument();
+  });
+
   it("offers a compact archive heading while retaining the sorting explanation for assistive technology", () => {
     render(<LatestDubsTemplate
       dubs={[{ ...dub, distribution: "alist" }]} prioritizeAList compactHeader

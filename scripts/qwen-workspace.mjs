@@ -9,14 +9,15 @@ export const hash = value => createHash('sha256').update(value).digest('hex');
 export const git = (cwd,...args) => execFileSync('git',args,{cwd,encoding:'utf8',stdio:'pipe',maxBuffer:32*1024*1024});
 const scoped = ['apps/web/src','packages/ui/src','packages/tokens/src','docs'];
 const diff = ['diff','--no-color','--no-ext-diff','--no-textconv','--binary'];
-export function baseline(root) {
+export function baseline(root,files=scoped) {
+  if (!files.length) throw new Error("Missing linked files.");
   const untracked = git(root,'ls-files','--others','--exclude-standard','--',...scoped).trim();
-  if (untracked) throw new Error('Untracked source needs review before isolation: '+untracked.slice(0,400));
+  const excluded=untracked ? untracked.split(/\r?\n/).length : 0;
   const head = git(root,'rev-parse','HEAD').trim();
-  const overlay = git(root,...diff,'HEAD','--',...scoped);
+  const overlay = git(root,...diff,'HEAD','--',...files);
   if (/^(?:new|deleted) file mode|^rename (?:from|to) |^GIT binary patch/m.test(overlay))
     throw new Error('Isolate added, removed, renamed or binary source changes before running.');
-  return { head, overlay, id:hash(head+overlay) };
+  return { head, overlay, excluded, id:hash(head+overlay) };
 }
 
 export function apply(root,patch,reverse=false) {
@@ -45,7 +46,7 @@ export function cleanupWorktree(root, temp, cwd, attached) {
   }
   if (!removed || cwd) {
     try { rmSync(longPath(cwd),{recursive:true,force:true,maxRetries:5,retryDelay:200}); } catch {}
-    if (attached) try { git(root,'worktree','prune'); } catch {}
+    if (attached&&!removed) try { git(root,'worktree','remove','--force',cwd); } catch {}
     try { rmSync(longPath(temp),{recursive:true,force:true,maxRetries:5,retryDelay:200}); } catch {}
   }
   try { rmSync(longPath(temp),{recursive:true,force:true}); }
@@ -57,8 +58,19 @@ export async function isolated(root, base, fn) {
   const cwd = join(temp,'tree');
   let attached = false;
   try {
-    git(root,'worktree','add','--quiet','--detach',cwd,base.head);
-    attached = true;
+    try {
+      git(root,'worktree','add','--quiet','--detach',cwd,base.head);
+      attached = true;
+    } catch (error) {
+      if (!/worktrees.*(?:permission denied|access is denied)/i.test(String(error.stderr))) throw error;
+      console.error('Worktree metadata is read-only. Using a disposable local clone.');
+      // Read the original object database through a temporary alternate.
+      // No source refs, worktree metadata or remotes are modified.
+      const objects=git(root,'rev-parse','--path-format=absolute','--git-path','objects').trim();
+      git(root,'init','--quiet',cwd);
+      writeFileSync(join(cwd,'.git','objects','info','alternates'),objects+'\n');
+      git(cwd,'checkout','--quiet','--detach',base.head);
+    }
     // Record starting edits in the detached index so final diffs exclude them.
     if (base.overlay) execFileSync('git',['apply','--index','--whitespace=nowarn','-'],
       {cwd,input:base.overlay,stdio:'pipe'});
@@ -77,22 +89,27 @@ export function commands(files, tests) {
     ['--filter','@craft/ui','exec','vitest','run',...tests.map(f=>f.slice(12).replaceAll('/','\\'))]];
 }
 
+export function timeoutMs(name, fallback) {
+  const ms=Number(process.env[name]??fallback);
+  if (!Number.isInteger(ms)||ms<1||ms>2147483647) throw new Error('Invalid timeout in '+name);
+  return ms;
+}
+
 export function pnpm(cwd,args) {
   if (!args.every(a=>/^[\w@./\\-]+$/.test(a))) throw new Error('Unsafe command argument.');
   const windows = process.platform === 'win32';
   const result = spawnSync(windows?'cmd.exe':'pnpm',windows?['/d','/s','/c','pnpm.cmd '+args.join(' ')]:args,
-    {cwd,encoding:'utf8',timeout:600000,maxBuffer:4*1024*1024,windowsHide:true,
+    {cwd,encoding:'utf8',timeout:timeoutMs('QWEN_CHECK_TIMEOUT_MS',600000),maxBuffer:4*1024*1024,windowsHide:true,
       env:{...process.env,CI:'true',COREPACK_ENABLE_NETWORK:'0',pnpm_config_verify_deps_before_run:'false',
         npm_config_offline:'true',pnpm_config_offline:'true'}});
   // Strip terminal colour codes: saved check output must stay readable in
   // reports, cards and plain files, not arrive as escape sequences.
   const output = stripVTControlCharacters([result.stdout,result.stderr,result.error?.message].filter(Boolean).join('\n'))
     .replace(/(?:\w+:\/\/\S+|[^\n]*(?:secret|password|token=|database_url|authorization:)[^\n]*)/gi,'[redacted]').slice(-3500);
-  return {command:'pnpm.cmd '+args.join(' '),exit:result.status,output};
+  return {command:'pnpm.cmd '+args.join(' '),exit:result.status,output,timedOut:result.error?.code==='ETIMEDOUT'};
 }
 
-export function verifier(cwd,run=pnpm) {
-  let installed = false;
+export function verifier(cwd,run=pnpm,installed=false) {
   const passed = new Map();
   return (files,tests,evidence,force=false)=>{
     const steps = commands(files,tests);

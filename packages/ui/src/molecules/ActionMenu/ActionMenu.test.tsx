@@ -13,7 +13,9 @@ const items = [
 it("supports keyboard navigation and Escape focus restoration", () => {
   render(<ActionMenu label="Share" icon={<span />} items={items} onSelect={vi.fn()} />);
   const trigger = screen.getByRole("button", { name: "Share" });
+  expect(trigger).not.toHaveClass("action-menu__active-media");
   fireEvent.keyDown(trigger, { key: "ArrowUp" });
+  expect(trigger).not.toHaveClass("action-menu__active-media");
   expect(screen.getByRole("menuitem", { name: "Stems/Presets" })).toHaveFocus();
   fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
   expect(screen.getByRole("menuitem", { name: "Dubs" })).toHaveFocus();

@@ -34,18 +34,27 @@ See [group conversations](features/group-conversations.md#private-publishing)
 for limits, permission details and the retry contract.
 
 Sharing a pack and sharing a single file use the same design-system
-component, `ShareDialog` (`@craft/ui`), through the `SharePackDialog` and
-`ShareDubDialog` wrappers. Both payloads get the same flow: friend search and
-picker, per-recipient sent and failed tracking, a success view with **Open
-conversation** for a single recipient, and the same retry pattern. A pack
-payload shows the compact pack card instead of the track player, keeps the
-private access confirmation for Private packs, and sends with **Send pack**
-or **Send bundle**. When every recipient succeeds, the app shows the standard
-success notification ("{title} was sent to {names} in Messenger."). When a
-send fails (network error, invalid recipient, blocked or rate-limited), the
-server message appears in the standard error notification and the dialog
-stays open with "Could not send to {names}" and **Retry selected**, so the
-flow never breaks and successful recipients are not sent to twice.
+component, `ShareDialog` (`@craft/ui`), through the thin `SharePackDialog`
+and `ShareDubDialog` wrappers; the pack page's friends sharing opens the
+same dialog instead of a separate picker. Both payloads get the same flow:
+friend search and picker, per-recipient sent and failed tracking, pending
+and cancellation behaviour, and the same retry pattern. A pack payload
+shows the compact pack card instead of the track player, keeps the private
+access confirmation for Private packs, and sends with **Send pack** or
+**Send bundle**; a pack is sent once per recipient as a pack, never as
+separate tracks. Payload examples: a single sends
+`onSendMessage(buddyId, text, dubId)` per recipient, a pack sends
+`onSendPack(buddyId, pack, confirmAccess)` per recipient. When every
+recipient succeeds, the dialog closes and the caller shows exactly one
+standard success notification ("{title} was sent to {names} in Messenger.")
+via `onShared(sentIds)`. When a send fails (network error, invalid
+recipient, blocked or rate-limited), the dialog stays open with the
+accessible inline alert "Could not send to {names}" plus the server
+message, the selection and message are kept, pending clears, and **Retry
+selected** resends only to the failed recipients — successful recipients
+are never sent to twice. A rate-limit message with a delay disables retry
+until that wait elapses. The caller does not add its own error toast for
+dialog-driven sends, so success and failure each surface exactly once.
 
 ## Getting started and tutorials
 
@@ -126,10 +135,9 @@ independently below its heading and navigation. It docks flush to the right edge
 fills the space between the app header and footer, without an exterior gap or
 obsolete desktop player-tab clearance. When the desktop vault has enough vertical space,
 the release list scrolls beneath the vault heading and search controls. On
-desktops with a mouse or trackpad, both
-scrollbars are visually hidden until you hover over or focus their column,
-without resizing the content. Contrast preferences keep the usual scrollbar
-styling. On mobile, open **More -> Your Space -> Your Circle** for the same
+desktops with a mouse or trackpad, both scrollbars stay thin under the shared
+scrollbar styling, and their stable gutter keeps content from resizing when a
+bar appears; on mobile the bars are hidden and no gutter is reserved. Open **More -> Your Space -> Your Circle** for the same
 content and actions in a full-width page. The primary navigation tabs stay
 unchanged. Between 761px and 1050px, the left navigation uses aligned icon-only
 controls with hover labels, visible counts and a profile shortcut. Explore,
@@ -443,9 +451,8 @@ actions or messages in between. Opening scrolls the playlist into the
 main viewport without moving keyboard focus, respecting reduced-motion settings.
 The list height adapts to short screens. Closing does not
 stop playback, reset progress or change the queue.
-Expanded pack tracks place play, adjustable volume and waveform in that order.
-Narrow rows compact the volume slider and hide timestamps to retain waveform
-space; standalone cards and main-player layouts are unchanged. The shared
+Expanded pack tracks place play beside the waveform. Narrow rows hide
+timestamps to retain waveform space. The shared
 DubCard playlist variant retains individual playback and downloads. Embedded pack playback and
 **Download Pack** operate on the whole pack; individual playback, seeking and
 downloads remain available in the expanded list.
@@ -455,12 +462,10 @@ into the card's **More actions** menu. This applies to release cards, playlist
 files and pack workspace cards, but never the dedicated playlist disclosure. Expanding a pack highlights its playlist
 toggle in the release's media colour (gold for A-List) until it is collapsed.
 Vault grid pack cards instead keep their actions visible in the button grid.
-Shared audio volume controls are borderless and offer **Mute / Unmute**, restoring
-the last audible volume (70% when first opened muted). Narrow vault cards retain
-the mute button while hiding the slider to leave room for transport.
-Card and pack-card volume sliders use a muted version of their media accent
-while idle or paused, returning to the full accent only during playback.
-Volume remains adjustable in either state; A-List release colours retain precedence.
+Only the main footer player offers volume and **Mute / Unmute**, restoring
+the last audible volume (70% when first opened muted). Embedded players,
+pack and track windows, Messenger and standalone shared previews omit both
+controls. Playback in the app uses the same shared volume.
 
 Owners can choose **Edit pack** from the **More actions** popout on their pack
 workspace cards or owned release cards in the vault, Your Dubs/Samples and

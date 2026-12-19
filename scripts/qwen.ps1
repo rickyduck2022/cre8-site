@@ -1,7 +1,7 @@
 # Run from the repository with .\scripts\qwen.ps1 plan Media-upload-and-messenger
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory, Position=0)][ValidateSet('run','resume','split','review','fix','verify','apply','status','doctor','benchmark','proposal','plan','revise','implement','learn','logs')][string]$Command,
+    [Parameter(Mandatory, Position=0)][ValidateSet('run','resume','preflight','split','review','fix','verify','apply','status','doctor','benchmark','proposal','plan','revise','implement','learn','logs')][string]$Command,
     [string]$Coder,
     [switch]$Resume,
     [string]$Reviewer,

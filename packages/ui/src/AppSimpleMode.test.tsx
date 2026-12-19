@@ -75,7 +75,8 @@ it("starts without workspace UI and presents an ordinary upload dialog", () => {
   expect(screen.queryByRole("navigation", { name: "Window manager" })).not.toBeInTheDocument();
   expect(screen.queryByRole("navigation", { name: "Workspace Explorer" })).not.toBeInTheDocument();
   expect(screen.queryByRole("complementary", { name: "Workspace and player" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Upload", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "+ Upload", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Dubs", exact: true }));
   const upload = screen.getByRole("dialog", { name: "Upload", exact: true });
   expect(upload).toHaveClass("modal");
   expect(upload).not.toHaveClass("floating-window");
@@ -201,13 +202,13 @@ it("suspends and resumes Explorer without changing its layout or losing the appl
   mocks.community.mockReturnValue(data);
   render(<App />);
   expect(screen.queryByRole("dialog", { name: "Dub Pack: Night Sessions" })).not.toBeInTheDocument();
-  const header = screen.getByRole("button", { name: "Upload", exact: true });
+  const header = screen.getByRole("button", { name: "+ Upload", exact: true });
   enableExplorer();
   expect(screen.getByRole("dialog", { name: "Dub Pack: Night Sessions" })).toBeVisible();
   const original = screen.getByRole("dialog", { name: "Dub Pack: Night Sessions" });
   selectSimple();
   expect(screen.queryByRole("dialog", { name: "Dub Pack: Night Sessions" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Upload", exact: true })).toBe(header);
+  expect(screen.getByRole("button", { name: "+ Upload", exact: true })).toBe(header);
   await waitFor(() => expect(data.saveWindowWorkspace).toHaveBeenLastCalledWith("user", expect.objectContaining({
     mode: "simple", windows: [expect.objectContaining({ id: "pack:pack", frame: snapshot.windows[0].frame })],
   })));
@@ -221,7 +222,8 @@ it("keeps an editor and its mode on cancellation, then closes it on confirmed sw
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
   render(<App />);
   enableExplorer();
-  fireEvent.click(screen.getByRole("button", { name: "Upload", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "+ Upload", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Dubs", exact: true }));
   fireEvent.change(screen.getByLabelText("Track title", { exact: true }), { target: { value: "Keep my edit" } });
   selectSimple();
   expect(confirm).toHaveBeenCalled();
@@ -271,3 +273,4 @@ it.each([390, 1440])("keeps the player and expandable playlist outside the windo
   expect(screen.queryByRole("dialog", { name: "Now playing" })).not.toBeInTheDocument();
   expect(localStorage.getItem("cre8:player-layout")).toBe(placement);
 });
+

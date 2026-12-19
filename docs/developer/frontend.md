@@ -124,3 +124,73 @@ Screenshots supplement assertions. Preserve input scaling behavior; use
 
 Build shared UI before consuming tests/builds, even if the Vite source view works.
 See [testing](testing.md) for precise commands and mock conventions.
+
+## Scroll containers
+
+Use the shared [ScrollViewport](../../packages/ui/src/atoms/ScrollViewport/ScrollViewport.tsx)
+for every new scrollable region; shared UI must not invent per-component
+scrollbar, gutter or overscroll rules.
+
+- One element owns scrolling per region. Ancestors and descendants do not also
+  set `overflow: auto/scroll`; flex/grid parents give the viewport
+  `min-height: 0` (and `min-width: 0` for horizontal regions) so it can shrink.
+  `overflow: hidden` for clipping or text truncation is not a scroll container.
+- `axis` is `y` (default), `x` or `both`. Only the owning axis scrolls.
+- `contained` defaults to `true`: wheel/touch at the boundary does not chain
+  into an ancestor, which suits windows, menus, modals and playlists. Top-level
+  feeds (for example the dashboard page viewport) pass `contained={false}` so
+  reaching a nested boundary never feels sticky against the page.
+- Desktop viewports reserve a stable scrollbar gutter, so content does not
+  jump when a bar appears; at or below `760px` bars are hidden and no gutter
+  is reserved. The global [Scrollbar foundation](../../packages/ui/src/foundations/Scrollbar.css)
+  keeps Firefox (`scrollbar-width: thin`) and WebKit styling consistent, and
+  also standardizes the legacy regions that predate `ScrollViewport`; new
+  regions must use the component instead of extending that selector list.
+- `smooth` opts into smooth anchor/focus scrolling only. It takes effect under
+  `prefers-reduced-motion: no-preference`; reduced motion keeps scrolling
+  instant, and programmatic position resets never opt in.
+
+### Cross-browser manual QA checklist
+
+Automated coverage ([ScrollViewport tests](../../packages/ui/src/atoms/ScrollViewport/ScrollViewport.test.tsx),
+[scrollbar tests](../../packages/ui/src/foundations/Scrollbar.test.mjs),
+[scroll container audit](../../packages/ui/src/foundations/ScrollContainers.test.mjs))
+cannot exercise real wheel, trackpad, touch or native scrollbar rendering, so
+verify each row manually and record the build and date beside it. Safari and
+mobile rows in particular cannot be signed off from a Windows workstation.
+
+Verified cells record engine, build and date. The Chrome and mobile-touch
+passes below ran on 2026-12-19 against the local `dist` build of this change
+set (Playwright 1.65, chromium-1254) over a synthetic page using the built
+`@craft/ui` stylesheet: nested wheel scrolled the inner viewport to its end
+while the feed stayed at `0`, wheeling the feed itself scrolled it, the
+stable gutter kept `clientWidth` identical when content grew, keyboard focus
+brought the last action into view, `data-smooth` computed to `smooth` with no
+motion preference and `auto` under reduced motion, and touch drags scrolled
+the nested viewport at both `390px` and `320px` emulation. Mobile-touch ticks
+are Chromium touch emulation, not a physical device.
+
+| Check | Chrome | Safari | Firefox | Mobile touch |
+| --- | --- | --- | --- | --- |
+| Wheel/trackpad at a nested boundary (window, menu, playlist) does not trap or chain unexpectedly | ☑ | ☐ | ☐ | ☑ |
+| Top-level feed keeps scrolling smoothly past nested regions | ☑ | ☐ | ☐ | ☑ |
+| No content jump when a scrollbar appears or hides | ☑ | ☐ | ☐ | ☑ |
+| Keyboard focus scrolls the focused control into view, clear of sticky headers | ☑ | ☐ | ☐ | ☐ |
+| `320px`/`390px` widths and short-height layouts keep pinned actions reachable | ☑ | ☐ | ☐ | ☑ |
+| Reduced-motion preference keeps scrolling instant; smooth opt-ins do not animate | ☑ | ☐ | ☐ | ☐ |
+
+Blocked cells, with the obtain attempt and its failure as evidence
+(2026-12-19): no system Chrome/Firefox/Safari is installed on this Windows
+workstation. Firefox has no Playwright executable
+(`ms-playwright\firefox-1572\firefox\firefox.exe` missing) and Safari's
+WebKit proxy has none either (`ms-playwright\webkit-2388\Playwright.exe`
+missing); the normal obtain step,
+`node node_modules\playwright\cli.js install firefox webkit`, was refused by
+the sandbox network policy, so neither engine could be launched. Safari on
+Windows is additionally unavailable outside WebKit emulation, and no
+physical mobile device is attached, so the keyboard-focus and
+reduced-motion rows cannot be exercised for mobile touch here.
+
+Until a row is ticked for a browser, that browser is unverified for this
+checklist; do not report the story as cross-browser verified on automated
+tests alone.

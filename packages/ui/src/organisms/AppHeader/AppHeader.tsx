@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Mail, Upload } from "@craft/icons";
+import { Mail, Plus } from "@craft/icons";
 import { Button } from "../../atoms/Button/Button";
 import { AccountMenu } from "../../molecules/AccountMenu/AccountMenu";
 import { Brand } from "../../molecules/Brand/Brand";
@@ -121,10 +121,13 @@ export function AppHeader({
           actionDomain="general"
           aria-label={createLabel}
           compactOnMobile
-          leadingIcon={<Upload aria-hidden="true" />}
+          leadingIcon={<Plus aria-hidden="true" />}
           onClick={onCreate}
           size="small"
-        />
+          variant="secondary"
+        >
+          {createLabel}
+        </Button>
         {onEditProfile && onLogout && (
           <AccountMenu
             onExplorer={onExplorer}

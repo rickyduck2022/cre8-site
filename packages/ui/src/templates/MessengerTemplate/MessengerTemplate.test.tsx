@@ -14,7 +14,7 @@ beforeAll(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function openSharePicker(kind: "dub" | "vocal" | "stems-presets" = "dub") {
-  const trigger = screen.getByRole("button", { name: "Share" });
+  const trigger = screen.getByRole("button", { name: "Share media" });
   fireEvent.click(trigger);
   const option = screen.getByRole("menuitem", { name: kind === "dub" ? "Dubs" : kind === "vocal" ? "Vocals" : "Stems/Presets" });
   expect(option).toHaveClass("button--audio-muted", `media-kind--${kind}`);
@@ -38,6 +38,26 @@ describe("Messenger friends and threads", () => {
       onLoadOlderMessages: vi.fn(async () => null), onSendMessage: vi.fn(async () => true),
     };
   }
+
+  it("tints Share media only for the open library and clears it on a thread change", () => {
+    const data = props();
+    const { rerender } = render(<MessengerTemplate {...data} initialBuddyId="amber" />);
+    const share = () => screen.getByRole("button", { name: "Share media" });
+    expect(share()).not.toHaveClass("action-menu__active-media");
+    for (const kind of ["dub", "vocal", "stems-presets"] as const) {
+      const trigger = openSharePicker(kind);
+      expect(trigger).toHaveClass("action-menu__active-media", `media-kind--${kind}`);
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(trigger).not.toHaveClass("action-menu__active-media");
+      expect(trigger).toHaveFocus();
+    }
+    openSharePicker("vocal");
+    rerender(<MessengerTemplate {...data} initialBuddyId="ben" />);
+    expect(screen.getByRole("textbox", { name: "Message Ben" })).toBeInTheDocument();
+    expect(share()).not.toHaveClass("action-menu__active-media");
+    expect(data.onSendMessage).not.toHaveBeenCalled();
+  });
 
   it("routes files dropped on a thread to the conversation upload and reports invalid drops", () => {
     const data = props();
@@ -361,7 +381,7 @@ describe("Messenger friends and threads", () => {
     render(<MessengerTemplate {...props()} groupConversations={[{ ...group(), archived: true }]} initialBuddyId="group:studio" onUnsendMessage={vi.fn()} />);
     expect(within(screen.getByRole("log")).getByText("Group hello")).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Message Studio" })).toHaveAttribute("readonly");
-    expect(screen.getByRole("button", { name: "Share" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Share media" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Unsend message" })).not.toBeInTheDocument();
   });
 
@@ -485,6 +505,24 @@ describe("MessengerTemplate message submission", () => {
     await act(async () => { finish(true); });
     expect(screen.getByLabelText("Message Amber")).toHaveValue("");
     expect(screen.queryByText("Sending to Amber…")).not.toBeInTheDocument();
+  });
+
+  it("keeps Share media secondary, preserves the draft on cancel and then sends exactly once", async () => {
+    const send = vi.fn(async () => true);
+    setup(send);
+    const share = screen.getByRole("button", { name: "Share media" });
+    expect(share).toHaveClass("button--secondary");
+    expect(screen.getByRole("button", { name: "Send message" })).toHaveClass("button--primary");
+    fireEvent.click(share);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Dubs" }));
+    expect(screen.getByRole("region", { name: "My Dubs available to share" })).toBeVisible();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "My Dubs available to share" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Message Amber")).toHaveValue("  Hello Amber  ");
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(send).toHaveBeenCalledOnce());
+    expect(send).toHaveBeenCalledWith("amber", "Hello Amber");
   });
 
   it.each(["false", "rejection"])("keeps the draft and allows retry after %s", async (failure) => {
@@ -698,8 +736,8 @@ describe("MessengerTemplate shared dubs", () => {
       onLoadOlderMessages={vi.fn(async () => null)} onSendMessage={vi.fn(async () => true)}
     />);
     const trigger = openSharePicker();
-    expect(trigger).toHaveClass("button", "button--primary", "button--small");
-    expect(trigger).toHaveAttribute("data-action-domain", "general");
+    expect(trigger).toHaveClass("button", "button--secondary", "button--small");
+    expect(trigger).not.toHaveAttribute("data-action-domain");
     expect(trigger).toHaveAttribute("aria-haspopup", "menu");
     const dialog = screen.getByRole("dialog", { name: "My Dubs available to share" });
     fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search My Dubs to share" }), { target: { value: "jungle" } });
@@ -877,6 +915,7 @@ describe("MessengerTemplate shared dubs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Share My Release with Amber" }));
     expect(onSendMessage).toHaveBeenCalledWith("friend-1", "Shared a dub: My Release", "my-dub");
     await waitFor(() => expect(screen.queryByRole("region", { name: "My Dubs available to share" })).not.toBeInTheDocument());
+    expect(trigger).not.toHaveClass("action-menu__active-media");
 
     fireEvent.click(trigger);
     fireEvent.click(trigger);

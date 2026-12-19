@@ -92,7 +92,7 @@ it.each([
   mocks.community.mockReturnValue({ ...data, notify, refreshAccount, updateAccount: vi.fn() });
   window.history.replaceState(null, "", entry === "header" ? "/#dubs" : "/#my-dubs");
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: entry === "header" ? "Upload" : entry === "file" ? "Add Dub" : "Add Pack", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: entry === "header" ? "+ Upload" : entry === "file" ? "Add Dub" : "Add Pack", exact: true }));
   expect(screen.getByRole("dialog", { name: "Account settings" })).toBeVisible();
   expect(screen.queryByRole("dialog", { name: "Upload", exact: true })).not.toBeInTheDocument();
   expect(screen.queryByRole("dialog", { name: "Add Dub", exact: true })).not.toBeInTheDocument();
@@ -106,7 +106,8 @@ it.each([null, "amber@example.test"])("allows opted-in artist uploads without em
   data.state.account = { ...data.state.account, email, emailVerified: false };
   mocks.community.mockReturnValue(data);
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Upload", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "+ Upload", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Dubs", exact: true }));
   expect(screen.getByRole("dialog", { name: "Upload", exact: true })).toBeVisible();
   expect(screen.queryByRole("dialog", { name: "Account settings" })).not.toBeInTheDocument();
 });
@@ -120,7 +121,7 @@ it("redirects blocked Messenger uploads to Account settings without opening an u
   } });
   window.history.replaceState(null, "", "/#messenger?buddy=friend");
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Share" }));
+  fireEvent.click(screen.getByRole("button", { name: "Share media" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Dubs" }));
   fireEvent.click(screen.getByRole("button", { name: "Upload New", exact: true }));
   expect(screen.getByRole("dialog", { name: "Account settings" })).toBeVisible();
@@ -146,7 +147,7 @@ it.each([
   });
   window.history.replaceState(null, "", recipient.startsWith("group:") ? "/#messenger?group=studio" : "/#messenger?buddy=friend");
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Share" }));
+  fireEvent.click(screen.getByRole("button", { name: "Share media" }));
   fireEvent.click(screen.getByRole("menuitem", { name: kind === "vocal" ? "Vocals" : "Dubs" }));
   fireEvent.click(screen.getByRole("button", { name: "Upload New" }));
   const upload = screen.getByRole("dialog", { name: kind === "vocal" ? "Add Vocal" : "Add Dub", exact: true });
@@ -163,7 +164,8 @@ it.each([
   expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
   expect(add).toHaveBeenCalledOnce();
   await waitFor(() => expect(screen.queryByRole("region", { name: `Delivery for ${dub.title}` })).not.toBeInTheDocument());
-  fireEvent.click(screen.getByRole("button", { name: "Upload", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "+ Upload", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Dubs", exact: true }));
   const normal = screen.getByRole("dialog", { name: "Upload", exact: true });
   expect(within(normal).getByRole("combobox", { name: "Distribution" })).toHaveValue("worldwide");
 });
@@ -183,7 +185,7 @@ it.each([["dub", "friend"], ["vocal", "group:studio"]] as const)("publishes a pr
   } });
   window.history.replaceState(null, "", recipient.startsWith("group:") ? "/#messenger?group=studio" : "/#messenger?buddy=friend");
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Share" }));
+  fireEvent.click(screen.getByRole("button", { name: "Share media" }));
   fireEvent.click(screen.getByRole("menuitem", { name: kind === "dub" ? "Dubs" : "Vocals" }));
   fireEvent.click(screen.getByRole("tab", { name: "Packs", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Upload New" }));
@@ -291,16 +293,17 @@ it.each([
   ["explorer", "dubs", "dub"], ["simple", "dubs", "dub"],
   ["explorer", "shared-vocals", "vocal"], ["simple", "vocals", "vocal"],
   ["explorer", "my-stems-presets-vault", "stems-presets"], ["simple", "stems-presets", "stems-presets"],
-] as const)("preconfigures contextual header uploads in %s on %s", (mode, section, kind) => {
+] as const)("lets the global header picker choose an upload in %s mode on %s (%s)", (mode, section, kind) => {
   const data = community(null);
   mocks.community.mockReturnValue({ ...data, state: { ...data.state,
     library: [], windowWorkspace: { ...data.state.windowWorkspace, mode } } });
   window.history.replaceState(null, "", `/#${section}`);
   render(<App />);
-  const action = screen.getByRole("button", { name: "Upload", exact: true });
+  const action = screen.getByRole("button", { name: "+ Upload", exact: true });
   expect(action).toHaveAttribute("data-action-domain", "general");
-  expect(action).toHaveClass("button--primary");
+  expect(action).toHaveClass("button--secondary");
   fireEvent.click(action);
+  fireEvent.click(screen.getByRole("button", { name: kind === "stems-presets" ? "Stems/Presets" : kind === "vocal" ? "Vocals" : "Dubs", exact: true }));
   if (kind === "stems-presets") {
     const bundle = screen.getByRole("dialog", { name: "Upload Stems/Presets", exact: true });
     expect(within(bundle).getByLabelText("Audio stems and preset ZIPs")).toHaveAttribute("multiple");
@@ -322,9 +325,10 @@ it("lets the global Upload action choose media and release format with guarded t
     ? { pack: { ...pack, kind: body?.kind ?? "dub", status: "draft", items: [], title: "Untitled pack" } } : { packs: [] });
   window.history.replaceState(null, "", "/#messenger");
   render(<App />);
-  const action = screen.getByRole("button", { name: "Upload", exact: true });
+  const action = screen.getByRole("button", { name: "+ Upload", exact: true });
   expect(action).toHaveAttribute("data-action-domain", "general");
   fireEvent.click(action);
+  fireEvent.click(screen.getByRole("button", { name: "Dubs", exact: true }));
   const upload = screen.getByRole("dialog", { name: "Upload", exact: true });
   const media = within(upload).getByRole("combobox", { name: "Media type", exact: true });
   const format = within(upload).getByRole("combobox", { name: "Release format", exact: true });
@@ -366,7 +370,8 @@ it.each([
     get(name: string) { return ({ title: dub.title, artistId: "artist", audioFile: file } as Record<string, unknown>)[name] ?? ""; }
   });
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Upload", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "+ Upload", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Dubs", exact: true }));
   const upload = screen.getByRole("dialog", { name: "Upload", exact: true });
   fireEvent.change(within(upload).getByLabelText("Track title"), { target: { value: dub.title } });
   fireEvent.change(within(upload).getByRole("combobox", { name: "Distribution" }), { target: { value: "private" } });
@@ -808,3 +813,4 @@ it.each(["dub", "stems-presets", "vocal"] as const)("automatically groups %s pac
   expect(firstWindow).toBeVisible();
   expect(data.playPack).not.toHaveBeenCalled();
 });
+

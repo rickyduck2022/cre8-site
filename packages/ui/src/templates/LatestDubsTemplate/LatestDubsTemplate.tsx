@@ -1,6 +1,6 @@
 import { useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, Search } from "@craft/icons";
+import { ChevronRight, Search, Upload } from "@craft/icons";
 import { Badge } from "../../atoms/Badge/Badge";
 import { Button } from "../../atoms/Button/Button";
 import { ScrollTrigger, useScrollTrigger } from "../../atoms/ScrollTrigger/ScrollTrigger";
@@ -85,6 +85,8 @@ export interface LatestDubsTemplateProps {
   onEditDub?: (dub: Dub) => void;
   onDeleteDub?: (dub: Dub) => void;
   onShareWithFriend?: (dub: Dub) => void;
+  /** Page-level upload entry point; omit for accounts without upload access. */
+  onUpload?: () => void;
   onAddToCrate?: (dubId: string) => void;
   onRemoveFromCrate?: (crateId: string, dubId: string) => void;
   ownedCollection?: {
@@ -153,6 +155,7 @@ export function LatestDubsTemplate({
   onEditDub,
   onDeleteDub,
   onShareWithFriend,
+  onUpload,
   onAddToCrate,
   onRemoveFromCrate,
   ownedCollection,
@@ -240,12 +243,18 @@ export function LatestDubsTemplate({
       </DubSearchToolbar>
     </>
   );
+  const uploadButton = onUpload ? (
+    <Button actionDomain={mediaKind === "vocal" ? "vocal" : "dub"} className="latest-dubs-template__upload"
+      leadingIcon={<Upload aria-hidden="true" />} onClick={onUpload}>
+      {mediaKind === "vocal" ? "Upload vocals" : "Upload a dub"}
+    </Button>
+  ) : null;
   const collectionHeader = (
     <>
       {compactHeader ? (
         <div className="vault-collection-heading">
           <div><VaultLabel>{owned ? "Your archive" : "Community archive"}</VaultLabel><h1>{crateName ?? feedName}</h1></div>
-          {ownedCollection?.actions ?? <span className="vault-collection-heading__detail">Browse &middot; Play &middot; Collect</span>}
+          {ownedCollection?.actions ?? uploadButton ?? <span className="vault-collection-heading__detail">Browse &middot; Play &middot; Collect</span>}
         </div>
       ) : showIntro ? (
         <section className={brandingImageSrc ? "page-intro latest-dubs-template__intro" : "page-intro"}>
@@ -268,9 +277,13 @@ export function LatestDubsTemplate({
           <Badge dot variant="audio">
             {dubs.length} fresh {noun}
           </Badge>
+          {uploadButton}
         </section>
       ) : (
-        <h1 className="latest-dubs-template__title">{crateName ?? feedName}</h1>
+        <div className="vault-collection-heading">
+          <h1 className="latest-dubs-template__title">{crateName ?? feedName}</h1>
+          {uploadButton}
+        </div>
       )}
 
       {!compactHeader && showPriority && (

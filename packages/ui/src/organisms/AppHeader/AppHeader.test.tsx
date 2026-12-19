@@ -5,12 +5,13 @@ import { AppHeader } from "./AppHeader";
 afterEach(cleanup);
 
 describe("AppHeader", () => {
-  it("keeps the upload action primary orange and retains its callback", () => {
+  it("keeps the upload action neutral and retains its callback", () => {
     const onCreate = vi.fn();
-    render(<AppHeader createLabel="Upload" onCreate={onCreate} onMessages={vi.fn()} />);
-    const upload = screen.getByRole("button", { name: "Upload", exact: true });
+    render(<AppHeader createLabel="+ Upload" onCreate={onCreate} onMessages={vi.fn()} />);
+    const upload = screen.getByRole("button", { name: "+ Upload", exact: true });
     expect(upload).toHaveAttribute("data-action-domain", "general");
-    expect(upload).toHaveClass("button--primary");
+    expect(upload).toHaveClass("button--secondary");
+    expect(upload).toHaveTextContent("+ Upload");
     expect(screen.getByRole("button", { name: "Messages" })).not.toHaveAttribute("data-action-domain");
     fireEvent.click(upload);
     expect(onCreate).toHaveBeenCalledOnce();
@@ -49,7 +50,7 @@ describe("AppHeader", () => {
     render(<AppHeader />);
     const button = screen.getByRole("button", { name: "Share a dub" });
     expect(button.querySelector("svg")).toBeInTheDocument();
-    expect(button).not.toHaveTextContent("Share a dub");
+    expect(button).toHaveTextContent("Share a dub");
   });
 
   it("opens messages and displays the unread message count separately from notifications", () => {

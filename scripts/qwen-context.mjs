@@ -31,8 +31,11 @@ export function synopsis(name,story) {
 }
 export const banner = ({name,title,goal}) => name+' | '+title+(goal===title?'':'\nGoal | '+goal);
 export function storyInfo(root,name,story,paths) {
-  const files = [...new Set([...story.matchAll(/(?:\.\.\/|qwen-source: |\x60)((?:apps\/web\/src|packages\/(?:ui|tokens)\/src|docs)\/[\w./-]+)/g)]
-    .map(m=>m[1]).filter(p=>paths.includes(p)))];
+  const linked = [...new Set([...story.matchAll(/(?:\.\.\/|qwen-source: |\x60)((?:apps\/web\/src|packages\/(?:ui|tokens)\/src|docs)\/[\w./-]+)/g)]
+    .map(m=>m[1]))];
+  const files=linked.filter(p=>paths.includes(p));
+  const missing=linked.filter(p=>!paths.includes(p)&&/\.\w+$/.test(p));
+  if (missing.length) throw new Error('Missing or untracked story sources: '+missing.join(', '));
   const pins = [...story.matchAll(/^<!-- qwen-source: (\S+) (.+) -->\r?$/gm)].map(([,file,find])=>({file,find}));
   const stripped = story.replace(/^<!-- qwen-source: .* -->\r?$/gm,'').trim();
   const criteria = [...new Set(stripped.match(/\bAC\d+\b/g)??[])];
@@ -63,6 +66,43 @@ const list=items=>({type:'array',items});
 export const object=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 export const schema=object({tasks:list(object({title:str,criteria:list(str),files:list(str),tests:list(str),
   dependsOn:list({type:'integer'}),done:str}))});
+
+// Only leading labels count. A reference such as "see AC3" is not coverage.
+function acceptanceIds(items) {
+  const ids=new Set();
+  for(const item of items) {
+    const labels=item.trim().match(/^AC\d+\b(?:[\s,\/]+AC\d+\b)*/i)?.[0];
+    for(const id of labels?.toUpperCase().match(/AC\d+/g)??[]) ids.add(id);
+  }
+  return ids;
+}
+
+function missingCriteria(tasks,required) {
+  const covered=acceptanceIds(tasks.flatMap(t=>t.criteria));
+  return required.filter(id=>!covered.has(id));
+}
+
+// Only recover a concrete numbered check within an already validated test scope.
+// The new item still has to be implemented, tested and reviewed like every other task.
+function recoverCheck(tasks,missing,info,isTest) {
+  if(missing.length!==1 || tasks.length>=16 || !info.story) return;
+  const [id]=missing;
+  const definitions=info.story.split(/\r?\n/).map(line=>
+    line.match(/^\s*(?:\d+[.)]|[-*])\s+(AC\d+)\b[:.\s-]+(.+)$/i))
+    .filter(match=>match?.[1].toUpperCase()===id);
+  if(definitions.length!==1) return;
+  const requirement=definitions[0][2].trim();
+  if(!requirement || requirement.length>350 || /\b(?:api|database|server|manual)\b/i.test(requirement)) return;
+  const tests=[...new Set(tasks.flatMap(t=>t.tests))];
+  const code=[...new Set(tasks.flatMap(t=>t.files).filter(f=>!isTest(f)&&!f.startsWith('docs/')))];
+  if(!tests.length || !code.length || tests.length+code.length>6) return;
+  tasks.push({
+    title:'Verify '+id+' — '+requirement,
+    criteria:[id],files:[...code,...tests],tests,
+    dependsOn:tasks.map((_,i)=>i+1),
+    done:'Verify with regression assertions. Change source only for demonstrated gaps. '+requirement
+  });
+}
 
 // Recover omitted metadata from the story before applying the strict manifest checks.
 // Never turn a proposed path or shell command into a newly permitted test.
@@ -117,7 +157,21 @@ export function prepareQueue(raw,info,isTest) {
     mapped.set(n,tasks.length);
   }
   if(!tasks.length) queueError('all work requires manual verification.');
-  const criteria=info.criteria.filter(id=>!manual.some(item=>item.criteria.some(c=>c===id||c.startsWith(id+':'))));
+  // Reading shared source is a prerequisite, not a separate patch. Only fold
+  // the leading inspection when the dependent task already owns its full scope.
+  const [inspection,implementation]=tasks;
+  if(implementation && /^read current\b/i.test(inspection.title) &&
+      inspection.inferred && implementation.dependsOn.includes(1) &&
+      inspection.files.every(file=>implementation.files.includes(file)) &&
+      inspection.tests.every(file=>implementation.tests.includes(file))) {
+    implementation.criteria=[...new Set([...inspection.criteria,...implementation.criteria])];
+    tasks.shift();
+    for (const [index,t] of tasks.entries()) {
+      t.dependsOn=index===0?[]:[...new Set(t.dependsOn.map(n=>Math.max(1,n-1)))];
+    }
+  }
+  const criteria=missingCriteria(manual,info.criteria);
+  if(!manual.length) recoverCheck(tasks,missingCriteria(tasks,criteria),info,isTest);
   return {tasks:manifest({tasks},{...info,criteria},isTest),manual};
 }
 export function manifest(raw,info,isTest) {
@@ -134,6 +188,7 @@ export function manifest(raw,info,isTest) {
     return {id:'T'+String(i+1).padStart(2,'0'),title:t.title,criteria:t.criteria,files:[...new Set(t.files)],
       tests:[...new Set(t.tests)],dependsOn:t.dependsOn,done:t.done,budget:budget('implement')};
   });
-  if (info.criteria.some(ac=>!tasks.some(t=>t.criteria.includes(ac)))) throw new Error('Missing acceptance ID in decomposition.');
+  const missing=missingCriteria(tasks,info.criteria);
+  if (missing.length) throw new Error('Missing acceptance ID in decomposition: '+missing.join(', ')+'. Assign each missing ID explicitly to a task with matching scope.');
   return tasks;
 }

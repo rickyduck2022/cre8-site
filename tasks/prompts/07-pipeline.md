@@ -59,6 +59,7 @@ The banner uses the Markdown title and the first “As a…” paragraph, fallin
 | --- | --- |
 | pnpm.cmd run qwen:doctor | Inspect Node, pnpm, Git, required files and installed local models |
 | pnpm.cmd run qwen:benchmark | Measure initial and warm requests sequentially, saving tasks/runs/benchmark.json |
+| pnpm.cmd run qwen:preflight STORY-4.3 | Check story links, model availability, build and focused tests without generating a response |
 | pnpm.cmd run qwen:split STORY-2.2-A | Save a plan and validated task queue without applying patches |
 | pnpm.cmd run qwen:run STORY-2.2-A | Execute the queue through isolated verification and pending lessons |
 | pnpm.cmd run qwen:resume STORY-2.2-A | Rebuild isolation and replay unchanged checkpoints |
@@ -80,11 +81,17 @@ Review the story and trust the linked code before running. A Git worktree isolat
 
 Use Node 22 and pnpm 9.15.4. The isolated worktree needs an existing offline pnpm cache. Dependency preparation runs offline with a frozen lockfile and install scripts disabled. The runner never links the original node_modules. Verification uses fixed commands, ordered builds of tokens, UI, web and admin for shared changes, then focused Vitest files and Git whitespace checks. Web-only changes build web first. Docs-only tasks use the Git check. No model-supplied shell commands are executed.
 
-The temporary worktree starts from HEAD plus tracked edits in web/src, UI/src, tokens/src and docs. Other uncommitted configuration changes are outside this baseline. Untracked source in those areas blocks a run. The pipeline never applies patches to your original checkout, commits, deploys or changes Jira.
+The disposable checkout starts at HEAD plus tracked edits to files linked by the story. Other local changes stay outside the checkout. Untracked files are counted and excluded. A missing or untracked linked file blocks the run. When Git cannot write worktree metadata, the runner uses a temporary repository that reads the existing Git objects. Only an explicit apply command can change the original source.
+
+Run `node scripts\qwen.mjs preflight STORY-4.3` if PowerShell blocks scripts. This saves a separate preflight/baseline.json and preserves any existing checkpoint. The pipeline also checks the starting build and tests before planning. A failing baseline stops generation. Fix the environment or existing failure first. Resume reuses passing baseline evidence for unchanged inputs. Verify forces fresh checks.
+
+QWEN_IDLE_TIMEOUT_MS sets the Ollama inactivity limit (default 1800000 ms). Streaming activity resets the timer. QWEN_CHECK_TIMEOUT_MS sets the limit per pnpm command (default 600000 ms). Both accept positive whole milliseconds.
 
 ## Checkpoints and failures
 
-Open the directory printed by status. Each input version has its own folder in tasks/runs. Responses are reused only for identical request content within the same run version. Baseline changes, story changes, rules, approved lessons, configuration and feedback can select a different version. Keep the same inputs when recovering an interrupted task.
+Open the directory printed by status. Each input version has its own folder in tasks/runs. Task proposals and reviews can be reused across run versions when the request, task, scoped file contents and model settings match. Checks still run against the new baseline. A repeated read triggers an edits-only request. Oversized multi-file proposals can retry one file at a time before combined validation.
+
+A blocked task rolls back in the isolated checkout. Later tasks that depend on the blocked task or use its files are deferred. Independent tasks may finish. Status lists blocked and deferred task IDs. Any unresolved failure prevents approval. Resume after addressing the reported issue. Apply requires the exact patch from a successful review run. Baseline changes, story changes, rules, approved lessons, configuration and feedback can select a different version. Keep the same inputs when recovering an interrupted task.
 
 - state.json, context.json, plan.md and manifest.json describe execution.
 - T01 and subsequent folders contain the candidate patch, per-attempt checks, review and completion state.

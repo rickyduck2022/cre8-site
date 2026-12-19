@@ -9,6 +9,7 @@ const scope = vi.hoisted(() => ({
   approved: false, dubs: [] as Dub[], packs: [] as DubPack[], library: [] as LibraryDownload[],
   likes: new Set<string>(), feed: vi.fn(), search: vi.fn(),
   circleEnabled: false, respondCircle: vi.fn().mockResolvedValue(true),
+  canUpload: true, unread: 0,
 }));
 beforeAll(() => {
   HTMLDialogElement.prototype.show = function () { this.open = true; };
@@ -18,7 +19,9 @@ beforeAll(() => {
 
 vi.mock("../../../apps/web/src/hooks/useCommunity", () => ({
   useCommunity: () => ({
-    loading: false, unreadCount: 0, notifications: [], activeNotifications: [],
+    loading: false, unreadCount: scope.unread, notifications: [], activeNotifications: [],
+    refreshAccount: vi.fn(async () => undefined),
+    notify: vi.fn(),
     markConversationRead: vi.fn(),
     addDub: upload.addDub,
     chatConnectionStatus: "connected",
@@ -30,7 +33,7 @@ vi.mock("../../../apps/web/src/hooks/useCommunity", () => ({
     } : undefined,
     state: {
       member: { id: "me", username: "me", displayName: "Me", genre: "Jungle", aListApproved: scope.approved },
-      account: { email: "me@example.test", pendingEmail: null, emailVerified: true, isArtist: true, canUpload: true, canOptOut: true },
+      account: { email: "me@example.test", pendingEmail: null, emailVerified: true, isArtist: true, canUpload: scope.canUpload, canOptOut: true },
       dubs: scope.dubs, packs: scope.packs, library: scope.library, nowPlayingId: null, sharedDubIds: new Set(), likedDubIds: scope.likes,
       buddies: [{ id: "friend", username: "amber", displayName: "Amber" }],
       suggestedMembers: [], conversations: [],
@@ -47,7 +50,13 @@ vi.mock("@craft/ui", async (importOriginal) => {
     DashboardTemplate: ({ header, navigation, footer, community, contentOverlay, children }: { header: ReactNode; navigation: ReactNode; footer: ReactNode; community: ReactNode; contentOverlay: ReactNode; children: ReactNode }) => <main>{header}{navigation}<div className="dashboard-template__content-overlay">{contentOverlay}</div>{community}{children}{scope.circleEnabled && footer}</main>,
     LatestDubsTemplate: ({ onOpenProfile, ...props }: ComponentProps<typeof actual.LatestDubsTemplate>) => {
       scope.feed(props);
-      return <button onClick={() => onOpenProfile("amber")}>Open Amber</button>;
+      return <>
+        <h1>{props.feedName ?? "Dub Vault"}</h1>
+        {props.onUpload && <button data-action-domain={props.mediaKind === "vocal" ? "vocal" : "dub"} onClick={props.onUpload}>
+          {props.mediaKind === "vocal" ? "Upload vocals" : "Upload a dub"}
+        </button>}
+        <button onClick={() => onOpenProfile("amber")}>Open Amber</button>
+      </>;
     },
     ProfileTemplate: ({ profile, onMessage }: { profile: { username: string }; onMessage: () => void }) => <div>Profile: {profile.username}<button onClick={onMessage}>Message Amber</button></div>,
     MessengerTemplate: ({ initialBuddyId }: { initialBuddyId: string }) => <div>Conversation: {initialBuddyId}</div>,
@@ -62,7 +71,8 @@ it("offers a contextual My Dubs shortcut after publishing without changing the f
   upload.addDub.mockResolvedValue({ id: "new", title: "New Dub", distribution: "worldwide" });
   window.history.replaceState(null, "", "/#dubs");
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Upload", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "+ Upload", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Dubs", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Publish test dub" }));
   expect(await screen.findByRole("region", { name: "Published dub" })).toHaveTextContent("New Dub");
   expect(window.location.hash).toBe("#dubs");
@@ -79,6 +89,7 @@ afterEach(() => {
   upload.distribution = "worldwide";
   scope.feed.mockClear(); scope.search.mockClear();
   scope.circleEnabled = false; scope.respondCircle.mockClear();
+  scope.canUpload = true; scope.unread = 0;
 });
 
 it("opens the shared Your Circle page through mobile More with media menus and Stems in the primary bar", async () => {
@@ -210,7 +221,8 @@ it("keeps Dubs and Vocals in navigation and links directly to the private Stems/
   expect(stems).toHaveTextContent("STEMS/PRESETS");
   expect(stems).toHaveClass("navigation__section-toggle", "button--audio-muted", "media-kind--stems-presets");
   const messenger = within(groups[3]).getByRole("link", { name: "Messenger" });
-  expect(messenger).toHaveClass("navigation__item--primary");
+  expect(groups[3]).toHaveTextContent("Communication");
+  expect(messenger).not.toHaveClass("navigation__item--primary");
   expect(messenger).toHaveTextContent("MESSENGER");
   expect(groups[2].nextElementSibling).toBe(groups[3]);
   expect(within(groups[4]).queryByRole("link", { name: "Messenger" })).not.toBeInTheDocument();
@@ -229,7 +241,7 @@ it("keeps Dubs and Vocals in navigation and links directly to the private Stems/
   expect(stems).not.toHaveAttribute("aria-current");
 });
 
-it("distinguishes navigation destinations from media menus and upload actions by icon shape", () => {
+it("distinguishes navigation destinations from media menus by icon shape", () => {
   window.history.replaceState(null, "", "/#dubs");
   const { container } = render(<App />);
   const groups = [...container.querySelectorAll(".navigation > .navigation__sections > .navigation__section")];
@@ -237,7 +249,7 @@ it("distinguishes navigation destinations from media menus and upload actions by
     .map((element) => ["d", "cx", "cy", "r", "x", "y", "width", "height"].map((attribute) => element.getAttribute(attribute) ?? "").join(","))
     .join(";");
   for (const group of groups.slice(0, 2)) {
-    const controls = [...group.querySelectorAll("a"), group.querySelector(".navigation__section-toggle"), group.querySelector(".navigation__action")];
+    const controls = [...group.querySelectorAll("a"), group.querySelector(".navigation__section-toggle")];
     expect(controls).not.toContain(null);
     const shapes = controls.filter((control): control is Element => control !== null).map(shape);
     expect(shapes.every(Boolean)).toBe(true);
@@ -254,17 +266,59 @@ it("keeps the old collaboration bookmark working", () => {
   expect(screen.getByRole("heading", { name: "Stems/Presets", level: 1 })).toBeVisible();
 });
 
-it.each([["dubs", "Dubs", "dub"], ["vocals", "Vocals", "vocal"]])("opens the contextual upload from #%s", (route, group, kind) => {
+it.each([["dubs", "Upload a dub", "dub"], ["vocals", "Upload vocals", "vocal"]])("opens the contextual upload beside the #%s heading, not in the sidebar", (route, label, kind) => {
   window.history.replaceState(null, "", `/#${route}`);
   render(<App />);
   const nav = screen.getByRole("navigation", { name: "Main navigation" });
-  const button = within(nav).getByRole("button", { name: `Upload ${kind}` });
-  expect(button).toHaveClass("button--primary");
-  expect(button).toHaveAttribute("data-action-domain", "general");
-  expect(button.parentElement?.lastElementChild).toBe(button);
-  expect(within(nav).getByRole("button", { name: `${group} menu` })).toHaveAttribute("aria-expanded", "true");
+  expect(within(nav).queryByRole("button", { name: /Upload (a dub|vocals|dub|vocal)/ })).not.toBeInTheDocument();
+  const button = screen.getByRole("button", { name: label });
+  expect(button).toHaveAttribute("data-action-domain", kind);
+  expect(nav).not.toContainElement(button);
   fireEvent.click(button);
   expect(screen.getByRole("combobox", { name: "Media type" })).toHaveValue(kind);
+});
+
+it("shows the three-option picker from the global header and returns focus on Escape", () => {
+  window.history.replaceState(null, "", "/#messenger");
+  render(<App />);
+  const trigger = screen.getByRole("button", { name: "+ Upload", exact: true });
+  expect(trigger).toHaveClass("button--secondary");
+  trigger.focus();
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole("dialog", { name: "Upload" });
+  for (const [name, domain] of [["Dubs", "dub"], ["Vocals", "vocal"], ["Stems/Presets", "stems-presets"]] as const) {
+    expect(within(dialog).getByRole("button", { name })).toHaveAttribute("data-action-domain", domain);
+  }
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Upload" })).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+  expect(screen.queryByRole("combobox", { name: "Media type" })).not.toBeInTheDocument();
+  fireEvent.click(trigger);
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Upload" })).getByRole("button", { name: "Vocals" }));
+  expect(screen.getByRole("combobox", { name: "Media type" })).toHaveValue("vocal");
+});
+
+it("hides page upload controls and the editor for accounts without upload access", () => {
+  scope.canUpload = false;
+  window.history.replaceState(null, "", "/#dubs");
+  render(<App />);
+  expect(screen.queryByRole("button", { name: "Upload a dub" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "+ Upload", exact: true }));
+  expect(screen.queryByRole("dialog", { name: "Upload" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "Media type" })).not.toBeInTheDocument();
+});
+
+it("groups Messenger under Communication with an unread badge only when positive", () => {
+  scope.unread = 2;
+  window.history.replaceState(null, "", "/#dubs");
+  const { container } = render(<App />);
+  const groups = [...container.querySelectorAll(".navigation > .navigation__sections > .navigation__section")];
+  const communication = groups.find((group) => group.textContent?.includes("Communication"));
+  expect(communication).toBeDefined();
+  const messenger = within(communication as HTMLElement).getByRole("link", { name: /Messenger/ });
+  expect(messenger).not.toHaveClass("navigation__item--primary");
+  expect(messenger).toHaveTextContent("2");
+  expect(container.querySelectorAll('a[href="#messenger"]')).toHaveLength(1);
 });
 
 it.each(["alist", "alist-dubs", "alist-stems-presets", "alist-vocals"])("shows approval guidance, not a feed, for unapproved #%s", (route) => {
@@ -351,7 +405,8 @@ it("returns a non-A-List artist to their uploads after publishing to A-List", as
   upload.addDub.mockResolvedValue({ id: "exclusive", title: "New Dub", distribution: "alist" });
   window.history.replaceState(null, "", "/#dubs");
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Upload" }));
+  fireEvent.click(screen.getByRole("button", { name: "+ Upload" }));
+  fireEvent.click(screen.getByRole("button", { name: "Dubs", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Publish test dub" }));
   await waitFor(() => expect(window.location.hash).toBe("#my-dubs"));
   expect(screen.queryByRole("region", { name: "A List access" })).not.toBeInTheDocument();

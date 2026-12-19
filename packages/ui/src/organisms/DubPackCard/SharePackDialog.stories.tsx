@@ -17,6 +17,7 @@ const meta = {
     ],
     onClose: () => undefined,
     onSend: async () => true,
+    onShared: () => undefined,
   },
 } satisfies Meta<typeof SharePackDialog>;
 export default meta;

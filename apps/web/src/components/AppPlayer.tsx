@@ -64,6 +64,7 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
         <PlayerView fullscreen={layout.isFullscreen} onMinimize={() => layout.selectPosition("minimized")}>
         <AudioPlayer
           {...playback}
+          showVolume
           onClose={undefined}
           className={`app-player${layout.desktop ? " app-player--desktop-full" : ""}${layout.collapsed ? " app-player--collapsed" : ""}${mobileEdgeDock ? " app-player--edge-collapsed" : ""}`}
           colorVariant="controller"

@@ -6,6 +6,7 @@
   "scripts": {
     "qwen:run": "node scripts/qwen.mjs run",
     "qwen:resume": "node scripts/qwen.mjs resume",
+    "qwen:preflight": "node scripts/qwen.mjs preflight",
     "qwen:split": "node scripts/qwen.mjs split",
     "qwen:review": "node scripts/qwen.mjs review",
     "qwen:fix": "node scripts/qwen.mjs fix",

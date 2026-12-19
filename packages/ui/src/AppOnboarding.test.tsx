@@ -394,7 +394,8 @@ it("closes only a clean tutorial-opened upload when moving on to pack browsing",
 });
 it("never auto-closes a pre-existing user-opened upload", async () => {
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Upload" }));
+  fireEvent.click(screen.getByRole("button", { name: "+ Upload" }));
+  fireEvent.click(screen.getByRole("button", { name: "Dubs", exact: true }));
   expect(await screen.findByRole("dialog", { name: "Upload" })).toBeVisible();
   await help();
   fireEvent.click(screen.getByRole("button", { name: "Start Upload and organise" }));

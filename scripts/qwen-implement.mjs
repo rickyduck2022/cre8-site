@@ -94,15 +94,17 @@ export function makePatch(root, snapshots, edits) {
   for (const { file, before, after } of edits) {
     const source = snapshots.get(file);
     if (!source || typeof before !== 'string' || typeof after !== 'string' || !before.trim() ||
-        !source.shown.some(snippet => snippet.includes(normalize(before))))
+        !source.shown.some(snippet => normalize(snippet).includes(normalize(before))))
       throw new Error('Replacement needs an exact, previously shown anchor in ' + file);
     const original = normalize(source.raw);
     const anchor = normalize(before);
+    if (anchor === normalize(after)) continue;
     const start = original.indexOf(anchor);
     if (start < 0 || start !== original.lastIndexOf(anchor)) throw new Error('Ambiguous replacement in ' + file);
     if (!grouped.has(file)) grouped.set(file, []);
     grouped.get(file).push({ start, end: start + anchor.length, replacement: normalize(after) });
   }
+  if (!grouped.size) throw new Error('No effective patch. All edits had identical before and after text. Return changed text or report SATISFIED with evidence if no change is needed.');
   const temp = mkdtempSync(join(tmpdir(), 'qwen-diff-'));
   try {
     for (const [file, replacements] of grouped) {
@@ -122,9 +124,12 @@ export function makePatch(root, snapshots, edits) {
         writeFileSync(target, value);
       }
     }
-    const diff = spawnSync('git', ['diff', '--no-index', '--no-prefix', '--no-color', '--no-ext-diff', '--', 'a', 'b'],
+    // Both temporary sides already use LF. Leave the working repository's settings intact.
+    const diff = spawnSync('git', ['-c', 'core.autocrlf=false', 'diff', '--no-index', '--no-prefix', '--no-color', '--no-ext-diff', '--', 'a', 'b'],
       { cwd: temp, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
-    if (diff.status !== 1 || !diff.stdout) throw new Error(diff.stderr || 'No effective changes.');
+    if (diff.error) throw diff.error;
+    if (diff.status === 0) throw new Error('No effective patch. The proposed edits cancel each other out.');
+    if (diff.status !== 1 || !diff.stdout) throw new Error('Git diff failed while building the patch: '+(diff.stderr.trim() || 'exit '+diff.status));
     execFileSync('git', ['apply', '--check', '--whitespace=error', '-'], { cwd: root, input: diff.stdout, stdio: 'pipe' });
     return diff.stdout;
   } finally {

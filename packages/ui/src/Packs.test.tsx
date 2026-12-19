@@ -30,6 +30,15 @@ const pack: Pack = {
 const artists = [{ id: "artist", name: "Amber" }];
 const editorProps = { pack, dubs: [dub], artists, onSaved: vi.fn(), onClose: vi.fn(), onCommunityChange: vi.fn().mockResolvedValue(undefined) };
 const playback = { nowPlayingId: null, isPlaying: false, currentTime: 0, duration: 0, volume: 0.7, playbackError: null };
+it("omits volume controls on an active standalone pack", () => {
+  render(<PackView standalone showPlayer pack={{ ...pack, status: "published" }} authenticated owner
+    playback={{ ...playback, nowPlayingId: dub.id, isPlaying: true }}
+    onPlay={vi.fn()} onPlayAll={vi.fn()} onSeek={vi.fn()} onVolume={vi.fn()}
+    onDownloadDub={vi.fn()} onRefresh={vi.fn()} />);
+  expect(screen.getAllByRole("button", { name: "Pause" }).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("slider", { name: "Volume" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^(Mute|Unmute)$/ })).not.toBeInTheDocument();
+});
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
@@ -825,10 +834,11 @@ describe("Pack viewing and discovery", () => {
     mocks.request.mockResolvedValue({ pack: privatePack });
     render(<PackView {...props} pack={privatePack} buddies={[buddy]} />);
     fireEvent.click(screen.getByRole("button", { name: "Share pack" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "New Friend @new" }));
-    const send = screen.getByRole("button", { name: "Share with selected friends" });
+    fireEvent.click(screen.getByRole("button", { name: "Share with friends" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /New Friend/ }));
+    const send = screen.getByRole("button", { name: "Send pack" });
     expect(send).toBeDisabled();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Grant selected friends access to all files currently in this pack." }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Grant selected friends access to all current files in this private pack/ }));
     fireEvent.click(send);
     await waitFor(() => expect(mocks.request).toHaveBeenCalledWith("/api/conversations/new/messages", "POST", {
       text: "Shared a Dub Pack: Night sessions", packId: "pack", confirmPackAccess: true,

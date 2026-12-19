@@ -1,8 +1,43 @@
+/* Canonical scroll container: one element owns scrolling per region. */
 .scroll-viewport {
   min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scroll-padding-block: var(--spacing-2, 0.5rem);
   scrollbar-gutter: stable;
+}
+
+.scroll-viewport[data-axis="x"] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-padding-inline: var(--spacing-2, 0.5rem);
+  scrollbar-gutter: auto;
+}
+
+.scroll-viewport[data-axis="both"] {
+  overflow: auto;
+}
+
+.scroll-viewport[data-contained="true"] {
+  overscroll-behavior: contain;
+}
+
+.scroll-viewport[data-axis="x"][data-contained="true"] {
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scroll-viewport[data-smooth="true"] {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-viewport {
+    scroll-behavior: auto;
+  }
 }
 
 .scroll-trigger {

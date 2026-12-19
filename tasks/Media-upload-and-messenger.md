@@ -32,7 +32,13 @@ Place a **Communication** group below the three media destinations in the deskto
 
 In direct and group conversations, **Send** is the orange primary action. **Share media** is a secondary action that opens the existing media menu for the current conversation. Opening or cancelling it preserves the message draft and sends nothing. Preserve current recipient, permissions, pending, archived and retry behaviour. Verify that sending a message still submits exactly once.
 
-### AC5 — Accessible, responsive controls
+#### Messenger picker placement and active colour
+
+- On desktop, open the media library picker above the right-hand end of the composer, aligned with its right inset. Keep it inside the thread at narrow widths and short heights. Scroll results inside the picker. Keep the composer visible and the message list stationary. Leave the initial three-option menu and the mobile modal in their existing layouts.
+- Keep **Share media** neutral when closed or choosing a category. Once the library opens, give the trigger a muted background and subtle border using the selected category's existing accent. Use cyan for Dubs, violet for Vocals and green for Stems/Presets. Keep the same tint across singles, packs and searches. Keep the label legible, focus visible and Send orange. Leave the individual Share buttons unchanged.
+- Clear the tint on dismissal, successful sharing or conversation change. Opening a different category must immediately use its colour. Preserve draft text, keyboard dismissal and focus return. Verify that cancelling sends nothing.
+
+### AC5 - Accessible, responsive controls
 
 Check Simple and Explorer modes, supported themes, desktop, 320px and 390px widths, and short screens. Allow the page action to wrap directly below its heading. Keep labels readable, actions reachable and focus visible without horizontal scrolling. Support keyboard activation, Escape dismissal and focus return. Verify contrast and touch targets. Labels and icons must identify media without relying on colour.
 
@@ -63,7 +69,9 @@ Use [the development workflow](prompts/01-development.md). Inspect these symbols
 <!-- qwen-source: apps/web/src/app/App.tsx <SharedWithMeTemplate -->
 <!-- qwen-source: packages/ui/src/templates/SharedWithMeTemplate/SharedWithMeTemplate.tsx <h1 id="stems-title" -->
 <!-- qwen-source: packages/ui/src/organisms/AppHeader/AppHeader.tsx onClick={onCreate} -->
-<!-- qwen-source: apps/web/src/app/App.tsx onCreate={() => headerUploadKind -->
+<!-- qwen-source: apps/web/src/app/App.tsx onCreate={() => { -->
+<!-- qwen-source: packages/ui/src/templates/CommunityPageTemplates.css .chat-composer-section__popover { -->
+<!-- qwen-source: packages/ui/src/molecules/ActionMenu/ActionMenu.tsx <Button actionDomain={actionDomain} -->
 <!-- qwen-source: packages/ui/src/templates/MessengerTemplate/MessengerTemplate.tsx actions={<ActionMenu -->
 <!-- qwen-source: packages/ui/src/molecules/ChatComposer/ChatComposer.tsx aria-label="Send message" -->
 
@@ -73,6 +81,23 @@ Use [the development workflow](prompts/01-development.md). Inspect these symbols
 | Upload flow | In the same file trace `uploadChooser`, `openSingleUpload`, `openPackJourney`, `openStemUpload` and the existing upload tutorial events. Reuse editor guards. Verify which component renders each page title. |
 | Theme | [Button](../packages/ui/src/atoms/Button/Button.tsx), [media palette](../packages/ui/src/foundations/MediaPalette.css) and [semantic tokens](../packages/tokens/src/theme.css). Check existing action domains before adding styles. |
 | Messenger | [MessengerTemplate](../packages/ui/src/templates/MessengerTemplate/MessengerTemplate.tsx) supplies the Share menu through the actions prop. [ChatComposer](../packages/ui/src/molecules/ChatComposer/ChatComposer.tsx) owns Send. Preserve the accessible name “Send message”. |
+
+## Implementation tasks
+
+Keep each change with its focused regression tests. Read only the linked files needed for the current task. Check existing behaviour first and retain controls that already meet the criteria.
+
+| Task | Work and completion check | Evidence |
+| --- | --- | --- |
+| 1. Page uploads | AC1, AC5, AC6. Wire the three headings to the existing guarded editors. Remove sidebar upload shortcuts. Verify the heading action opens the right editor after switching pages and is unavailable without upload access. | AppNavigation, [Dubs and Vocals tests](../packages/ui/src/templates/LatestDubsTemplate/LatestDubsTemplate.test.tsx), [private Stems/Presets tests](../packages/ui/src/templates/SharedWithMeTemplate/SharedWithMeTemplate.test.tsx). Check [heading layout](../packages/ui/src/templates/LatestDubsTemplate/LatestDubsTemplate.css). |
+| 2. Global picker | AC2, AC5, AC6. Reuse the flows from task 1. Test all three choices from a media page and Messenger. Verify Escape returns focus and preserves unsaved work. | AppHeader and AppNavigation tests. |
+| 3. Communication navigation | AC3, AC5, AC6. Group Messenger once below media. Exercise unread counts of zero and two, active navigation, and opening an existing thread on desktop and mobile. | AppNavigation and MobileNavigation tests. Inspect [mobile navigation](../packages/ui/src/organisms/MobileNavigation/MobileNavigation.tsx). |
+| 4a. Position the library | AC4, AC5, AC6. Replace the left offset on the desktop popover with a right inset in [composer styles](../packages/ui/src/templates/CommunityPageTemplates.css). Constrain width to the thread. Check desktop, narrow panes, short screens and mobile modal behaviour. | MessengerTemplate tests and manual layout checks. |
+| 4b. Tint the trigger | AC4, AC5, AC6. Drive the muted trigger treatment from `isShareMenuOpen` and `shareCategory` in MessengerTemplate. The [ActionMenu](../packages/ui/src/molecules/ActionMenu/ActionMenu.tsx) dropdown closes before the library opens. Keep its menu semantics intact. Scope [styles](../packages/ui/src/molecules/ActionMenu/ActionMenu.css) to this trigger. | Extend MessengerTemplate and [ActionMenu tests](../packages/ui/src/molecules/ActionMenu/ActionMenu.test.tsx) for all categories, dismissal, successful sharing and thread changes. Check unrelated menus remain neutral. |
+| 5. Final checks and docs | AC5, AC6. After tasks 1-4, document the entry points and the difference between publishing and private sharing in [product systems](../docs/developer/product-systems.md). Record the automated results and outstanding visual checks separately. | Run the linked suites. Record mode, viewport, theme and observed result for each manual check. |
+
+<!-- qwen-source: apps/web/src/app/App.tsx function createNavigationSections( -->
+<!-- qwen-source: apps/web/src/app/App.tsx {uploadChooser && <fieldset -->
+<!-- qwen-source: apps/web/src/app/App.tsx onUploadStems={sharedMediaKind -->
 
 ## Verification
 

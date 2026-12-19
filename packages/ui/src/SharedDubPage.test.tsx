@@ -103,8 +103,8 @@ describe("external dub sharing", () => {
     vi.spyOn(waveform, "getBoundingClientRect").mockReturnValue({ left: 0, width: 100 } as DOMRect);
     fireEvent.click(waveform, { clientX: 50 });
     expect(FakeAudio.latest.currentTime).toBe(90);
-    fireEvent.change(screen.getByRole("slider", { name: "Volume" }), { target: { value: "30" } });
-    expect(FakeAudio.latest.volume).toBe(0.3);
+    expect(screen.queryByRole("slider", { name: "Volume" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Mute|Unmute)$/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     expect(FakeAudio.latest.paused).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);

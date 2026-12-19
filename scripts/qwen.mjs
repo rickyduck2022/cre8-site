@@ -92,19 +92,21 @@ function buildPrompt(name) {
   ].join('\n');
 }
 
+import { timeoutMs } from './qwen-workspace.mjs';
 // CPU prompt processing can exceed fetch's default five-minute header timeout.
 function local(endpoint, body) {
   return new Promise((resolve, reject) => {
     const req = request(api + endpoint, {
       method: body ? 'POST' : 'GET',
       headers: body ? { 'Content-Type': 'application/json' } : {},
-      signal: AbortSignal.any([cancellation.signal, AbortSignal.timeout(body ? 1800000 : 5000)])
+      signal: body ? cancellation.signal : AbortSignal.any([cancellation.signal,AbortSignal.timeout(5000)])
     }, response => {
       if (response.statusCode !== 200) {
         response.resume();
         reject(new Error('Ollama HTTP ' + response.statusCode + ' on ' + endpoint));
       } else resolve(response);
     });
+    if (body) req.setTimeout(timeoutMs('QWEN_IDLE_TIMEOUT_MS',1800000),()=>req.destroy(new Error('Ollama idle timeout')));
     req.on('error', reject);
     req.end(body && JSON.stringify(body));
   });
@@ -124,7 +126,7 @@ async function main([command, story, ...args]) {
   if (diagnostic && story) args.unshift(story);
   if (diagnostic) story=command;
   const name = story?.replace(/^(?:\.[\\/])?tasks[\\/]/, '').replace(/\.md$/i, '');
-  const running = ['run','resume','split','review','verify','fix','proposal','apply'].includes(command);
+  const running = ['run','resume','preflight','split','review','verify','fix','proposal','apply'].includes(command);
   if(command==='status') {
     if(name&&!/^[\w-][\w.-]*$/.test(name)) throw new Error('Invalid story name');
     return console.log(current(root,name)||'No work saved yet for this story.\nNext step: node scripts\\qwen.mjs run '+(name||'<STORY>'));
@@ -146,7 +148,7 @@ async function main([command, story, ...args]) {
   const learning = command === 'learn';
   let approve = false;
   if ((!diagnostic && !running && !learning && !revise && !implement && command !== 'plan') || !name || !/^[\w-][\w.-]*$/.test(name))
-    throw new Error('Usage: node scripts\\qwen.mjs run|resume|split|review|fix|verify|apply|proposal|plan|revise|implement|learn|doctor|benchmark|status STORY [--preview] [--model NAME] [--feedback TEXT] [--approve] [--resume] [--reviewer NAME]');
+    throw new Error('Usage: node scripts\\qwen.mjs run|resume|preflight|split|review|fix|verify|apply|proposal|plan|revise|implement|learn|doctor|benchmark|status STORY [--preview] [--model NAME] [--feedback TEXT] [--approve] [--resume] [--reviewer NAME]');
   let model = config.planner, preview = false, feedback;
   while (args.length) {
     const option = args.shift();

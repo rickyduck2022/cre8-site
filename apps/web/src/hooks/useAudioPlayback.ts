@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import type { Dub, TutorialActivity } from "@craft/ui";
 
 export interface PlaybackPosition {
@@ -77,6 +77,8 @@ export function useAudioPlayback(
   const trackGeneration = useRef(0);
   useEffect(() => () => {
     if (volumeFrame.current !== null) cancelAnimationFrame(volumeFrame.current);
+    volumeFrame.current = null;
+    pendingVolume.current = null;
   }, []);
   dubsRef.current = dubs;
   stateRef.current = playback;
@@ -279,8 +281,8 @@ export function useAudioPlayback(
 
   useEffect(() => {
     const audio = audioRef.current;
-    if (audio) { audio.volume = playback.volume; audio.loop = playback.repeat && !queue.current; }
-  }, [playback.repeat, playback.volume]);
+    if (audio) audio.loop = playback.repeat && !queue.current;
+  }, [playback.repeat]);
 
   useEffect(() => {
     const currentId = audioRef.current?.dataset.dubId;
@@ -344,22 +346,39 @@ export function useAudioPlayback(
       pendingProgress.current = safeProgress;
     }
   }
-  // Volume commits are frame-coalesced (STORY-4.3): the gain is written to
-  // the single audio element immediately, and rapid calls schedule one state
-  // update per animation frame carrying the final value. The volume effect
-  // below remains the safety net for outside state changes.
-  function setVolume(volume: number) {
-    const next = Math.max(0, Math.min(1, volume));
-    if (audioRef.current) audioRef.current.volume = next;
-    pendingVolume.current = next;
-    if (volumeFrame.current !== null) return;
-    volumeFrame.current = requestAnimationFrame(() => {
-      volumeFrame.current = null;
-      const final = pendingVolume.current;
-      pendingVolume.current = null;
-      if (final !== null) setPlayback((current) => ({ ...current, volume: final }));
-    });
-  }
+  // A drag previews the same native element and updates only volume controls.
+  // Normal calls (including release and keyboard input) commit on the next frame.
+  const setVolume = useMemo(() => {
+    const listeners = new Set<(value: number) => void>();
+    function previewVolume(value: number) {
+      if (!Number.isFinite(value)) return;
+      const next = Math.max(0, Math.min(1, value));
+      const audio = audioRef.current;
+      if (audio && audio.volume !== next) audio.volume = next;
+      if (pendingVolume.current === next) return;
+      pendingVolume.current = next;
+      listeners.forEach((listener) => listener(next));
+    }
+    function commit(value: number) {
+      if (!Number.isFinite(value)) return;
+      previewVolume(value);
+      if (volumeFrame.current !== null) return;
+      volumeFrame.current = requestAnimationFrame(() => {
+        volumeFrame.current = null;
+        const final = pendingVolume.current;
+        pendingVolume.current = null;
+        if (final !== null && final !== stateRef.current.volume) {
+          setPlayback((current) => ({ ...current, volume: final }));
+        }
+      });
+    }
+    function subscribeVolume(listener: (value: number) => void) {
+      listeners.add(listener);
+      listener(pendingVolume.current ?? stateRef.current.volume);
+      return () => { listeners.delete(listener); };
+    }
+    return Object.assign(commit, { previewVolume, subscribeVolume });
+  }, [setPlayback]);
   function setShuffle(shuffle: boolean) {
     visited.current = new Set(audioRef.current?.dataset.dubId ? [audioRef.current.dataset.dubId] : []);
     setPlayback((current) => ({ ...current, shuffle }));
@@ -393,6 +412,7 @@ export function useAudioPlayback(
     return available;
   }
   function closePlayer() {
+    const volume = pendingVolume.current ?? stateRef.current.volume;
     clearQueue();
     void persistPosition();
     trackGeneration.current++;
@@ -403,7 +423,7 @@ export function useAudioPlayback(
     pendingProgress.current = null;
     history.current = [];
     setPlayback((current) => ({
-      ...current, nowPlayingId: null, isPlaying: false, currentTime: 0,
+      ...current, volume, nowPlayingId: null, isPlaying: false, currentTime: 0,
       duration: 0, playbackError: null,
     }));
   }
@@ -429,6 +449,8 @@ export function useAudioPlayback(
     setAudibleContextId(null);
     setSelectedContext({ id: null, tracks: [] });
     setPackContexts({});
+    setVolume.previewVolume(initialPlaybackState.volume);
+    pendingVolume.current = null;
     setPlayback(initialPlaybackState);
   }
   function setWindowSettings(packId: string, settings: Partial<Pick<PlaybackState, "shuffle" | "repeat">>, tracks?: Dub[]) {
