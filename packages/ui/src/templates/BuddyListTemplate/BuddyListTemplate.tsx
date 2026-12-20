@@ -92,7 +92,7 @@ export function BuddyListTemplate({
           <h1>Friend List</h1>
           <p>Your friends, just like the good old days.</p>
         </div>
-        <Button
+        <Button social
           leadingIcon={<UserPlus />}
           onClick={() => document.getElementById("artist-lookup")?.focus()}
           size="small"
@@ -185,7 +185,7 @@ export function BuddyListTemplate({
               {buddy.presence}
             </Badge>
             <div className="buddy-row__actions">
-              <Button
+              <Button social
                 actionDomain="general"
                 aria-label={`Message ${buddy.displayName}`}
                 className="app-icon-button"
@@ -235,7 +235,7 @@ export function BuddyListTemplate({
           {suggestionPagination.items.map((suggestion) => (
               <article className="suggestion-card" key={suggestion.username}>
                 <ArtistCard name={suggestion.displayName} username={suggestion.username} avatarUrl={suggestion.avatarUrl} aListApproved={suggestion.aListApproved} detail={suggestion.genre} onOpenProfile={onSelectProfile} size="medium" action={
-                <Button
+                <Button social
                   aria-label={`Add ${suggestion.displayName}`}
                   leadingIcon={<UserPlus />}
                   onClick={() =>

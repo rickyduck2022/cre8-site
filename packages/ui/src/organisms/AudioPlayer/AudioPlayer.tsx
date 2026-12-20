@@ -263,6 +263,7 @@ export const AudioPlayer = forwardRef<HTMLElement, AudioPlayerProps>(function Au
         artwork={track.artwork}
         artworkContent={track.artworkContent}
         isPlaying={currentPlaying}
+        titleAction={track.titleAction}
         onArtistClick={track.onArtistClick}
         title={track.title}
         />
@@ -278,7 +279,7 @@ export const AudioPlayer = forwardRef<HTMLElement, AudioPlayerProps>(function Au
         repeat={repeat}
         shuffle={shuffle}
       />
-      
+      {volumeControls}
       <div className="audio-player__timeline">
         <span className="audio-player__time">{formatTime(currentTimeSeconds)}</span>
         <Waveform
@@ -301,7 +302,6 @@ export const AudioPlayer = forwardRef<HTMLElement, AudioPlayerProps>(function Au
             : track.duration ?? "00:00"}
         </span>
       </div>
-      {volumeControls}
       {endAction && (
         <div className="audio-player__end-action">{endAction}</div>
       )}

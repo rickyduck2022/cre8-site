@@ -102,7 +102,7 @@ export function TutorialFocus({ step, welcome = false, onUnavailableSpace }: { s
       }
       const guide = document.querySelector<HTMLElement>(".tutorial-guide:not(.tutorial-guide--collapsed)");
       const containers = targets.map((target) => target.closest(
-        ".navigation__section, .mobile-navigation, .vault-view-switch, .pack-tabs, .dub-search__query, .dub-search__panel-heading, .dub-search__tags, .dub-search__select, .dub-search__panel, .dub-search__dialog, .modal__header, .modal__footer, .floating-window__header, .upload-choices, .dub-upload-form, .pack-editor, .share-dub-dialog, .pack-share, .friend-lookup, .suggestion-card, .chat-compose, .conversation-link, .dub-card, .dub-pack-card, .audio-player, .floating-window, .window-layer__minimized-group, .modal, dialog[open], form, [role='group'], fieldset",
+        ".navigation__section, .mobile-navigation, .vault-view-switch, .pack-tabs, .dub-search__query, .dub-search__panel-heading, .dub-search__tags, .dub-search__select, .dub-search__panel, .dub-search__dialog, .modal__header, .modal__footer, .floating-window__header, .upload-picker, .dub-upload-form, .pack-editor, .share-dub-dialog, .pack-share, .friend-lookup, .suggestion-card, .chat-compose, .conversation-link, .dub-card, .dub-pack-card, .audio-player, .floating-window, .window-layer__minimized-group, .modal, dialog[open], form, [role='group'], fieldset",
       ) ?? target);
       const focusedElements = new Set<Element>([...related, ...containers]);
       const currentTargets = new Set<Element>([...focusedElements, ...(guide ? [guide] : [])]);

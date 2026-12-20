@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { ChevronDown } from "@craft/icons";
 import { Button } from "../../atoms/Button/Button";
 import { Avatar } from "../../atoms/Avatar/Avatar";
@@ -67,9 +67,22 @@ export function Navigation({
   variant = "sidebar",
   hideOnMobile = false,
 }: NavigationProps) {
+  const list = useRef<HTMLDivElement>(null);
   const activeSection = sections.find((section) => isCollapsible(section) && section.items.some((item) => item.label === activeItem))?.label ?? null;
   const [expandedSection, setExpandedSection] = useState<string | null>(defaultExpandedSection ?? activeSection);
   useEffect(() => { if (activeSection !== null) setExpandedSection(activeSection); }, [activeSection]);
+
+  const activeRowVisible = !activeSection || expandedSection === activeSection;
+  useEffect(() => {
+    const menu = list.current;
+    if (!menu || variant !== "sidebar" || !activeRowVisible) return;
+    const row = menu.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!row) return;
+    const bounds = menu.getBoundingClientRect();
+    const item = row.getBoundingClientRect();
+    if (item.top < bounds.top) menu.scrollTop += item.top - bounds.top;
+    else if (item.bottom > bounds.bottom) menu.scrollTop += item.bottom - bounds.bottom;
+  }, [activeItem, activeRowVisible, variant]);
 
   return (
     <nav
@@ -88,7 +101,7 @@ export function Navigation({
       <div className="navigation__brand vault-rack">
         <Brand logoSrc={logoSrc} descriptor={brandDescriptor} />
       </div>
-      <div className="navigation__sections">
+      <div ref={list} className="navigation__sections">
         {sections.map((section, sectionIndex) => (
           <NavigationSectionView
             domainActions={domainActions}

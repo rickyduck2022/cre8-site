@@ -60,6 +60,10 @@ export interface MessengerTemplateProps extends PackQueueControls {
   groupInvitations?: GroupInvitation[];
   onRespondGroupInvitation?: (invite: GroupInvitation, accept: boolean) => Promise<boolean>;
   onCreateGroup?: (buddyId?: string) => void;
+  currentUserId?: string;
+  onInviteGroup?: (groupId: string) => void;
+  sharePresence?: boolean;
+  onPresenceChange?: (visible: boolean) => Promise<void>;
   onGroupDetails?: (groupId: string) => void;
   buddies: Buddy[];
   conversations: Conversation[];
@@ -120,6 +124,7 @@ export function MessengerTemplate({
   groupInvitations = [],
   onRespondGroupInvitation,
   onCreateGroup,
+  currentUserId, onInviteGroup, sharePresence, onPresenceChange,
   onGroupDetails,
   buddies,
   conversations,
@@ -183,6 +188,7 @@ export function MessengerTemplate({
   const [listView, setListView] = useState<"friends" | "conversations">(defaultBuddyId ? "conversations" : "friends");
   const navigationRef = useRef({ initialBuddyId, navigationKey });
   const listsRef = useRef<HTMLDivElement>(null);
+  const pendingSelection = useRef<string | null>(null);
   const returnTargetRef = useRef<HTMLButtonElement | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -241,7 +247,12 @@ export function MessengerTemplate({
     navigationRef.current = { initialBuddyId, navigationKey };
     setSelectedBuddyId(defaultBuddyId);
     setMobileThreadOpen(Boolean(defaultBuddyId));
-    if (defaultBuddyId) setListView("conversations");
+    // A route update from our own row must retain its tab and focus target.
+    if (pendingSelection.current !== initialBuddyId) {
+      returnTargetRef.current = null;
+      if (defaultBuddyId) setListView("conversations");
+    }
+    pendingSelection.current = null;
     const frame = requestAnimationFrame(() => conversationProfileRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [initialBuddyId, navigationKey, defaultBuddyId]);
@@ -350,6 +361,7 @@ export function MessengerTemplate({
   }
 
   function selectConversation(buddyId: string, trigger: HTMLButtonElement, source: "friends" | "conversations") {
+    pendingSelection.current = buddyId;
     returnTargetRef.current = trigger;
     setListView(source);
     setSelectedBuddyId(buddyId);
@@ -362,8 +374,10 @@ export function MessengerTemplate({
     setMobileThreadOpen(false);
     requestAnimationFrame(() => {
       const target = returnTargetRef.current;
-      if (target?.isConnected && target.getClientRects().length > 0) target.focus({ preventScroll: true });
-      else listsRef.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+      if (target?.isConnected && target.getClientRects().length > 0) {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "nearest" });
+      } else listsRef.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
     });
   }
 
@@ -396,7 +410,16 @@ export function MessengerTemplate({
     }
   }
 
-  const connectionBadge = (
+  const visibility = useAsyncSubmission("Could not change your online visibility.");
+  const connectionBadge = chatConnectionStatus === "connected" && onPresenceChange && sharePresence !== undefined ? (
+    <Button className="messenger__presence" size="small" variant="tertiary"
+      aria-label="Show me online to mutual friends" aria-pressed={sharePresence}
+      title={sharePresence ? "Appear offline to mutual friends" : "Show me online to mutual friends"}
+      disabled={visibility.pending} aria-busy={visibility.pending}
+      onClick={() => void visibility.run(() => onPresenceChange(!sharePresence))}>
+      <Badge dot variant={sharePresence ? "audio" : "default"}>{sharePresence ? "Live" : "Hidden"}</Badge>
+    </Button>
+  ) : (
     <Badge dot variant={chatConnectionStatus === "connected" ? "audio" : "default"}>
       {chatConnectionStatus === "connected"
         ? "Live"
@@ -434,21 +457,21 @@ export function MessengerTemplate({
                 className={`conversation-link messenger__friend${buddy.unread ? " conversation-link--unread" : ""}${selectedBuddy?.id === buddy.id ? " is-selected" : ""}`}
                 onClick={(event) => selectConversation(buddy.id, event.currentTarget, "friends")}>
                 <span className={`buddy-row__avatar buddy-row__avatar--${buddy.presence}`}>
-                  <Avatar name={buddy.displayName} size="small" src={buddy.avatarUrl} status={buddy.presence === "offline" ? "inactive" : "active"} />
+                  <Avatar name={buddy.displayName} size="medium" src={buddy.avatarUrl} status={buddy.presence === "offline" ? "inactive" : "active"} />
                   <PresenceIndicator presence={buddy.presence} />
                 </span>
                 <span className="conversation-link__copy">
-                  <strong>{buddy.displayName}{buddy.aListApproved && <AListBadge />}</strong>
+                  <strong title={buddy.displayName}>{buddy.displayName}{buddy.aListApproved && <AListBadge />}</strong>
                   <span>@{buddy.username}</span><span>{buddy.presence}</span>
                 </span>
-                {Boolean(buddy.unread) && <Badge dot variant="solid" className="messenger__unread" id={`${listsId}-friend-${buddy.id}-unread`}
-                  aria-label={`${buddy.unread} unread messages`}>{buddy.unread} unread</Badge>}
+                {Boolean(buddy.unread) && <Badge variant="solid" className="messenger__unread" id={`${listsId}-friend-${buddy.id}-unread`}
+                  aria-label={`${buddy.unread} unread messages`}>{buddy.unread}<span className="sr-only"> unread</span></Badge>}
               </button>)}
               {buddies.length === 0 && <p className="messenger__empty">No friends yet. Add friends from Friend List to start chatting.</p>}
               {buddies.length > 0 && filteredBuddies.length === 0 && <p className="messenger__empty">No matching friends.</p>}
             </InfiniteScroll>
             {onCreateGroup && <div className="messenger__friend-actions">
-              <Button variant="primary" leadingIcon={<Users aria-hidden="true" />} onClick={() => onCreateGroup()}>
+              <Button social variant="primary" leadingIcon={<Users aria-hidden="true" />} onClick={() => onCreateGroup()}>
                 Create group
               </Button>
             </div>}
@@ -456,9 +479,8 @@ export function MessengerTemplate({
           <aside className="messenger__sidebar messenger__threads" id={`${listsId}-conversations`} role="tabpanel" aria-labelledby={`${listsId}-conversations-tab`}>
           <div className="messenger__sidebar-header">
           <div className="messenger__sidebar-head">
-            <h1>Messages</h1>
             {connectionBadge}
-            <div className="messenger__tools" role="toolbar" aria-label="Messaging tools"><Button
+            <div className="messenger__tools" role="toolbar" aria-label="Messaging tools"><Button social
               aria-label="Start a conversation"
               className="app-icon-button"
               leadingIcon={<Plus />}
@@ -468,10 +490,11 @@ export function MessengerTemplate({
             >
               <span className="sr-only">Start conversation</span>
             </Button>
-            {onCreateGroup && <Button className="messenger__new-group" size="small" variant="tertiary" aria-label="New group" title="New group"
+            {onCreateGroup && <Button social className="messenger__new-group" size="small" variant="tertiary" aria-label="New group" title="New group"
               leadingIcon={<Users aria-hidden="true" />} onClick={() => onCreateGroup()} />}
             </div>
           </div>
+          {visibility.error && <p role="alert">{visibility.error}</p>}
           <div className="messenger__list-search"><SearchField aria-label="Search messages" placeholder="Search messages"
             value={conversationQuery} maxLength={200} onChange={(event) => setConversationQuery(event.currentTarget.value)} /></div>
           </div>
@@ -503,12 +526,12 @@ export function MessengerTemplate({
                   aria-describedby={thread.unread ? `${listsId}-group-${group.id}-unread` : undefined}
                   aria-label={`Open group conversation ${group.name}`} onClick={(event) => selectConversation(`group:${group.id}`, event.currentTarget, "conversations")}>
                   <span className="messenger__group-avatar" aria-hidden="true"><Users /></span>
-                  <span className="conversation-link__copy"><span className="messenger__thread-title"><strong>{group.name}</strong><Badge variant={thread.unread ? "solid" : "accent"}>Group</Badge></span>
+                  <span className="conversation-link__copy"><span className="messenger__thread-title"><strong title={group.name}>{group.name}</strong><Badge variant={thread.unread ? "solid" : "accent"}>Group</Badge></span>
                     <span>{groupStatus(group)}</span>
                     <span>{latest?.unsent ? "This message was unsent." : latest?.text ?? (group.invitations.length ? "Waiting for friends to join" : "Start the conversation")}</span>
                     {latest && <time dateTime={latest.sentAt}>{formatLocalTimestamp(latest.sentAt)}</time>}
-                  </span>{thread.unread && <Badge dot variant="solid" className="messenger__unread" id={`${listsId}-group-${group.id}-unread`}
-                    aria-label={`${group.unread} unread messages`}>{group.unread} unread</Badge>}
+                  </span>{thread.unread && <Badge variant="solid" className="messenger__unread" id={`${listsId}-group-${group.id}-unread`}
+                    aria-label={`${group.unread} unread messages`}>{group.unread}<span className="sr-only"> unread</span></Badge>}
                 </button>;
               }
               const { buddy } = thread;
@@ -537,12 +560,12 @@ export function MessengerTemplate({
                     <PresenceIndicator presence={buddy.presence} />
                   </span>
                   <span className="conversation-link__copy">
-                    <strong>{buddy.displayName}{buddy.aListApproved && <AListBadge />}</strong>
+                    <strong title={buddy.displayName}>{buddy.displayName}{buddy.aListApproved && <AListBadge />}</strong>
                     <span>{latest?.unsent ? "This message was unsent." : latest?.text ?? "Start a conversation"}</span>
                     {latest && <time dateTime={latest.sentAt}>{formatLocalTimestamp(latest.sentAt)}</time>}
                   </span>
-                  {thread.unread && <Badge dot variant="solid" className="messenger__unread" id={`${listsId}-direct-${buddy.id}-unread`}
-                    aria-label={`${buddy.unread} unread messages`}>{buddy.unread} unread</Badge>}
+                  {thread.unread && <Badge variant="solid" className="messenger__unread" id={`${listsId}-direct-${buddy.id}-unread`}
+                    aria-label={`${buddy.unread} unread messages`}>{buddy.unread}<span className="sr-only"> unread</span></Badge>}
                 </button>
               );
             })}
@@ -587,8 +610,11 @@ export function MessengerTemplate({
               >
                 <span className="sr-only">{selectedGroup ? "Manage group" : "View profile"}</span>
               </Button>
-              {!selectedGroup && onCreateGroup && <Button size="small" variant="secondary" aria-label={`Create group with ${selectedBuddy.displayName}`} title={`Create group with ${selectedBuddy.displayName}`}
+              {!selectedGroup && onCreateGroup && <Button social size="small" variant="secondary" aria-label={`Add people to conversation with ${selectedBuddy.displayName}`} title={`Add people to conversation with ${selectedBuddy.displayName}`}
                 leadingIcon={<Plus aria-hidden="true" />} onClick={() => onCreateGroup(selectedBuddy.id)} />}
+              {selectedGroup && !selectedGroup.archived && selectedGroup.creatorId === currentUserId && onInviteGroup &&
+                <Button social size="small" variant="secondary" aria-label="Add people to this conversation" title="Add people"
+                  leadingIcon={<Plus aria-hidden="true" />} onClick={() => onInviteGroup(selectedGroup.id)} />}
               </div>
             </header>
 
@@ -611,7 +637,7 @@ export function MessengerTemplate({
                 <Users aria-hidden="true" />
                 <h2>{selectedGroup.members.length === 1 ? "Only you have joined" : "Start your conversation"}</h2>
                 <p>{selectedGroup.invitations.length ? `${selectedGroup.invitations.length} invitations waiting for a response. Friends can read this conversation after accepting. Write a welcome while you wait.` : "Say hello, share a track, or invite more friends to join you."}</p>
-                {onGroupDetails && <Button variant="secondary" size="small" onClick={() => onGroupDetails(selectedGroup.id)}>Manage invitations</Button>}
+                {onGroupDetails && <Button social variant="secondary" size="small" onClick={() => onGroupDetails(selectedGroup.id)}>Manage invitations</Button>}
               </section>}
               {(selectedConversation?.messages ?? []).map((chatMessage, index, messages) => {
                 const day = new Date(chatMessage.sentAt);
@@ -634,15 +660,13 @@ export function MessengerTemplate({
                         <div className="chat-message__meta">
                           {!chatMessage.unsent && !selectedGroup?.archived && onUnsendMessage && (
                             <Button
-                              aria-label="Unsend message"
+                              aria-label="Unsend message" title="Unsend message"
                               className="chat-message__unsend"
                               leadingIcon={<Undo aria-hidden="true" />}
                               onClick={() => void onUnsendMessage(selectedBuddy.id, chatMessage.id)}
                               size="small"
                               variant="tertiary"
-                            >
-                              <span className="sr-only">Unsend message</span>
-                            </Button>
+                            />
                           )}
                           <time dateTime={chatMessage.sentAt}>
                             {formatLocalTimestamp(chatMessage.sentAt)}
@@ -710,7 +734,7 @@ export function MessengerTemplate({
               onSubmit={submitMessage}
               recipientName={selectedBuddy.displayName}
               value={message}
-              actions={<ActionMenu key={selectedBuddy.id} label="Share media" icon={<Link />} disabled={selectedGroup?.archived}
+              actions={<ActionMenu social={!isShareMenuOpen} key={selectedBuddy.id} label="Share media" icon={<Link />} disabled={selectedGroup?.archived}
                 activeMediaKind={isShareMenuOpen ? (shareCategory === "stems" ? "stems-presets" : shareKind) : undefined}
                 items={[
                   { id: "dubs", label: "Dubs", mediaKind: "dub", icon: <Disc3 /> },
@@ -816,7 +840,7 @@ export function MessengerTemplate({
           onChange={(event) => setConfirmGroupAccess(event.currentTarget.checked)} />Grant all current group members access to all current files in this private {groupSharingPack.kind === "stems-presets" ? "bundle" : "pack"}.</label>}
         {groupSubmission.error && <p role="alert">{groupSubmission.error}</p>}
         <Button disabled={groupSubmission.pending} variant="secondary" onClick={() => setGroupSharingPack(null)}>Cancel</Button>
-        <Button actionDomain="general" disabled={groupSubmission.pending || (groupSharingPack.distribution === "private" && !confirmGroupAccess)} onClick={() => void groupSubmission.run(async () => {
+        <Button social actionDomain="general" disabled={groupSubmission.pending || (groupSharingPack.distribution === "private" && !confirmGroupAccess)} onClick={() => void groupSubmission.run(async () => {
           const sent = await onSendPack(`group:${selectedGroup.id}`, groupSharingPack, confirmGroupAccess);
           if (sent) setGroupSharingPack(null);
           return sent;

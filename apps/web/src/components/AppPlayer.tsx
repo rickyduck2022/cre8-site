@@ -1,8 +1,7 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDownSolid as ChevronDown, ChevronRightSolid as ChevronRight, DownloadSolid as Download, MessageSolid as MessageCircle, PauseSolid as Pause, Play, MoveSolid, WindowMinimize, WindowMaximize, WindowRestore } from "@craft/icons";
+import { ChevronDownSolid as ChevronDown, ChevronRightSolid as ChevronRight, PauseSolid as Pause, Play, MoveSolid, WindowMinimize, WindowMaximize, WindowRestore } from "@craft/icons";
 import { AudioPlayer, Button, Modal, PackPlaylist, PlayerPositionMenu, PlayerTab, SnapPreview, TrackArtwork, packTypeLabel, type Dub, type DubPack, type PackPlaylistProps } from "@craft/ui";
-import { useAsyncSubmission } from "@craft/ui";
 import type { PlayerLayoutController } from "../hooks/usePlayerLayout";
 
 type PlaybackProps = Pick<ComponentProps<typeof AudioPlayer>,
@@ -19,8 +18,6 @@ interface AppPlayerProps {
   pack?: DubPack | null;
   playlist?: Omit<PackPlaylistProps, "pack">;
   playlistContainer?: HTMLElement | null;
-  onShare?: () => void;
-  onDownload?: () => Promise<void>;
 }
 
 function PlayerView({ fullscreen, onMinimize, children }: { fullscreen: boolean; onMinimize: () => void; children: ReactNode }) {
@@ -29,12 +26,11 @@ function PlayerView({ fullscreen, onMinimize, children }: { fullscreen: boolean;
     : <>{children}</>;
 }
 
-export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playlist, playlistContainer, onShare, onDownload }: AppPlayerProps) {
+export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playlist, playlistContainer }: AppPlayerProps) {
   const { floating, mobileEdgeDock } = layout;
   const { playing, onPlayChange } = playback;
   const [collapsedPackId, setCollapsedPackId] = useState<string | null>(null);
   const [expandedPackId, setExpandedPackId] = useState<string | null>(null);
-  const download = useAsyncSubmission("The download could not be completed. Please try again.", pack?.id ?? track?.id);
   const playlistOpen = Boolean(pack && (layout.simple ? expandedPackId === pack.id : collapsedPackId !== pack.id));
   const packPlaylist = track && pack && playlist ? <section className="app-player__pack" aria-label="Current pack playlist">
     <Button className="app-player__pack-toggle" variant="tertiary" size="small" aria-expanded={playlistOpen} leadingIcon={<ChevronDown aria-hidden="true" />}
@@ -66,7 +62,7 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
           {...playback}
           showVolume
           onClose={undefined}
-          className={`app-player${layout.desktop ? " app-player--desktop-full" : ""}${layout.collapsed ? " app-player--collapsed" : ""}${mobileEdgeDock ? " app-player--edge-collapsed" : ""}`}
+          className={`app-player${layout.currentPosition === "footer" && !layout.collapsed ? " app-player--footer" : ""}${layout.desktop ? " app-player--desktop-full" : ""}${layout.collapsed ? " app-player--collapsed" : ""}${mobileEdgeDock ? " app-player--edge-collapsed" : ""}`}
           colorVariant="controller"
           mediaKind={pack?.kind ?? track.mediaKind}
           contextLabel={`Global player · ${playing ? "Now playing" : "Playback paused"}`}
@@ -108,19 +104,7 @@ export function AppPlayer({ track, layout, playback, onOpenProfile, pack, playli
             duration: track.duration,
           }}
           variant="full"
-          endAction={(onShare || onDownload) && <div className="app-player__actions" role="group" aria-label="Share and download">
-            {onShare && <Button social actionDomain="general" aria-label={`Share ${pack ? packTypeLabel(pack.kind) : track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"}: ${pack?.title ?? track.title}`}
-              title={pack ? `Share ${pack.kind === "stems-presets" ? "bundle" : "pack"} in Messenger` : `Share ${track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"} in Messenger`} leadingIcon={<MessageCircle aria-hidden="true" />}
-              size="small" variant="primary" onClick={onShare} />}
-            {onDownload && <Button actionDomain={pack?.kind ?? track.mediaKind ?? "dub"} aria-label={`Download ${pack ? packTypeLabel(pack.kind) : track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"}: ${pack?.title ?? track.title}`}
-              title={pack ? (pack.kind === "stems-presets" ? "Download Bundle" : "Download Pack") : `Download ${track.mediaKind === "vocal" ? "vocal" : track.mediaKind === "stems-presets" ? "stems-presets" : "dub"}`} leadingIcon={<Download aria-hidden="true" />}
-              size="small" variant="primary" disabled={download.pending} loading={download.pending}
-              onClick={() => void download.run(onDownload)} />}
-          </div>}
-          metadata={(download.error || ((layout.simple || !layout.desktop) && packPlaylist)) ? <>
-            {download.error && <p role="alert" className="pack-error">{download.error}</p>}
-            {(layout.simple || !layout.desktop) && packPlaylist}
-          </> : undefined}
+          metadata={layout.simple || !layout.desktop ? packPlaylist : undefined}
         />
         </PlayerView>
       )}

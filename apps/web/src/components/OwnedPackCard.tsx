@@ -1,5 +1,4 @@
-import { Button, CardActions, DubCard, DubPackIdentity, DubPackStatistics, PackEditorActions, PackPlaybackButton, type Dub, type PackQueueControls } from "@craft/ui";
-import { Folder } from "@craft/icons";
+import { Button, DubCard, DubPackIdentity, DubPackStatistics, PackEditorActions, PackPlaybackButton, type Dub, type PackQueueControls } from "@craft/ui";
 import { canAddDubToPack, type Pack } from "../services/packs";
 import type { PackPlayback } from "./PackView";
 
@@ -28,7 +27,7 @@ export function OwnedPackCard(props: OwnedPackCardProps) {
     : undefined;
   return <DubCard variant="collection" className="pack-card" mediaKind={pack.kind} distribution={pack.distribution}
     label={`${pack.kind === "vocal" ? "Vocal Pack" : pack.kind === "stems-presets" ? "Stems/Presets Bundle" : "Dub Pack"}: ${pack.title}`}
-    header={<DubPackIdentity pack={pack} compact />}
+    header={<DubPackIdentity pack={pack} onTitle={() => props.onOpenPack(pack)} compact />}
     playbackLabel={`${pack.title} playback controls`}
     actions={<><PackPlaybackButton kind={pack.kind} fullWidth
       disabled={(pack.status !== "published" && pack.ownerUsername !== props.username) || !tracks.length}
@@ -38,17 +37,16 @@ export function OwnedPackCard(props: OwnedPackCardProps) {
         if (current) props.onPlay(current);
         else props.onPlayAll(tracks, pack.id);
       }} />
-      <CardActions title={pack.title} className="pack-toolbar">
-        {props.pendingDub && pack.ownerUsername === props.username && <Button variant="secondary"
+      <div className="dub-card__buttons">
+        {props.pendingDub && pack.ownerUsername === props.username && <Button actionDomain="general"
           disabled={props.pending || alreadyAdded || !compatible}
           onClick={() => props.pendingDub && void props.onAddPendingDub?.(pack, props.pendingDub)}>
           {alreadyAdded ? `Already in ${noun}` : "Add selected dub"}
         </Button>}
-        <Button actionDomain={pack.kind} variant="primary" leadingIcon={<Folder aria-hidden="true" />} onClick={() => props.onOpenPack(pack)}>Open {noun}</Button>
-      </CardActions></>}>
-    {pack.ownerUsername === props.username && <PackEditorActions title={pack.title}
+        {pack.ownerUsername === props.username && <PackEditorActions title={pack.title}
       mediaKind={pack.kind}
       disabled={props.pending} onEdit={() => props.onEditPack(pack)} onDelete={() => props.onDeletePack(pack)} />}
+      </div></>}>
     {props.pendingDub && pack.ownerUsername === props.username && !compatible
       && <p className="pack-muted">This {noun} has an incompatible media type or audience.</p>}
     {pack.ownerUsername === props.username && <DubPackStatistics pack={pack} />}

@@ -62,7 +62,7 @@ export function ChatComposer({
       />
       <div className="chat-compose__actions">
       {actions}
-      <Button
+      <Button social
         actionDomain="general"
         aria-label="Send message"
         className="chat-compose__send"

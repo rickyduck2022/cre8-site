@@ -110,3 +110,13 @@ export const GroupInvitation: Story = { args: { initialBuddyId: "", conversation
   groupInvitations: [{ id: "invite", groupId: "studio", name: "Studio sessions", inviter: "Evan" }], onRespondGroupInvitation: async () => true } };
 export const ArchivedGroup: Story = { args: { initialBuddyId: "group:studio", groupConversations: [{ ...pendingGroup, archived: true, invitations: [],
   messages: [{ id: "welcome", sender: "you", text: "Welcome to the session.", sentAt: "2026-11-17T12:00:00Z" }] }] } };
+
+export const LongNamesAndInvitations: Story = {
+  args: {
+    ...GroupInvitation.args,
+    conversations,
+    initialBuddyId: "evan",
+    buddies: [{ ...buddies[0], displayName: "Studio collective with a very long display name", unread: 12 }, buddies[1]],
+    groupConversations: [pendingGroup],
+  },
+};

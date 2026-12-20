@@ -230,7 +230,8 @@ describe("MyDubsTemplate", () => {
     />);
     fireEvent.click(screen.getByText("Statistics for Night Drive"));
     expect(screen.getByText("Downloads")).toBeVisible();
-    expect(screen.getByText("3")).toBeVisible();
+    expect(screen.getByText("Downloads").nextElementSibling).toHaveTextContent(/^3$/);
+    expect(screen.getByText("Downloads").nextElementSibling).toBeVisible();
     expect(screen.getByText("Unique Supporters")).toBeVisible();
     expect(screen.getByRole("list", { name: "Supporters of Night Drive" })).toHaveTextContent("Meladee@meladee");
     fireEvent.click(screen.getByRole("button", { name: "View Meladee's profile" }));

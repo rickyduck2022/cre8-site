@@ -40,14 +40,15 @@ function mobileRuleFor(css, selector) {
 }
 
 describe("footer player tab layout", () => {
-  it("keeps volume beside transport and gives the waveform the remaining wide footer space", () => {
+  it("places volume at the right of the capped wide footer waveform", () => {
     const css = readFileSync(resolve("src", "templates", "CommunityPageTemplates.css"), "utf8");
-    const wide = css.split("@container global-player-footer (width > 48rem) {")[1].split("@container")[0].trimEnd().slice(0, -1);
+    const wide = css.split("@container global-player-footer (width > 48rem) {")[1].split(/\r?\n  }/)[0];
     const player = ".app-player.app-player--desktop-full:not(.audio-player--minimized)";
-    expect(ruleFor(wide, player).getPropertyValue("grid-template-columns")).toBe("minmax(9rem, 1fr) auto auto minmax(10rem, 1.5fr)");
-    expect(ruleFor(wide, player + " > .audio-player__volume").getPropertyValue("grid-column")).toBe("3");
+    expect(ruleFor(wide, player).getPropertyValue("grid-template-columns")).toBe("minmax(9rem, 1fr) auto minmax(10rem, 1.5fr) auto");
+    expect(ruleFor(wide, player + " > .audio-player__volume").getPropertyValue("grid-column")).toBe("4");
     expect(ruleFor(wide, player + " > .transport-controls, " + player + " > .audio-player__end-action").getPropertyValue("grid-column")).toBe("2");
-    expect(ruleFor(wide, player + " > .audio-player__timeline").getPropertyValue("grid-column")).toBe("4");
+    expect(ruleFor(wide, player + " > .audio-player__timeline").getPropertyValue("grid-column")).toBe("3");
+    expect(ruleFor(css, ".app-sticky-footer .app-player--footer > .audio-player__timeline .audio-player__waveform").getPropertyValue("max-width")).toBe("18.75rem");
   });
   it("docks the community rail without exterior gaps and clears the player tab inside its scrollport", () => {
     const railCss = readFileSync(resolve("..", "..", "apps", "web", "src", "components", "CommunityRail.css"), "utf8");

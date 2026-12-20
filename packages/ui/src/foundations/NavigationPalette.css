@@ -25,41 +25,74 @@
   outline-offset: var(--focus-outline-offset);
 }
 
-.navigation.navigation--domain-actions .navigation__section :is(.navigation__item, .navigation__top-item)[data-action-domain],
+
+/* Domain menus share a quiet surface. Only a destination gets a current marker. */
+.navigation.navigation--domain-actions .navigation__section :is(.navigation__item, .navigation__top-item)[data-action-domain] {
+  --row-accent: var(--text-secondary);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--text-secondary);
+  text-transform: none;
+
+  &[class*="media-kind--"] { --row-accent: var(--media-accent); }
+  &.navigation__item--vaults { --row-accent: var(--navigation-vaults-accent); }
+  &:is([href="#messenger"], [href="#buddies"], [href="#profile"], [href="#your-circle"]) { --row-accent: var(--action-primary-pressed); }
+  &.navigation__item--alist { --row-accent: var(--release-alist-accent); }
+
+  &.navigation__top-item {
+    color: var(--text-primary);
+    font-weight: var(--type-weight-medium);
+  }
+
+  & .button__icon,
+  &.navigation__item--alist .navigation__icon,
+  &.navigation__item--vaults .navigation__icon {
+    color: var(--row-accent);
+  }
+
+  &:hover, &:active {
+    background: color-mix(in srgb, var(--row-accent) 9%, transparent);
+    color: var(--text-primary);
+  }
+
+  &[aria-expanded="true"] .navigation__section-chevron { color: var(--row-accent); }
+
+  &[aria-current="page"] {
+    background: color-mix(in srgb, var(--row-accent) 15%, transparent);
+    box-shadow: inset 3px 0 var(--row-accent);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  &[aria-current="page"] .navigation__icon { color: var(--row-accent); }
+
+  &:focus-visible {
+    outline: var(--focus-outline-width) solid var(--text-primary);
+    outline-offset: -2px;
+  }
+
+  & .navigation__badge {
+    background: var(--surface-control);
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--type-weight-medium);
+  }
+}
+
+.mobile-navigation .mobile-navigation__item[data-action-domain][href="#messenger"] {
+  --action-domain-accent: var(--action-primary-pressed);
+  --action-domain-hover: var(--action-primary);
+}
 .mobile-navigation.mobile-navigation .mobile-navigation__item[data-action-domain] {
   background: var(--surface-canvas);
   border: 1px solid var(--border-default);
   box-shadow: none;
   color: var(--text-secondary);
 }
-.navigation.navigation--domain-actions .navigation__section :is(.navigation__item, .navigation__top-item)[data-action-domain]:is(:hover, :focus),
 .mobile-navigation.mobile-navigation .mobile-navigation__item[data-action-domain]:is(:hover, :focus) {
   background: var(--surface-control);
   border-color: var(--action-domain-border);
-  color: var(--text-primary);
-}
-.navigation.navigation--domain-actions .navigation__section :is([class*="media-kind--"], .navigation__item--primary)[data-action-domain] {
-  --navigation-hover-surface: color-mix(in srgb, var(--action-domain-accent) 14%, var(--surface-canvas));
-  --navigation-selected-surface: color-mix(in srgb, var(--action-domain-accent) 30%, var(--surface-canvas));
-  --navigation-selected-hover-surface: color-mix(in srgb, var(--action-domain-accent) 36%, var(--surface-canvas));
-  --navigation-selected-border: color-mix(in srgb, var(--action-domain-accent) 60%, var(--border-default));
-  background: var(--action-domain-surface);
-  border-color: var(--action-domain-border);
-  color: var(--text-primary);
-}
-.navigation.navigation--domain-actions .navigation__section :is([class*="media-kind--"], .navigation__item--primary)[data-action-domain]:hover {
-  background: var(--navigation-hover-surface);
-}
-.navigation.navigation--domain-actions .navigation__section :is(.navigation__item, .navigation__top-item)[data-action-domain]:is([aria-current="page"], [data-current="true"]) {
-  background: var(--action-domain-surface);
-  border-color: var(--action-domain-border);
-  box-shadow: inset 0 0 0 1px var(--action-domain-border);
-  color: var(--text-primary);
-}
-.navigation.navigation--domain-actions .navigation__section :is([class*="media-kind--"], .navigation__item--primary)[data-action-domain]:is([aria-current="page"], [data-current="true"], :focus, :active) {
-  background: var(--navigation-selected-surface);
-  border-color: var(--navigation-selected-border);
-  box-shadow: inset 0 0 0 1px var(--navigation-selected-border);
   color: var(--text-primary);
 }
 .mobile-navigation.mobile-navigation .mobile-navigation__item[data-action-domain][aria-current="page"] {
@@ -68,25 +101,18 @@
   box-shadow: var(--action-domain-shadow);
   color: var(--action-domain-text);
 }
-.navigation.navigation--domain-actions .navigation__section :is([class*="media-kind--"], .navigation__item--primary)[data-action-domain]:is([aria-current="page"], [data-current="true"], :focus):hover {
-  background: var(--navigation-selected-hover-surface);
-  border-color: var(--navigation-selected-border);
-}
 .mobile-navigation.mobile-navigation .mobile-navigation__item[data-action-domain][aria-current="page"]:hover {
   background: var(--action-domain-hover);
   border-color: var(--action-domain-hover);
 }
-.navigation.navigation--domain-actions .navigation__section :is(.navigation__item, .navigation__top-item)[data-action-domain]:focus-visible,
 .mobile-navigation.mobile-navigation .mobile-navigation__item[data-action-domain]:focus-visible {
   outline: var(--focus-outline-width) solid var(--text-primary);
   outline-offset: var(--focus-outline-offset);
 }
-.navigation.navigation--domain-actions [data-action-domain] .navigation__badge,
 .mobile-navigation.mobile-navigation [data-action-domain] .mobile-navigation__count {
   background: var(--surface-control);
   color: var(--text-primary);
 }
-.navigation.navigation--domain-actions :is([class*="media-kind--"], .navigation__item--primary)[data-action-domain]:is([aria-current="page"], [data-current="true"], :focus, :active) .navigation__badge,
 .mobile-navigation.mobile-navigation [data-action-domain][aria-current="page"] .mobile-navigation__count {
   background: var(--text-on-accent);
   color: var(--action-domain-accent);

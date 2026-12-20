@@ -1,11 +1,11 @@
+import { LikeButton } from "../../molecules/LikeButton";
 import type { ReactNode } from "react";
-import { Check, DownloadSolid as Download, FolderOpen, Heart, MessageSolid as MessageCircle, Plus, WindowRestore } from "@craft/icons";
+import { Check, DownloadSolid as Download, FolderOpen, Heart, MessageSolid as MessageCircle, Plus } from "@craft/icons";
 import { Avatar } from "../../atoms/Avatar/Avatar";
 import { AListBadge } from "../../atoms/AListBadge/AListBadge";
 import { Button } from "../../atoms/Button/Button";
 import { TrackTag } from "../../atoms/TrackTag/TrackTag";
 import { DubActionsMenu } from "../../molecules/DubActionsMenu/DubActionsMenu";
-import { CardActions } from "../../molecules/CardActions/CardActions";
 import { NowPlaying } from "../../molecules/NowPlaying/NowPlaying";
 import { TrackFileMetadata } from "../../molecules/TrackFileMetadata/TrackFileMetadata";
 import { AudioPlayer, type AudioPlayerProps } from "../AudioPlayer/AudioPlayer";
@@ -191,29 +191,25 @@ function TrackDubCard({
       title={dub.title}
     />
   ) : null;
-  const openNoun = mediaKind === "vocal" ? "vocal" : mediaKind === "stems-presets" ? "sample" : "dub";
+  const downloaded = dub.downloadedByCurrentUser ?? (hasLiked && dub.canDownload !== false);
   const downloadAndShare = [
-      onOpenDub && variant !== "playlist" && (
-        <Button key="open" variant="secondary" size="small" leadingIcon={<WindowRestore />}
-          aria-label={`Open ${openNoun}: ${dub.title}`} onClick={() => onOpenDub(dub)}>Open</Button>
-      ),
       onShareWithFriend && (
         <Button social key="share" actionDomain="general" aria-label={`Share ${dub.title}`} leadingIcon={<MessageCircle />} onClick={() => onShareWithFriend(dub)} size="small" variant="primary">
           {!mobile && "Share"}
         </Button>
       ),
-      <Button
+      dub.canDownload === false || dub.allowDownloads === false ? <LikeButton key="like" entry={dub} liked={dub.likedByCurrentUser ?? hasLiked} disabled={downloadDisabled} /> : <Button
         key="download"
         actionDomain={mediaKind}
         disabled={downloadDisabled}
-        aria-label={variant === "message" ? `Download ${dub.title}` : mobile ? (hasLiked ? "Download again" : "Download and like") : undefined}
-        className={`dub-card__download${mobile && !hasLiked ? " dub-card__download--mobile-label" : ""}`}
-        leadingIcon={hasLiked ? <Check /> : <Download />}
+        aria-label={variant === "message" ? `Download ${dub.title}` : mobile ? (downloaded ? "Download again" : "Download and like") : undefined}
+        className={`dub-card__download${mobile && !downloaded ? " dub-card__download--mobile-label" : ""}`}
+        leadingIcon={downloaded ? <Check /> : <Download />}
         onClick={() => onDownload(dub)}
         size="small"
         variant="primary"
       >
-        {variant === "message" ? "Download" : (!mobile || !hasLiked) && (hasLiked ? "Download again" : "Download · Like")}
+        {variant === "message" ? "Download" : (!mobile || !downloaded) && (downloaded ? "Download again" : "Download · Like")}
       </Button>,
   ];
   const manageAccess = manageable && dub.distribution === "private" && onManageAccess && (
@@ -228,17 +224,15 @@ function TrackDubCard({
       Remove from crate
     </Button>
   ) : onAddToCrate ? (
-    <Button leadingIcon={<Plus />} onClick={() => onAddToCrate(dub.id)} size="small" variant="secondary">
+    <Button leadingIcon={<Plus />} onClick={() => onAddToCrate(dub.id)} size="small" actionDomain="general">
       Add to crate
     </Button>
   ) : null;
-  const likes = (
-    <span className="dub-card__likes" aria-label={`${dub.likes} likes`}>
-      <Heart aria-hidden="true" />
-      <strong>{dub.likes}</strong>
-      {hasLiked && <span className="dub-card__you-liked">You downloaded</span>}
-    </span>
-  );
+  const titleAction = onOpenDub && variant !== "playlist" ? {
+    label: `Open ${mediaKind === "vocal" ? "vocal" : mediaKind === "stems-presets" ? "sample" : "dub"}: ${dub.title}`,
+    onClick: () => onOpenDub(dub),
+  } : undefined;
+  const engagement = <CardEngagement items={[dub]} downloaded={downloaded} />;
 
   if (variant === "playlist" || variant === "message") {
     return (
@@ -275,6 +269,7 @@ function TrackDubCard({
                 duration: dub.duration,
                 onArtistClick: onOpenProfile ? () => onOpenProfile(dub.uploader) : undefined,
                 title: dub.title,
+                titleAction,
               }}
             />
           </fieldset>
@@ -286,7 +281,8 @@ function TrackDubCard({
             {musicalKey && <TrackTag>{musicalKey}</TrackTag>}
             <TrackFileMetadata audioFileName={dub.audioFileName} bitrateKbps={dub.bitrateKbps} fileType={dub.audioFormat} />
           </div>
-          <CardActions title={dub.title} className="dub-card__playlist-actions">{downloadAndShare}</CardActions>
+          {engagement}
+          <div className="dub-card__buttons">{downloadAndShare}</div>
         </div>
       </article>
     );
@@ -319,7 +315,6 @@ function TrackDubCard({
         </div>
         <div className="dub-card__topline-end">
           <span className="dub-card__uploaded">{formatRelativeTime(dub.uploadedAt)}</span>
-          {mobile && actions}
         </div>
       </div>
 
@@ -354,6 +349,7 @@ function TrackDubCard({
               duration: dub.duration,
               onArtistClick: onOpenProfile ? () => onOpenProfile(dub.uploader) : undefined,
               title: dub.title,
+              titleAction,
             }}
             variant="full"
           />
@@ -371,7 +367,6 @@ function TrackDubCard({
                 />
               </div>
               {mobile && <div className="dub-card__mobile-details">
-                {likes}
                 <time className="dub-card__timestamp" dateTime={dub.uploadedAt} title={formatLocalTimestamp(dub.uploadedAt)}>
                   {new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(new Date(dub.uploadedAt))}
                 </time>
@@ -386,16 +381,24 @@ function TrackDubCard({
       </div>
 
       <div className="dub-card__footer">
-        {!mobile && likes}
-        {!mobile && <span className="dub-card__download-count">{dub.downloads.toLocaleString()} downloads</span>}
-        {!mobile && downloadAndShare}
-        {!mobile && actions}
-        {mobile ? <CardActions title={dub.title} className="dub-card__mobile-actions">
+        {engagement}
+        <div className="dub-card__buttons">
           {downloadAndShare}
-          {manageAccess}
+          {actions}
+          {mobile && manageAccess}
           {crateAction}
-        </CardActions> : crateAction}
+        </div>
       </div>
     </article>
   );
+}
+
+export function CardEngagement({ items, downloaded = false }: { items: Dub[]; downloaded?: boolean }) {
+  const likes = items.reduce((sum, item) => sum + item.likes, 0).toLocaleString();
+  const downloads = items.reduce((sum, item) => sum + item.downloads, 0).toLocaleString();
+  return <div className="dub-card__engagement">
+    <span className="dub-card__likes" aria-label={likes + " likes"}><Heart aria-hidden="true" />{likes}</span>
+    <span className="dub-card__download-count" aria-label={downloads + " downloads"}><Download aria-hidden="true" />{downloads}</span>
+    {downloaded && <span className="dub-card__you-liked">You downloaded</span>}
+  </div>;
 }

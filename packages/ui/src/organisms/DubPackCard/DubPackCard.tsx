@@ -1,3 +1,4 @@
+import { LikeButton } from "../../molecules/LikeButton";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AudioLines, ChevronDown, Download, Folder, MessageCircle, Microphone } from "@craft/icons";
 import { Badge } from "../../atoms/Badge/Badge";
@@ -5,9 +6,8 @@ import { TrackTag } from "../../atoms/TrackTag/TrackTag";
 import { NowPlaying } from "../../molecules/NowPlaying/NowPlaying";
 import { Button } from "../../atoms/Button/Button";
 import { TrackArtwork } from "../../molecules/TrackArtwork/TrackArtwork";
-import { CardActions } from "../../molecules/CardActions/CardActions";
 import { useAsyncSubmission } from "../../utils/useAsyncSubmission";
-import { DubCard, type DubCardProps } from "../DubCard/DubCard";
+import { CardEngagement, DubCard, type DubCardProps } from "../DubCard/DubCard";
 import { PackPlaylist, type PackQueueControls } from "./PackPlaylist";
 import { PackEditorActions } from "./PackEditorActions";
 import type { Dub, DubPack } from "../../types/domain";
@@ -33,7 +33,8 @@ export function packSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function PresetFileCard({ preset, owner, distribution = "private", downloadDisabled = false }: {
+export function PresetFileCard({ preset, owner, restrictedPack, distribution = "private", downloadDisabled = false }: {
+  restrictedPack?: DubPack;
   preset: NonNullable<DubPack["presets"]>[number]; owner: string; distribution?: DubPack["distribution"]; downloadDisabled?: boolean;
 }) {
   return <article aria-label={`Preset: ${preset.name}`}
@@ -42,7 +43,7 @@ export function PresetFileCard({ preset, owner, distribution = "private", downlo
     <div className="dub-card__compact-footer">
       <TrackTag variant="audio">Preset ZIP</TrackTag>
       <span className="dub-card__compact-shared">{packSize(preset.bytes)}</span>
-      {downloadDisabled ? <Button actionDomain="stems-presets" disabled aria-label={`Download ${preset.name}`} size="small" leadingIcon={<Download />}>Download</Button>
+      {restrictedPack ? <LikeButton entry={restrictedPack} /> : downloadDisabled ? <Button actionDomain="stems-presets" disabled aria-label={`Download ${preset.name}`} size="small" leadingIcon={<Download />}>Download</Button>
         : <a data-action-domain="stems-presets" className="button button--primary button--small" href={preset.downloadUrl} download={preset.name} aria-label={`Download ${preset.name}`}>
           <span className="button__icon" aria-hidden="true"><Download /></span><span className="button__label">Download</span>
         </a>}
@@ -50,7 +51,7 @@ export function PresetFileCard({ preset, owner, distribution = "private", downlo
   </article>;
 }
 
-export function DubPackIdentity({ pack, compact = false, preview = false, onEdit }: { pack: DubPack; compact?: boolean; preview?: boolean; onEdit?: () => void }) {
+export function DubPackIdentity({ pack, compact = false, preview = false, onEdit, onTitle }: { onTitle?: () => void; pack: DubPack; compact?: boolean; preview?: boolean; onEdit?: () => void }) {
   const seconds = pack.items.reduce((total, { dub }) => {
     const [minutes, seconds] = dub.duration.split(":").map(Number);
     return total + (Number.isFinite(minutes + seconds) ? minutes * 60 + seconds : 0);
@@ -68,7 +69,7 @@ export function DubPackIdentity({ pack, compact = false, preview = false, onEdit
         <Badge variant={pack.status === "draft" ? "default" : "audio"}>{pack.status === "draft" ? "Draft" : "Published"}</Badge>
         <Badge variant={pack.distribution === "alist" ? "accent" : "default"}>{packAudience(pack)}</Badge>
       </div>
-      <Heading>{pack.title}</Heading>
+      <Heading>{onTitle ? <button className="pack-identity__title" aria-label={`Open ${pack.kind === "stems-presets" ? "bundle" : "pack"}: ${pack.title}`} type="button" onClick={onTitle}>{pack.title}</button> : pack.title}</Heading>
       <p className="pack-muted">{pack.ownerDisplayName}</p>
       <p className="pack-muted">{pack.presets ? `${pack.items.length} audio · ${pack.presets.length} preset ZIP${pack.presets.length === 1 ? "" : "s"}` : `${packFileCount(pack.kind, pack.items.length)} · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}${preview ? " of previews" : ""}`} · {packSize(pack.totalBytes)}{preview ? " full download" : ""}</p>
       {!compact && pack.description && <p className="pack-description">{pack.description}</p>}
@@ -128,7 +129,7 @@ export function DubPackCard({
   }
   return <DubCard variant="collection" mediaKind={pack.kind} distribution={pack.distribution} className={`dub-pack-card${variant === "message" ? " dub-card--message" : ""}${layout === "grid" ? " dub-pack-card--grid" : ""}${playing ? " dub-pack-card--current" : ""}`}
     label={`${packTypeLabel(pack.kind)}: ${pack.title}`} isCurrentTrack={playing}
-    header={<DubPackIdentity pack={pack} compact />}
+    header={<DubPackIdentity pack={pack} compact onTitle={!isDraft || currentUsername === pack.ownerUsername ? () => onOpenPack(pack) : undefined} />}
     playbackLabel={`${pack.title} playback controls`} playbackDisabled={disabled}
     player={track ? {
       track: {
@@ -157,28 +158,29 @@ export function DubPackCard({
       onSeek: playback.onSeek ? (time) => withinPack(() => playback.onSeek?.(time, track)) : undefined,
       onSeekProgress: playback.onSeekProgress ? (progress) => withinPack(() => playback.onSeekProgress?.(progress, track)) : undefined,
     } : undefined}
-    actions={currentUsername === pack.ownerUsername ? <PackEditorActions title={pack.title}
-        mediaKind={pack.kind}
-        onEdit={onEditPack && !pack.presets ? () => onEditPack(pack) : undefined}
-        onDelete={onDeletePack ? () => onDeletePack(pack) : undefined} /> : null}>
+    actions={null}>
     {download.error && <p className="dub-pack-card__error" role="alert">{download.error}</p>}
     {savedDubIds && <p className="pack-muted">{pack.items.filter(({ dub }) => savedDubIds.has(dub.id)).length} of {pack.items.length} files saved in your vault. Other files are not saved automatically.</p>}
     <div className="dub-pack-card__browse">
-      <CardActions title={pack.title} label={isBundle ? "Bundle actions" : "Pack actions"} layout="responsive-grid">
-        <Button size="small" variant={expanded ? "audio" : "secondary"} className={`dub-pack-card__toggle media-kind--${pack.kind}`}
-          aria-label={disclosureLabel} aria-describedby={`${playlistId}-count`}
-          aria-expanded={expanded} aria-controls={playlistId} onClick={() => setExpanded(!expanded)}
-          leadingIcon={<ChevronDown aria-hidden="true" />}>
-          <span>{disclosureLabel}</span>
-          <span id={`${playlistId}-count`} className="dub-pack-card__count">{fileLabel(pack.items.length + (pack.presets?.length ?? 0))}</span>
-        </Button>
-        <Button variant="secondary" size="small" actionDomain={pack.kind} leadingIcon={<Folder aria-hidden="true" />}
-          disabled={isDraft && currentUsername !== pack.ownerUsername} onClick={() => onOpenPack(pack)}>Open {releaseNoun}</Button>
-        {onSharePack && <Button social actionDomain="general" size="small" variant="primary" disabled={isDraft || (disabled && !pack.presets?.length)} leadingIcon={<MessageCircle aria-hidden="true" />}
-          onClick={() => onSharePack(pack)}>Share {releaseNoun}</Button>}
-        {onDownloadPack && <Button actionDomain={pack.kind} size="small" variant="primary" leadingIcon={<Download aria-hidden="true" />} disabled={isDraft || (disabled && !pack.presets?.length) || download.pending} loading={download.pending}
-          onClick={() => void download.run(() => onDownloadPack(pack))}>Download {isBundle ? "Bundle" : "Pack"}</Button>}
-      </CardActions>
+      <Button size="small" variant={expanded ? "audio" : "secondary"} className={`dub-pack-card__toggle media-kind--${pack.kind}`}
+        aria-label={disclosureLabel} aria-describedby={`${playlistId}-count`}
+        aria-expanded={expanded} aria-controls={playlistId} onClick={() => setExpanded(!expanded)}
+        leadingIcon={<ChevronDown aria-hidden="true" />}>
+        <span>{disclosureLabel}</span>
+        <span id={`${playlistId}-count`} className="dub-pack-card__count">{fileLabel(pack.items.length + (pack.presets?.length ?? 0))}</span>
+      </Button>
+      <div className="dub-card__footer" role="group" aria-label={isBundle ? "Bundle actions" : "Pack actions"}>
+        {tracks.length > 0 && <CardEngagement items={tracks} />}
+        <div className="dub-card__buttons">
+          {onSharePack && <Button social hideLabelOnMobile aria-label={`Share ${releaseNoun}`} actionDomain="general" size="small" variant="primary" disabled={isDraft || (disabled && !pack.presets?.length)} leadingIcon={<MessageCircle aria-hidden="true" />}
+            onClick={() => onSharePack(pack)}>Share {releaseNoun}</Button>}
+          {!isDraft && (pack.canDownload === false || pack.allowDownloads === false) ? <LikeButton entry={pack} /> : onDownloadPack && <Button actionDomain={pack.kind} size="small" variant="primary" leadingIcon={<Download aria-hidden="true" />} disabled={isDraft || (disabled && !pack.presets?.length) || download.pending} loading={download.pending}
+            onClick={() => void download.run(() => onDownloadPack(pack))}>Download {isBundle ? "Bundle" : "Pack"}</Button>}
+          {currentUsername === pack.ownerUsername && <PackEditorActions title={pack.title} mediaKind={pack.kind}
+            onEdit={onEditPack ? () => onEditPack(pack) : undefined}
+            onDelete={onDeletePack ? () => onDeletePack(pack) : undefined} />}
+        </div>
+      </div>
       <div ref={playlist} id={playlistId} className="dub-pack-card__playlist-panel" hidden={!expanded}>
         {expanded && matches.length !== pack.items.length && <p className="pack-muted">{fileLabel(matches.length)} {matches.length === 1 ? "matches" : "match"} your filters. Open the {releaseNoun} to see all files.</p>}
         {expanded && tracks.length > 0 && <PackPlaylist {...playback} activePackId={activePackId} pack={pack} nowPlayingId={nowPlayingId} isPlaying={isPlaying}
@@ -186,7 +188,7 @@ export function DubPackCard({
           showControls={false} disabled={disabled} downloadDisabled={isDraft || disabled} />}
         {expanded && Boolean(pack.presets?.length) && <ul className="dub-pack-card__playlist" aria-label="Preset files">
           {pack.presets?.map((preset) => <li key={preset.id}><PresetFileCard preset={preset} owner={pack.ownerDisplayName}
-            distribution={pack.distribution} downloadDisabled={isDraft} /></li>)}
+            distribution={pack.distribution} restrictedPack={!isDraft && pack.allowDownloads === false ? pack : undefined} downloadDisabled={isDraft} /></li>)}
         </ul>}
       </div>
     </div>

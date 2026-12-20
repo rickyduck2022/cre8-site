@@ -45,8 +45,8 @@
 .mobile-navigation .mobile-navigation__item[class*="media-kind--"]:focus-visible { outline-color: var(--media-accent); }
 .mobile-navigation__item:focus-visible { outline: var(--focus-outline-width) solid var(--focus-ring); outline-offset: var(--focus-outline-offset); }
 .mobile-navigation__menu.navigation { background: transparent; border: 0; min-height: 0; padding: 0; }
-.mobile-navigation__menu.navigation .navigation__sections,
-.mobile-navigation__menu.navigation .navigation__items { align-items: stretch; display: grid; width: 100%; }
+.mobile-navigation__menu.navigation .navigation__sections { align-items: stretch; display: grid; width: 100%; }
+.mobile-navigation__menu.navigation .navigation__items:not([hidden]) { align-items: stretch; display: grid; width: auto; }
 .mobile-navigation__menu.navigation .navigation__items { grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
 .mobile-navigation__menu.navigation .navigation__label { display: block; }
 .mobile-navigation__menu.navigation .navigation__section-label { display: block; }

@@ -243,14 +243,16 @@ it("does not satisfy an upload choice when the user cancels discarding their cur
     await help();
     fireEvent.click(screen.getByRole("button", { name: "Start Upload and organise" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Track title" }), { target: { value: "Keep my edit" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Release format" }), { target: { value: "pack" } });
+    fireEvent.click(screen.getByRole("button", { name: "+ Upload" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dub Pack", exact: true }));
     expect(confirm).toHaveBeenCalled();
     const guide = screen.getByRole("complementary", { name: "Tutorial guide" });
     expect(within(guide).getByRole("button", { name: "Next step" })).toBeDisabled();
     expect(within(guide).queryByLabelText("Complete")).not.toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Track title" })).toHaveValue("Keep my edit");
     confirm.mockReturnValue(true);
-    fireEvent.change(screen.getByRole("combobox", { name: "Media type" }), { target: { value: "vocal" } });
+    fireEvent.click(screen.getByRole("button", { name: "+ Upload" }));
+    fireEvent.click(screen.getByRole("button", { name: "Vocals", exact: true }));
     expect(within(guide).getByRole("status")).toHaveTextContent("Step complete!");
   } finally { confirm.mockRestore(); }
 });
@@ -306,7 +308,7 @@ it("opens only the upload chooser and never submits or shares from the guide", a
   render(<App />);
   await help();
   fireEvent.click(screen.getByRole("button", { name: "Start Upload and organise" }));
-  expect(await screen.findByRole("dialog", { name: "Upload" })).toBeVisible();
+  expect(await screen.findByRole("dialog", { name: "Add Dub" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Open Upload chooser" }));
   expect(await screen.findByRole("dialog", { name: "Upload" })).toBeVisible();
   const community = mocks.community.mock.results.at(-1)?.value;
@@ -386,26 +388,26 @@ it("closes only a clean tutorial-opened upload when moving on to pack browsing",
   render(<App />);
   await help();
   fireEvent.click(screen.getByRole("button", { name: "Start Upload and organise" }));
-  expect(await screen.findByRole("dialog", { name: "Upload" })).toBeVisible();
+  expect(await screen.findByRole("dialog", { name: "Add Dub" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
   fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
   await waitFor(() => expect(window.location.hash).toBe("#my-stems-presets"));
-  expect(screen.queryByRole("dialog", { name: "Upload" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "Add Dub" })).not.toBeInTheDocument();
 });
-it("returns Back to the originating section and closes the editor", async () => {
+it("returns to the originating section on Cancel and closes the editor", async () => {
   window.history.replaceState(null, "", "/#dubs");
   render(<App />);
   fireEvent.click(screen.getByRole("button", { name: "Upload a dub" }));
-  expect(await screen.findByRole("dialog", { name: "Upload" })).toBeVisible();
+  expect(await screen.findByRole("dialog", { name: "Add Dub" })).toBeVisible();
   await help();
   fireEvent.click(screen.getByRole("button", { name: "Start Upload and organise" }));
   fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
   fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
   await waitFor(() => expect(window.location.hash).toBe("#my-stems-presets"));
-  const editor = screen.getByRole("dialog", { name: "Upload" });
+  const editor = screen.getByRole("dialog", { name: "Add Dub" });
   expect(editor).toBeVisible();
-  fireEvent.click(within(editor).getByRole("button", { name: "Back" }));
-  expect(screen.queryByRole("dialog", { name: "Upload" })).not.toBeInTheDocument();
+  fireEvent.click(within(editor).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog", { name: "Add Dub" })).not.toBeInTheDocument();
   expect(window.location.hash).toBe("#dubs");
 });
 
@@ -413,13 +415,13 @@ it("never auto-closes a pre-existing user-opened upload", async () => {
   render(<App />);
   fireEvent.click(screen.getByRole("button", { name: "+ Upload" }));
   fireEvent.click(screen.getByRole("button", { name: "Dubs", exact: true }));
-  expect(await screen.findByRole("dialog", { name: "Upload" })).toBeVisible();
+  expect(await screen.findByRole("dialog", { name: "Add Dub" })).toBeVisible();
   await help();
   fireEvent.click(screen.getByRole("button", { name: "Start Upload and organise" }));
   fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
   fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
   expect(window.location.hash).toBe("#my-stems-presets");
-  expect(screen.getByRole("dialog", { name: "Upload" })).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Add Dub" })).toBeVisible();
 });
 it("keeps the checklist and next lesson accessible after mobile workspace guidance", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));

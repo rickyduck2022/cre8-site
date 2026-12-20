@@ -26,9 +26,42 @@ not by treating every URL as a community section.
 
 ## Shared UI and styling
 
+The shared `form-controls` class in `Molecules.css` applies the same text, select
+and textarea styles as upload, account, profile and crate fields. Use it on
+form containers. Search, file, range and choice inputs retain their own styles.
+
+The community header uses a single upload icon with the accessible name
+`+ Upload`. Other create actions retain their labels.
+
+Use Button's general action domain for content creation and upload submissions.
+Keep media domains for playback, downloads and media selection. Social buttons
+use the social prop. Social navigation, selected Messenger tabs and the Social
+tab in Your Circle use the deeper orange from --action-primary-pressed.
+Inactive tabs stay neutral. Keep Music on its own palette.
+
+Collection cards open details through their titles where permitted. Do not bind
+the whole card to navigation. Keep Share and Download adjacent, followed by
+the owner's icon menu. File likes and downloads are distinct from ZIP totals.
+
+Upload page titles show the action and media type, such as Add Dub or Send Vocal.
+The upload picker groups each single and pack using the primary media colour. Add and Edit share the page editor. Leaving an editor page closes it. **+ Upload** opens a fresh picker. Guided tutorial transitions keep their own editor lifecycle. Footer actions and Escape
+retain their submission and discard guards. Metadata saves use PATCH only. Explicit replacement files transfer during save without opening the upload manager. File drags outside local drop targets show a full-page prompt.
+
 On Add pages, single-file, pack and Stems/Presets actions stick to the bottom
 of the editor scroll area. Keep the final fields and validation messages
-reachable above the action bar. The global player retains its own space.
+reachable above the action bar. The square action bar spans the editor column.
+The global player retains its own space. Upload results scroll inside the
+activity panel. Close collapses the panel and the Activity bar can then be
+dismissed without clearing results or cancelling transfers. A new upload
+shows the panel again. The collection header keeps its opaque canvas through
+the mobile breakpoint. The active editor excludes the player tab overlap from
+its scroll area and uses the shell's measured player and navigation clearance.
+Keep the accepted audio File in DubUploadForm state across the switch to the
+Ready row. Replace changes the file, Remove clears it and failed submissions retain it.
+Single uploads and the pack editor place the artwork picker immediately above
+the release summary, including when the sidebar stacks below the main fields.
+Release summaries use a media marker and divided rows. Reuse the editor's
+preview URL, then saved artwork and, for packs, first-file artwork.
 
 Media collections default to one newest-first list of packs and standalone
 singles, without All / Singles / Packs or media-type view tabs. The
@@ -62,7 +95,7 @@ exposes these as `data-dropzone-state` (`idle`, `drag-over`, `uploading`,
 Add pages use the opt-in `tone="audio"` presentation for a single obvious panel:
 one panel, one file control, rule-derived guidance. It reuses the `--dropzone-*`
 tokens, the existing depth-counter drag logic and the `Plus` icon; media tints
-resolve through the existing `media-kind--*` classes (`--media-accent`), so no
+resolve through the existing `media-kind--*` classes (`--media-accent`), including `media-kind--dub` on audio and artwork panels. No
 new colours are introduced.
 
 - Empty state: 64px tinted circle with a 36px plus, one strong heading, an
@@ -115,6 +148,12 @@ Design colors are maintained together in token
 
 A-List gold identifies the release distribution, not merely an approved artist.
 Brand actions and artist-approval badges retain their existing orange identity.
+The community sidebar and mobile More menu use the domain navigation palette.
+Media icons identify groups. A chevron shows expansion and only the current
+link gets a tinted row and leading marker. Stems/Presets opens a menu with shared and owned destinations.
+The sidebar scrolls its list to reveal the current link without moving focus.
+The narrow rail keeps the same targets and accessible names.
+
 Navigation variants are defined in the shared NavigationPalette: blue
 personal-vault items sit inside their media accordions.
 Media identity, permission checks and audience styling are separate concerns.
@@ -128,7 +167,29 @@ cross-tab storage changes and reports persistence errors. This is a browser
 preference, not server account synchronization. Typography contracts are in
 [typography](../typography.md).
 
+### Your Circle
+
+CommunityPanel owns the rail surface, tab navigation, scroll viewport and player
+clearance. Use default SidebarSection dividers on both tabs and compact ArtistCard
+rows for members. Keep invitation decisions grouped and visibility controls
+beside online friends. Music retains its media controls and independent selection.
+
+### Messenger navigation
+
+Friends and Conversations share one list with equal-width, square tabs
+spanning the pane. Below 44rem
+of available Messenger space the list and thread take turns. Back restores
+the originating tab and row, including after the route updates. External
+thread links select Conversations. Each list retains its query and scroll
+viewport. Conversation-only Explorer windows omit the list and Back control.
+The community rail remains outside the Messenger route. The Live/Hidden button uses the same visibility setting as Your Circle. It controls visibility to mutual friends while chat stays connected. Desktop list tabs and the conversation header share a height.
+
 ## Windows and players
+
+The expanded global footer places track identity, transport, the capped seek
+waveform and right-aligned volume on wide screens. Below 35rem of available width, the transport
+has its own row. The footer has no Share or Download actions. Use the existing
+track and release actions. Keep measured height reservation and one audio engine.
 
 - [Workspace](../../packages/ui/src/workspaces/Workspace/Workspace.tsx) owns the
   library/manager journey and independent context lifecycle.
@@ -235,3 +296,5 @@ reduced-motion rows cannot be exercised for mobile touch here.
 Until a row is ticked for a browser, that browser is unverified for this
 checklist; do not report the story as cross-browser verified on automated
 tests alone.
+
+Member profiles use the existing friend action alongside Message. Own profiles retain Edit profile. Added and mutual Friends states prevent duplicate requests.

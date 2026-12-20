@@ -27,9 +27,9 @@ const workspaceSave = [
   '[aria-label="Workspace Explorer"] .workspace-explorer-intro > button:first-of-type',
   '.workspace-runtime__actions > button:first-child',
 ];
-const upload = [controls(".upload-choices"), '.app-header__actions [aria-label="+ Upload"]', ".upload-picker"];
+const upload = ['.app-header__actions [aria-label="+ Upload"]', ".upload-picker"];
 const packEditor = ['.owned-media__actions > button:last-child',
-  '.pack-editor :is(input, select, textarea, .pack-steps button, .pack-editor__footer button):not([aria-label^="Remove"])',
+  '.pack-editor :is(input, select, textarea, .pack-editor__footer button):not([aria-label^="Remove"])',
   '.pack-editor > button:not([aria-label^="Remove"])', '.pack-editor .pack-item-editor button'];
 const fileForm = ['.dub-upload-form :is(input, select, textarea, button[type="submit"], button[aria-pressed])',
   '.feature-window:has(.dub-upload-form) .modal__footer button[type="submit"]',
@@ -210,7 +210,7 @@ const lessons: TutorialLesson[] = [
         journey: { destination: "all-uploads", surface: "upload" },
         focusTargets: upload,
         description: "Choose a media type from Upload. Dubs and Vocals can be uploaded as a single file or pack. Stems/Presets uses one private bundle for audio stems and preset ZIPs.",
-        task: "Choose a media type or release format in the Upload chooser. Selecting a choice does not upload anything.",
+        task: "Open + Upload and choose a file type or pack. Selecting a choice does not upload anything.",
         action: { label: "Open Upload chooser", id: "upload" },
       },
       {
@@ -227,7 +227,7 @@ const lessons: TutorialLesson[] = [
         visual: [{ icon: "folder", label: "Add Pack" }, { icon: "music", label: "Details" }, { icon: "done", label: "Save draft" }],
         requirements: [{ label: "Save a pack draft or publish a pack", events: [{ type: "pack-saved" }] }],
         journey: { destination: "my-stems-presets", surface: "browse" },
-        focusTargets: [...packEditor, ".feature-window:has(.upload-choices) .floating-window__close", ".modal:has(.upload-choices) .modal__header button"],
+        focusTargets: [...packEditor, ".feature-window:has(.dub-upload-form) .floating-window__close", ".modal:has(.dub-upload-form) .modal__header button"],
         description: "Use a Dub or Vocal Pack for a release. To collaborate privately, upload stems and preset ZIPs together as a Stems/Presets bundle.",
         task: "Use Add Pack, give the pack useful details and Save draft. Publishing also counts, but is not required.",
         action: { label: "Go to Your Stems/Presets", id: "my-stems-presets" },

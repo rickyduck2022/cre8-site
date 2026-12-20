@@ -70,6 +70,7 @@ export type ChatConnectionStatus =
   | "disconnected";
 
 export interface Buddy {
+  mutual?: boolean;
   id: string;
   userId?: string;
   username: string;
@@ -95,6 +96,8 @@ export interface MemberSearchResult {
 }
 
 export interface Dub {
+  allowDownloads?: boolean;
+  canDownload?: boolean;
   id: string;
   mediaKind?: MediaKind;
   title: string;
@@ -120,6 +123,7 @@ export interface Dub {
   bitrateKbps?: number;
   artworkUrl?: string;
   likedByCurrentUser?: boolean;
+  downloadedByCurrentUser?: boolean;
   downloaders?: Array<{ username: string; displayName: string; downloadedAt: string; avatarUrl?: string; aListApproved?: boolean }>;
   distribution?: "worldwide" | "private" | "alist";
   aListPublic?: boolean;
@@ -135,6 +139,9 @@ export interface LibraryDownload {
 }
 
 export interface DubPack {
+  likedByCurrentUser?: boolean;
+  allowDownloads?: boolean;
+  canDownload?: boolean;
   id: string;
   title: string;
   description: string;

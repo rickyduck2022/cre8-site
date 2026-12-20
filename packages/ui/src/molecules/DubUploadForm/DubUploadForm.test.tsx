@@ -33,11 +33,12 @@ describe("DubUploadForm", () => {
     expect(screen.getByLabelText("Track title")).toHaveValue("Seeded Take");
   });
 
-  it("updates the primary upload action when its media subject changes", () => {
+  it("keeps uploads general while the summary follows its media subject", () => {
     render(<DubUploadForm artists={[{ id: "artist", name: "Artist" }]} onSubmit={vi.fn()} onCancel={vi.fn()} />);
-    expect(screen.getByRole("button", { name: "Share dub" })).toHaveAttribute("data-action-domain", "dub");
+    expect(screen.getByRole("button", { name: "Share dub" })).toHaveAttribute("data-action-domain", "general");
     fireEvent.change(screen.getByRole("combobox", { name: "Media type" }), { target: { value: "vocal" } });
-    expect(screen.getByRole("button", { name: "Share vocal" })).toHaveAttribute("data-action-domain", "vocal");
+    expect(screen.getByRole("region", { name: "Release summary" })).toHaveClass("media-kind--vocal");
+    expect(screen.getByRole("button", { name: "Share vocal" })).toHaveAttribute("data-action-domain", "general");
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveClass("button--secondary");
   });
   it.each(["friend-1", "group:studio"])("locks new vocal uploads to the private %s conversation without buddy pre-grants", async (id) => {
@@ -52,7 +53,7 @@ describe("DubUploadForm", () => {
     expect(screen.queryByRole("combobox", { name: "Distribution" })).not.toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: /Send individually/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Upload and send" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Upload and send" })).toHaveAttribute("data-action-domain", "vocal");
+    expect(screen.getByRole("button", { name: "Upload and send" })).toHaveAttribute("data-action-domain", "general");
     fireEvent.submit(container.querySelector("form")!);
     await act(async () => {});
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({ distribution: "private", mediaKind: "vocal", buddyIds: [] }));
@@ -253,6 +254,27 @@ describe("DubUploadForm audio panel", () => {
   });
   const props = { artists: [{ id: "artist", name: "Artist" }], onSubmit: vi.fn(), onCancel: vi.fn() };
 
+  it.each(["drop", "picker", "seed"])("submits the accepted MP3 through Upload and send after %s", async (source) => {
+    const file = new File(["track"], "Night Drive.mp3", { type: "audio/mpeg" });
+    const onSubmit = vi.fn(async (_values: DubUploadFormValues) => false);
+    render(<DubUploadForm {...props} onSubmit={onSubmit} lockMediaKind conversation={{ id: "friend-1", name: "Studio" }}
+      initialAudioFile={source === "seed" ? file : undefined} />);
+    const input = screen.getByLabelText("Audio file");
+    if (source === "drop") fireEvent.drop(input.closest(".dropzone")!, transfer([file]));
+    if (source === "picker") fireEvent.change(input, { target: { files: [file] } });
+    const send = screen.getByRole("button", { name: "Upload and send" });
+    await act(async () => { fireEvent.click(send); });
+    expect(onSubmit.mock.calls[0][0].audioFile).toBe(file);
+    const replacement = new File(["next"], "Remix.wav", { type: "audio/wav" });
+    fireEvent.change(screen.getByLabelText("Audio file"), { target: { files: [replacement] } });
+    await act(async () => { fireEvent.click(send); });
+    expect(onSubmit.mock.calls[1][0].audioFile).toBe(replacement);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(screen.getByLabelText("Audio file")).toBeRequired();
+    fireEvent.click(send);
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+
   it("replaces the empty panel with a file row showing name, size and status", () => {
     render(<DubUploadForm {...props} />);
     const zone = screen.getByLabelText("Audio file").closest(".dropzone")!;
@@ -306,6 +328,11 @@ describe("DubUploadForm audio panel", () => {
     fireEvent.change(artwork, { target: { files: [new File(["img"], "cover.png", { type: "image/png" })] } });
     const preview = document.querySelector(".dub-upload-form__artwork-preview");
     expect(preview?.getAttribute("src")).toBe("blob:artwork-preview");
+    const summary = screen.getByRole("region", { name: "Release summary" });
+    expect(summary.previousElementSibling).toContainElement(artwork);
+    expect(summary.querySelector("img")).toBe(preview);
+    expect(summary.querySelector("img")).toHaveAttribute("src", "blob:artwork-preview");
+    expect(summary).toHaveTextContent("cover.png");
     if (original) URL.createObjectURL = original;
     else delete (URL as { createObjectURL?: unknown }).createObjectURL;
   });

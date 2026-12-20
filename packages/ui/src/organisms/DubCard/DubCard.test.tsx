@@ -1,3 +1,4 @@
+import { LikeContext } from "../../molecules/LikeButton";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -129,7 +130,7 @@ describe("DubCard actions", () => {
     }
   });
 
-  it("places owner actions beneath the upload time and opens a mobile dialog", () => {
+  it("places owner actions after download and opens a mobile dialog", () => {
     vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({
       matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     }));
@@ -138,9 +139,9 @@ describe("DubCard actions", () => {
     const { container } = render(<DubCard dub={dub} manageable onDownload={vi.fn()} onPlay={vi.fn()} onEdit={onEdit} onDelete={onDelete} />);
     const trigger = screen.getByRole("button", { name: "Actions for Night Drive" });
     const end = container.querySelector(".dub-card__topline-end")!;
-    expect(end).toContainElement(trigger);
+    expect(end).not.toContainElement(trigger);
     expect(end.firstElementChild).toHaveClass("dub-card__uploaded");
-    expect(container.querySelector(".dub-card__footer")).not.toContainElement(trigger);
+    expect(container.querySelector(".dub-card__footer .dub-card__buttons")).toContainElement(trigger);
     expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
     fireEvent.click(trigger);
     const dialog = screen.getByRole("dialog", { name: "Actions for Night Drive" });
@@ -172,7 +173,7 @@ describe("DubCard actions", () => {
     const onShareWithFriend = vi.fn();
     const { container, rerender } = render(<DubCard dub={dub} onDownload={onDownload} onPlay={vi.fn()} onShareWithFriend={onShareWithFriend} />);
     const tag = screen.getByLabelText("Distribution: Worldwide");
-    const actions = container.querySelector(".dub-card__mobile-actions");
+    const actions = container.querySelector(".dub-card__buttons");
     const download = screen.getByRole("button", { name: "Download and like" });
     const share = screen.getByRole("button", { name: "Share Night Drive" });
     expect(tag.closest(".dub-card__metadata")).not.toContainElement(download);
@@ -184,12 +185,14 @@ describe("DubCard actions", () => {
     expect(container.querySelector(".dub-card__footer")).toContainElement(download);
     const details = container.querySelector(".dub-card__mobile-details")!;
     const timestamp = details.querySelector("time")!;
-    expect(details.firstElementChild).toHaveClass("dub-card__likes");
+    expect(container.querySelector(".dub-card__footer .dub-card__engagement")?.firstElementChild).toHaveClass("dub-card__likes");
+    expect(container.querySelector(".dub-card__download-count")).toHaveAccessibleName("0 downloads");
+    expect(share.nextElementSibling).toBe(download);
     expect(details.lastElementChild).toBe(timestamp);
     expect(timestamp).toHaveAttribute("datetime", dub.uploadedAt);
     expect(timestamp).toHaveTextContent(new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(new Date(dub.uploadedAt)));
     expect(timestamp).not.toHaveTextContent("Uploaded:");
-    expect(container.querySelector(".dub-card__download-count")).not.toBeInTheDocument();
+    expect(container.querySelector(".dub-card__download-count")).toBeVisible();
     fireEvent.click(download);
     fireEvent.click(share);
     expect(onDownload).toHaveBeenCalledWith(dub);
@@ -363,4 +366,16 @@ describe("DubCard actions", () => {
     rerender(<DubCard dub={dub} manageable onDownload={vi.fn()} onPlay={vi.fn()} onEdit={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Actions for Night Drive" })).not.toBeInTheDocument();
   });
+});
+
+it.each([true, false])("updates a restricted track like independently of downloads (liked=%s)", async (liked) => {
+  const change = vi.fn().mockResolvedValue(undefined);
+  const download = vi.fn();
+  render(<LikeContext.Provider value={change}><DubCard dub={{ ...dub, canDownload: false, likedByCurrentUser: liked }} onDownload={download} onPlay={vi.fn()} /></LikeContext.Provider>);
+  expect(screen.queryByRole("button", { name: /Download/ })).toBeNull();
+  const button = screen.getByRole("button", { name: liked ? "Liked" : "Like", pressed: liked });
+  fireEvent.click(button);
+  expect(change).toHaveBeenCalledWith("dubs", dub.id, !liked);
+  expect(download).not.toHaveBeenCalled();
+  await screen.findByRole("button", { name: liked ? "Liked" : "Like" });
 });

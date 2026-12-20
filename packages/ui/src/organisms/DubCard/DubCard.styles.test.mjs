@@ -31,13 +31,13 @@ it("keeps the mobile details row compact without a bottom divider", () => {
     const mobile = Array.from(style.sheet.cssRules).find((rule) => rule instanceof CSSMediaRule && rule.conditionText === "(max-width: 760px)");
     const rules = Array.from(mobile.cssRules);
     const track = Array.from(style.sheet.cssRules).find((rule) => rule instanceof CSSStyleRule && rule.selectorText === ".dub-card__track");
-    const buttons = rules.find((rule) => rule instanceof CSSStyleRule && rule.selectorText === ".dub-card__mobile-actions .button");
+    const buttons = rules.find((rule) => rule instanceof CSSStyleRule && rule.selectorText === ".dub-card__buttons .button");
     const details = rules.find((rule) => rule instanceof CSSStyleRule && rule.selectorText === ".dub-card__mobile-details");
     const distribution = rules.find((rule) => rule instanceof CSSStyleRule && rule.selectorText === ".dub-card__distribution-column");
     const card = rules.find((rule) => rule instanceof CSSStyleRule && rule.selectorText === ".dub-card");
     expect(track.style.getPropertyValue("border-bottom")).toBe("");
     expect(track.style.getPropertyValue("border-top")).toBe("");
-    expect(buttons.style.getPropertyValue("min-height")).toBe("2rem");
+    expect(buttons.style.getPropertyValue("min-height")).toBe("2.75rem");
     expect(buttons.style.getPropertyValue("min-width")).toBe("2.75rem");
     expect(details.style.getPropertyValue("display")).toBe("flex");
     expect(distribution.style.getPropertyValue("gap")).toBe("var(--spacing-4)");

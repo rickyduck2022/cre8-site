@@ -8,11 +8,15 @@
   flex: none;
   box-shadow: var(--shadow-control), 0 0 0.25rem color-mix(in srgb, var(--media-accent, var(--audio-active)) 18%, transparent);
 }
-.activity-window { background: var(--surface-raised); border: 1px solid var(--window-border); border-radius: var(--radius-md); color: var(--text-primary); min-width: 0; overflow: hidden; width: 100%; }
-.activity-window > .floating-window__header { cursor: default; touch-action: auto; }
+.activity-window {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(45dvh - 2 * var(--spacing-2));
+  background: var(--surface-raised); border: 1px solid var(--window-border); border-radius: var(--radius-md); color: var(--text-primary); min-width: 0; overflow: hidden; width: 100%; }
+.activity-window > .floating-window__header { flex: none; cursor: default; touch-action: auto; }
 .activity-window h2 { flex: 1; font-size: var(--type-size-label); margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .activity-window .button { min-height: 2.75rem; }
-.activity-window__content { display: grid; gap: var(--spacing-2); max-height: 40dvh; overflow: auto; padding: var(--spacing-2); }
+.activity-window__content { display: grid; gap: var(--spacing-2); min-height: 0; overflow: auto; padding: var(--spacing-2); }
 .activity-window__content[hidden] { display: none; }
 .activity-window .notification-toast { box-shadow: none; max-width: 100%; min-width: 0; width: 100%; }
 .activity-window__result { align-items: center; display: flex; gap: var(--spacing-2); }
@@ -89,6 +93,7 @@
 
 /* Drawer hierarchy: sticky summary footer, full-width progress rows and a
    prominent collapsed chip that stays reachable above the player. */
+.activity-window__content:has(> footer) { padding-bottom: 0; }
 .activity-window__content > footer {
   background: var(--surface-raised);
   border-top: 1px solid var(--border-default);
@@ -101,6 +106,10 @@
 .activity-window__result > div { display: grid; gap: var(--spacing-1); }
 .activity-window__result progress { width: 100%; }
 .activity-windows__collapsed {
-  justify-content: space-between;
+  display: flex;
+  gap: var(--spacing-1);
   width: 100%;
 }
+.activity-windows__collapsed .button { min-height: 2.75rem; }
+.activity-windows__collapsed .button:first-child { flex: 1; min-width: 0; }
+.activity-windows__collapsed .button:last-child { min-width: 2.75rem; }

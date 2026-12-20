@@ -1,3 +1,4 @@
+import { LikeButton } from "@craft/ui";
 import { useRef, useState } from "react";
 import { AudioPlayer, Button, Download, DubPackIdentity, PackPlaylist, PackPlaybackButton, PresetFileCard, PreviewNotice, SharePackDialog, useModeChangeGuard, type PackQueueControls, type Buddy, type Dub } from "@craft/ui";
 import { downloadPack, packRequest, packUrl, packTypeLabel, PackSignInRequired, signInForPack, type Pack } from "../services/packs";
@@ -110,11 +111,11 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
               if (current) onPlay(current);
               else onPlayAll(tracks, pack.id);
             }} />}
-          {published && <Button actionDomain={pack.kind} variant="primary" leadingIcon={<Download aria-hidden="true" />} disabled={pending || (!pack.items.length && !pack.presets?.length)} loading={downloading} onClick={download}>{authenticated ? (noun === "bundle" ? "Download Bundle" : "Download Pack") : `Sign in to download ${noun}`}</Button>}
+          {published && pack.canDownload === false ? authenticated ? <LikeButton entry={pack} /> : <Button onClick={() => signInForPack(pack.id)}>Sign in to like</Button> : published && <Button actionDomain={pack.kind} variant="primary" leadingIcon={<Download aria-hidden="true" />} disabled={pending || (!pack.items.length && !pack.presets?.length)} loading={downloading} onClick={download}>{authenticated ? (noun === "bundle" ? "Download Bundle" : "Download Pack") : `Sign in to download ${noun}`}</Button>}
         </div>}
         <div className="pack-actions__secondary">
         {published && (owner || publicPack) && <Button social actionDomain="general" variant="primary" onClick={() => setSharing(!sharing)} aria-expanded={sharing}>Share {noun}</Button>}
-        {owner && !pack.presets && <Button actionDomain={pack.kind} variant="primary" onClick={onEdit}>{published ? `Edit ${noun}` : "Continue editing"}</Button>}
+        {owner && <Button actionDomain={pack.kind} variant="primary" onClick={onEdit}>{published ? `Edit ${noun}` : "Continue editing"}</Button>}
         {owner && pack.distribution === "private" && published && <Button variant="tertiary" onClick={() => { setSharing(true); setSection("friends"); }}>
           Manage access · {pack.grants?.length ?? 0}</Button>}
         </div>
@@ -142,9 +143,9 @@ export function PackView({ pack, authenticated, owner, buddies = [], playback, o
       {authenticated && Boolean(pack.presets?.length) && <section className="pack-playlist" aria-label="Preset downloads">
         <h2>Preset ZIPs</h2>
         <ul className="dub-pack-card__playlist">{pack.presets?.map((preset) => <li key={preset.id}><PresetFileCard preset={preset}
-          owner={pack.ownerDisplayName} distribution={pack.distribution} downloadDisabled={!published} /></li>)}</ul>
+          owner={pack.ownerDisplayName} distribution={pack.distribution} restrictedPack={published && pack.allowDownloads === false ? pack : undefined} downloadDisabled={!published} /></li>)}</ul>
       </section>}
-      {published && !pack.presets && <details className="pack-help"><summary>About downloads{pack.kind !== "dub" ? " and usage rights" : ""}</summary>
+      {published && pack.canDownload !== false && !pack.presets && <details className="pack-help"><summary>About downloads{pack.kind !== "dub" ? " and usage rights" : ""}</summary>
         <p>Downloads count as likes on the individual dubs. Repeat downloads keep one copy of each in My Library.</p>
         <p>The ZIP contains all {pack.items.length} files ({pack.kind !== "dub" ? "including usage licence terms" : "in pack order"}). Downloaded files cannot be recalled.</p>
       </details>}

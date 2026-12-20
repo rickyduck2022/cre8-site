@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 function hasFiles(event: DragEvent) {
   return Array.from(event.dataTransfer?.types ?? []).includes("Files");
@@ -16,6 +16,8 @@ function isLocalDropTarget(target: EventTarget | null) {
  * Local counter and prompt state reset on drop, cancellation and unmount.
  */
 export function useGlobalFileDropPrompt(onGlobalDrop: (files: File[]) => void): boolean {
+  const latestDrop = useRef(onGlobalDrop);
+  latestDrop.current = onGlobalDrop;
   const [active, setActive] = useState(false);
   useEffect(() => {
     let depth = 0;
@@ -42,7 +44,8 @@ export function useGlobalFileDropPrompt(onGlobalDrop: (files: File[]) => void): 
       if (!hasFiles(event)) return;
       event.preventDefault();
       const local = isLocalDropTarget(event.target);
-      if (local !== overLocal) {
+      if (depth === 0 || local !== overLocal) {
+        depth = Math.max(1, depth);
         overLocal = local;
         update();
       }
@@ -56,27 +59,25 @@ export function useGlobalFileDropPrompt(onGlobalDrop: (files: File[]) => void): 
       setActive(false);
       if (local) return;
       const files = Array.from(event.dataTransfer?.files ?? []);
-      if (files.length) onGlobalDrop(files);
+      if (files.length) latestDrop.current(files);
     };
     const onEnd = (event: DragEvent) => {
-      if (!hasFiles(event)) return;
       depth = 0;
       overLocal = false;
       setActive(false);
     };
-    window.addEventListener("dragenter", onEnter);
-    window.addEventListener("dragleave", onLeave);
-    window.addEventListener("dragover", onOver);
+    window.addEventListener("dragenter", onEnter, true);
+    window.addEventListener("dragleave", onLeave, true);
+    window.addEventListener("dragover", onOver, true);
     window.addEventListener("drop", onDrop, true);
     window.addEventListener("dragend", onEnd);
     return () => {
-      window.removeEventListener("dragenter", onEnter);
-      window.removeEventListener("dragleave", onLeave);
-      window.removeEventListener("dragover", onOver);
+      window.removeEventListener("dragenter", onEnter, true);
+      window.removeEventListener("dragleave", onLeave, true);
+      window.removeEventListener("dragover", onOver, true);
       window.removeEventListener("drop", onDrop, true);
       window.removeEventListener("dragend", onEnd);
-      setActive(false);
     };
-  }, [onGlobalDrop]);
+  }, []);
   return active;
 }

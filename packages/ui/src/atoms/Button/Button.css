@@ -176,13 +176,13 @@
 /* Social intent is independent of the containing release's media palette. */
 .button.button[data-social="true"]:is(.button--primary, .button--secondary) {
   background: var(--social-surface);
-  border-color: var(--action-primary);
+  border-color: var(--action-primary-pressed);
   color: var(--social-label);
   box-shadow: none;
 }
 .button.button[data-social="true"]:not(:disabled):is(:hover, :active, :focus-visible) {
-  background: var(--action-primary);
-  border-color: var(--action-primary);
+  background: var(--action-primary-pressed);
+  border-color: var(--action-primary-pressed);
   color: var(--text-on-accent);
   box-shadow: 0 0 0.375rem var(--glow-amber);
 }
@@ -191,3 +191,5 @@
   border-color: var(--border-default);
   background: var(--surface-control);
 }
+
+.button.button--tertiary[data-social="true"]:not(:disabled, :hover, :focus-visible, :active) { color: var(--social-label); }

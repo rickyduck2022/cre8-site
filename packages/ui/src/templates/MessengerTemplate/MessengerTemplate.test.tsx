@@ -175,6 +175,23 @@ describe("Messenger friends and threads", () => {
     expect(friendsTab).toHaveAttribute("aria-selected", "true");
   });
 
+  it("keeps the filtered Friends list when the route acknowledges a row selection", () => {
+    const data = props();
+    const view = render(<MessengerTemplate {...data} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Friends" }));
+    const search = screen.getByRole("searchbox", { name: "Search friends" });
+    fireEvent.change(search, { target: { value: "Clara" } });
+    const row = screen.getByRole("button", { name: "Chat with Clara" });
+    fireEvent.click(row);
+    view.rerender(<MessengerTemplate {...data} initialBuddyId="clara" navigationKey={1} />);
+    fireEvent.click(screen.getByRole("button", { name: "Back to Friends" }));
+    expect(screen.getByRole("tab", { name: "Friends" })).toHaveAttribute("aria-selected", "true");
+    expect(search).toHaveValue("Clara");
+    expect(row).toHaveAttribute("aria-current", "true");
+    view.rerender(<MessengerTemplate {...data} initialBuddyId="ben" navigationKey={2} />);
+    expect(screen.getByRole("tab", { name: "Conversations" })).toHaveAttribute("aria-selected", "true");
+  });
+
   it("keeps floating conversations chat-only", () => {
     render(<MessengerTemplate {...props()} conversationOnly initialBuddyId="amber" />);
     expect(screen.getByRole("textbox", { name: "Message Amber" })).toBeVisible();
@@ -359,6 +376,32 @@ describe("Messenger friends and threads", () => {
     await waitFor(() => expect(data.onSendMessage).toHaveBeenCalledWith("group:studio", "Group draft"));
   });
 
+  it("toggles visibility to mutual friends without changing connection state", async () => {
+    const data = { ...props(), onPresenceChange: vi.fn(async () => {}), chatConnectionStatus: "connected" as const };
+    const view = render(<MessengerTemplate {...data} sharePresence />);
+    const toggle = () => within(screen.getByRole("tabpanel", { name: "Conversations" })).getByRole("button", { name: "Show me online to mutual friends" });
+    expect(toggle()).toHaveTextContent("Live");
+    fireEvent.click(toggle());
+    await waitFor(() => expect(data.onPresenceChange).toHaveBeenCalledWith(false));
+    view.rerender(<MessengerTemplate {...data} sharePresence={false} />);
+    expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    expect(toggle()).toHaveTextContent("Hidden");
+    fireEvent.click(toggle());
+    await waitFor(() => expect(data.onPresenceChange).toHaveBeenLastCalledWith(true));
+  });
+
+  it("opens invitations only for the creator of an active group", () => {
+    const data = { ...props(), initialBuddyId: "group:studio", groupConversations: [group()], onInviteGroup: vi.fn() };
+    const view = render(<MessengerTemplate {...data} currentUserId="you" />);
+    const action = { name: "Add people to this conversation" };
+    fireEvent.click(screen.getByRole("button", action));
+    expect(data.onInviteGroup).toHaveBeenCalledWith("studio");
+    view.rerender(<MessengerTemplate {...data} currentUserId="ben" />);
+    expect(screen.queryByRole("button", action)).toBeNull();
+    view.rerender(<MessengerTemplate {...data} currentUserId="you" groupConversations={[{ ...group(), archived: true }]} />);
+    expect(screen.queryByRole("button", action)).toBeNull();
+  });
+
   it("shows invitations without exposing group history and supports both creation entry points", async () => {
     const create = vi.fn(), respond = vi.fn(async () => true);
     const invite = { id: "invite", groupId: "studio", name: "Studio", inviter: "Amber" };
@@ -373,7 +416,7 @@ describe("Messenger friends and threads", () => {
     expect(createButton.closest(".messenger__friend-list")).toBeNull();
     fireEvent.click(createButton);
     expect(create).toHaveBeenLastCalledWith();
-    fireEvent.click(screen.getByRole("button", { name: "Create group with Ben", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Add people to conversation with Ben", exact: true }));
     expect(create).toHaveBeenCalledWith("ben");
   });
 
@@ -455,7 +498,7 @@ it.each(["dub", "vocal", "stems-presets"] as const)("shares and renders a %s pac
   fireEvent.click(within(dialog).getByRole("button", { name: sendLabel }));
   await waitFor(() => expect(onSendPack).toHaveBeenCalledWith("friend", pack, true));
   expect(onOpenSharedPack).not.toHaveBeenCalled();
-  fireEvent.click(within(screen.getByRole("log")).getByRole("button", { name: kind === "stems-presets" ? "Open bundle" : "Open pack" }));
+  fireEvent.click(within(screen.getByRole("log")).getByRole("button", { name: kind === "stems-presets" ? /^Open bundle: .+$/ : /^Open pack: .+$/ }));
   expect(onOpenSharedPack).toHaveBeenCalledWith("friend", pack);
 });
 
@@ -629,7 +672,7 @@ describe("MessengerTemplate shared dubs", () => {
       expect(findRule(".messenger .conversation-link--unread").getPropertyValue("background")).toBe("var(--unread-surface)");
       expect(findRule(".messenger .conversation-link--unread:hover, .messenger .conversation-link--unread.is-selected")
         .getPropertyValue("background")).toBe("var(--unread-surface-hover)");
-      expect(findRule(".messenger .conversation-link--unread.is-selected").getPropertyValue("border-color")).toBe("var(--focus-ring)");
+      expect(findRule(".messenger .conversation-link--unread.is-selected").getPropertyValue("border-color")).toBe("var(--action-primary-pressed)");
       expect(findRule(".messenger .conversation-link--group.conversation-link--unread").getPropertyValue("border-inline-start-width")).toBe("3px");
     } finally {
       style.remove();
@@ -670,7 +713,7 @@ describe("MessengerTemplate shared dubs", () => {
         ) as CSSStyleRule;
         return rule.style;
       };
-      const headers = findRule(".messenger__sidebar-head, .chat-panel__header");
+      const headers = findRule(".messenger__list-tabs.collection-tabs, .chat-panel__header");
       expect(headers.getPropertyValue("height")).toBe("4.5rem");
       expect(headers.getPropertyValue("box-sizing")).toBe("border-box");
       expect(headers.getPropertyValue("box-shadow")).toBe("none");
@@ -682,7 +725,7 @@ describe("MessengerTemplate shared dubs", () => {
       expect(findRule(".messenger__conversation-list").getPropertyValue("gap")).toBe("var(--spacing-2)");
       expect(findRule(".conversation-link").getPropertyValue("background")).toBe("var(--surface-raised)");
       expect(findRule(".conversation-link").getPropertyValue("box-shadow")).toBe("none");
-      expect(findRule(".conversation-link.is-selected").getPropertyValue("border-color")).toBe("var(--focus-ring)");
+      expect(findRule(".conversation-link.is-selected").getPropertyValue("border-color")).toBe("var(--action-primary-pressed)");
       expect(findRule(".chat-panel__header .conversation-link__profile").getPropertyValue("text-overflow")).toBe("ellipsis");
     } finally {
       style.remove();
@@ -735,6 +778,7 @@ describe("MessengerTemplate shared dubs", () => {
       onOpenProfile={vi.fn()} onPlay={vi.fn()} onStartConversation={vi.fn()} onSelectConversation={vi.fn()}
       onLoadOlderMessages={vi.fn(async () => null)} onSendMessage={vi.fn(async () => true)}
     />);
+    expect(screen.getByRole("button", { name: "Share media" })).toHaveAttribute("data-social", "true");
     const trigger = openSharePicker();
     expect(trigger).toHaveClass("button", "button--secondary", "button--small");
     expect(trigger).not.toHaveAttribute("data-action-domain");
@@ -771,7 +815,8 @@ describe("MessengerTemplate shared dubs", () => {
     };
     const { container, rerender } = render(<MessengerTemplate {...props} />);
     const messenger = container.querySelector(".messenger");
-    expect(screen.getByRole("heading", { name: "Messages" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Messages" })).toBeNull();
+    expect(screen.getByRole("toolbar", { name: "Messaging tools" })).toBeVisible();
     expect(screen.queryByText("PRIVATE CONVERSATIONS")).not.toBeInTheDocument();
     expect(messenger).not.toHaveClass("messenger--thread-open");
     fireEvent.click(screen.getByRole("button", { name: "Start a conversation" }));

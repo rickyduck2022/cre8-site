@@ -108,7 +108,7 @@ it.each([null, "amber@example.test"])("allows opted-in artist uploads without em
   render(<App />);
   fireEvent.click(screen.getByRole("button", { name: "+ Upload", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Dubs", exact: true }));
-  expect(screen.getByRole("dialog", { name: "Upload", exact: true })).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Add Dub", exact: true })).toBeVisible();
   expect(screen.queryByRole("dialog", { name: "Account settings" })).not.toBeInTheDocument();
 });
 
@@ -150,7 +150,7 @@ it.each([
   fireEvent.click(screen.getByRole("button", { name: "Share media" }));
   fireEvent.click(screen.getByRole("menuitem", { name: kind === "vocal" ? "Vocals" : "Dubs" }));
   fireEvent.click(screen.getByRole("button", { name: "Upload New" }));
-  const upload = screen.getByRole("dialog", { name: kind === "vocal" ? "Add Vocal" : "Add Dub", exact: true });
+  const upload = screen.getByRole("dialog", { name: kind === "vocal" ? "Send Vocal" : "Send Dub", exact: true });
   expect(within(upload).getByText(/will be sent automatically to/)).toHaveTextContent(recipient.startsWith("group:") ? "Studio" : "Ben");
   expect(within(upload).queryByRole("combobox", { name: "Distribution" })).not.toBeInTheDocument();
   fireEvent.submit(within(upload).getByLabelText("Track title").closest("form")!);
@@ -166,7 +166,7 @@ it.each([
   await waitFor(() => expect(screen.queryByRole("region", { name: `Delivery for ${dub.title}` })).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: "+ Upload", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Dubs", exact: true }));
-  const normal = screen.getByRole("dialog", { name: "Upload", exact: true });
+  const normal = screen.getByRole("dialog", { name: "Add Dub", exact: true });
   expect(within(normal).getByRole("combobox", { name: "Distribution" })).toHaveValue("worldwide");
 });
 
@@ -189,14 +189,14 @@ it.each([["dub", "friend"], ["vocal", "group:studio"]] as const)("publishes a pr
   fireEvent.click(screen.getByRole("menuitem", { name: kind === "dub" ? "Dubs" : "Vocals" }));
   fireEvent.click(screen.getByRole("tab", { name: "Packs", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Upload New" }));
-  const title = kind === "vocal" ? "Vocal Pack" : "Dub Pack";
+  const title = kind === "vocal" ? "Send Vocal Pack" : "Send Dub Pack";
   const upload = screen.getByRole("dialog", { name: title, exact: true });
   expect(await within(upload).findByLabelText("Pack type")).toBeDisabled();
   expect(mocks.request).toHaveBeenCalledWith("/api/packs", "POST", expect.objectContaining({ kind, distribution: "private" }));
   expect(send).not.toHaveBeenCalled();
-  fireEvent.click(within(upload).getByRole("button", { name: "2. Add files" }));
+  fireEvent.click(within(upload).getByText("Choose existing uploads"));
   fireEvent.click(within(upload).getByRole("checkbox", { name: /Night Drive/ }));
-  fireEvent.click(within(upload).getByRole("button", { name: "3. Arrange & review" }));
+  expect(within(upload).getByRole("heading", { name: "Release details" })).toBeVisible();
   fireEvent.click(within(upload).getByRole("button", { name: "Publish and send" }));
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
   expect(send).toHaveBeenCalledWith(recipient, expect.any(String), undefined, pack.id, true, expect.any(String));
@@ -253,7 +253,7 @@ it.each(["profile", "conversation"])("links a %s-first profile, chat and shared 
   fireEvent.click(within(conversation).getAllByRole("button", { name: "View Ben's profile" })[0]);
   expect(document.querySelectorAll(".profile-window")).toHaveLength(1);
   fireEvent.click(within(profile).getByRole("tab", { name: "Chat: Ben" }));
-  fireEvent.click(within(conversation).getByRole("button", { name: "Open pack", exact: true }));
+  fireEvent.click(within(conversation).getByRole("button", { name: /^Open pack: .+$/ }));
   const media = screen.getByRole("dialog", { name: "Dub Pack: Night Sessions" });
   expect(within(media).getAllByRole("tab")).toHaveLength(3);
   expect(within(media).getByRole("tab", { name: "Profile: Ben" })).toBeVisible();
@@ -301,22 +301,36 @@ it.each([
   render(<App />);
   const action = screen.getByRole("button", { name: "+ Upload", exact: true });
   expect(action).toHaveAttribute("data-action-domain", "general");
-  expect(action).toHaveClass("button--secondary");
+  expect(action).toHaveClass("button--primary");
   fireEvent.click(action);
   fireEvent.click(screen.getByRole("button", { name: kind === "stems-presets" ? "Stems/Presets" : kind === "vocal" ? "Vocals" : "Dubs", exact: true }));
   if (kind === "stems-presets") {
-    const bundle = screen.getByRole("dialog", { name: "Upload Stems/Presets", exact: true });
+    const bundle = screen.getByRole("dialog", { name: "Add Stems/Presets", exact: true });
     expect(within(bundle).getByLabelText("Audio stems and preset ZIPs")).toHaveAttribute("multiple");
     expect(within(bundle).getByRole("radio", { name: /Keep private/ })).toBeChecked();
     expect(screen.queryByRole("dialog", { name: "Upload", exact: true })).not.toBeInTheDocument();
   } else {
-    const upload = screen.getByRole("dialog", { name: "Upload", exact: true });
-    expect(within(upload).getByRole("combobox", { name: "Media type", exact: true })).toHaveValue(kind);
-    expect(within(upload).getByRole("combobox", { name: "Release format", exact: true })).toHaveValue("dub");
+    const upload = screen.getByRole("dialog", { name: kind === "vocal" ? "Add Vocal" : "Add Dub", exact: true });
+    expect(within(upload).queryByRole("combobox", { name: "Media type", exact: true })).not.toBeInTheDocument();
+    expect(within(upload).queryByRole("combobox", { name: "Release format", exact: true })).not.toBeInTheDocument();
     expect(within(upload).getByRole("button", { name: kind === "vocal" ? "Add Vocal" : "Add Dub", exact: true }))
-      .toHaveAttribute("data-action-domain", kind);
+      .toHaveAttribute("data-action-domain", "general");
   }
   expect(mocks.request.mock.calls.some(([, method]) => method === "POST")).toBe(false);
+});
+
+it("updates the pack heading when the draft type changes", async () => {
+  mocks.community.mockReturnValue(community(null));
+  mocks.request.mockImplementation(async (_path: string, method: string) => method === "POST"
+    ? { pack: { ...pack, kind: "vocal", status: "draft", items: [], title: "Untitled pack" } } : { packs: [] });
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "+ Upload" }));
+  fireEvent.click(screen.getByRole("button", { name: "Vocal Pack", exact: true }));
+  const editor = await screen.findByRole("dialog", { name: "Add Vocal Pack" });
+  const type = await within(editor).findByLabelText("Pack type");
+  expect(type).toHaveValue("vocal");
+  fireEvent.change(type, { target: { value: "dub" } });
+  expect(editor).toHaveAccessibleName("Add Dub Pack");
 });
 
 it("lets the global Upload action choose media and release format with guarded type changes", async () => {
@@ -329,21 +343,22 @@ it("lets the global Upload action choose media and release format with guarded t
   expect(action).toHaveAttribute("data-action-domain", "general");
   fireEvent.click(action);
   fireEvent.click(screen.getByRole("button", { name: "Dubs", exact: true }));
-  const upload = screen.getByRole("dialog", { name: "Upload", exact: true });
-  const media = within(upload).getByRole("combobox", { name: "Media type", exact: true });
-  const format = within(upload).getByRole("combobox", { name: "Release format", exact: true });
-  expect(format).toHaveValue("dub");
-  fireEvent.change(media, { target: { value: "vocal" } });
+  expect(screen.getByRole("dialog", { name: "Add Dub" })).toBeVisible();
+  fireEvent.click(action);
+  fireEvent.click(screen.getByRole("button", { name: "Vocals", exact: true }));
+  const upload = screen.getByRole("dialog", { name: "Add Vocal" });
   expect(within(upload).getByRole("button", { name: "Add Vocal", exact: true })).toBeVisible();
   fireEvent.change(within(upload).getByLabelText("Track title"), { target: { value: "Keep vocal details" } });
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-  fireEvent.change(format, { target: { value: "pack" } });
+  fireEvent.click(action);
+  fireEvent.click(screen.getByRole("button", { name: "Vocal Pack", exact: true }));
   expect(confirm).toHaveBeenCalledOnce();
-  expect(format).toHaveValue("dub");
+  expect(upload).toHaveAccessibleName("Add Vocal");
   expect(within(upload).getByLabelText("Track title")).toHaveValue("Keep vocal details");
   confirm.mockReturnValue(true);
-  fireEvent.change(media, { target: { value: "stems-presets" } });
-  const bundle = await screen.findByRole("dialog", { name: "Upload Stems/Presets" });
+  fireEvent.click(action);
+  fireEvent.click(screen.getByRole("button", { name: "Stems/Presets", exact: true }));
+  const bundle = await screen.findByRole("dialog", { name: "Add Stems/Presets" });
   expect(within(bundle).getByLabelText("Audio stems and preset ZIPs")).toHaveAttribute("multiple");
   expect(within(bundle).getByRole("radio", { name: /Keep private/ })).toBeChecked();
   expect(within(bundle).getByText("Private only.")).toBeVisible();
@@ -372,7 +387,7 @@ it.each([
   render(<App />);
   fireEvent.click(screen.getByRole("button", { name: "+ Upload", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Dubs", exact: true }));
-  const upload = screen.getByRole("dialog", { name: "Upload", exact: true });
+  const upload = screen.getByRole("dialog", { name: "Add Dub", exact: true });
   fireEvent.change(within(upload).getByLabelText("Track title"), { target: { value: dub.title } });
   fireEvent.change(within(upload).getByRole("combobox", { name: "Distribution" }), { target: { value: "private" } });
   if (mode !== "none") {
@@ -382,7 +397,7 @@ it.each([
   }
   fireEvent.submit(within(upload).getByLabelText("Track title").closest("form")!);
   await waitFor(() => expect(add).toHaveBeenCalledOnce());
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Upload", exact: true })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add Dub", exact: true })).not.toBeInTheDocument());
   expect(window.location.hash).toBe("#my-dubs");
   if (mode === "none") {
     expect(create).not.toHaveBeenCalled();
@@ -418,23 +433,23 @@ it.each(["dub", "stems-presets", "vocal"] as const)("offers only Add media and A
   expect(within(actions).getAllByRole("button").map((button) => button.textContent)).toEqual([action, "Add Pack"]);
   fireEvent.click(within(actions).getByRole("button", { name: action, exact: true }));
   if (kind === "stems-presets") {
-    expect(await screen.findByRole("dialog", { name: "Upload Stems/Presets" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "Add Stems/Presets" })).toBeVisible();
     return;
   }
   if (kind !== "stems-presets") {
     const upload = screen.getByRole("dialog", { name: `Add ${noun}`, exact: true });
     expect(within(upload).queryByRole("group", { name: "Upload type" })).not.toBeInTheDocument();
     expect(within(upload).queryByRole("combobox", { name: "Media type" })).not.toBeInTheDocument();
-    fireEvent.click(within(upload).getByRole("button", { name: `Close Add ${noun}`, exact: true }));
+    fireEvent.click(within(upload).getByRole("button", { name: "Cancel", exact: true }));
     fireEvent.click(within(actions).getByRole("button", { name: "Add Pack", exact: true }));
   }
-  const upload = screen.getByRole("dialog", { name: `${noun} Pack`, exact: true });
+  const upload = screen.getByRole("dialog", { name: `Add ${noun} Pack`, exact: true });
   expect(await within(upload).findByLabelText("Pack type")).toHaveValue(kind);
   expect(within(upload).queryByRole("group", { name: "Upload type" })).not.toBeInTheDocument();
   expect(mocks.request.mock.calls.filter(([, method]) => method === "POST")).toHaveLength(1);
   fireEvent.change(within(upload).getByLabelText("Pack title"), { target: { value: "Keep pack draft" } });
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-  fireEvent.click(within(upload).getByRole("button", { name: `Close ${noun} Pack` }));
+  fireEvent.click(within(upload).getByRole("button", { name: "Cancel" }));
   expect(confirm).toHaveBeenCalledOnce();
   expect(upload).toBeVisible();
 });
@@ -447,12 +462,12 @@ it("locks pack close until pack creation finishes without offering type-switch t
   window.history.replaceState(null, "", "/#my-dubs");
   render(<App />);
   fireEvent.click(screen.getByRole("button", { name: "Add Pack", exact: true }));
-  const upload = screen.getByRole("dialog", { name: "Dub Pack", exact: true });
+  const upload = screen.getByRole("dialog", { name: "Add Dub Pack", exact: true });
   expect(within(upload).queryByRole("group", { name: "Upload type" })).not.toBeInTheDocument();
-  expect(within(upload).getByRole("button", { name: "Close Dub Pack" })).toBeDisabled();
+  expect(within(upload).getByRole("button", { name: "Leave pack editor" })).toBeDisabled();
   await act(async () => { finish?.({ pack: { ...pack, status: "draft" } }); });
   expect(await within(upload).findByLabelText("Pack title")).toHaveValue(pack.title);
-  expect(within(upload).getByRole("button", { name: "Close Dub Pack" })).toBeEnabled();
+  expect(within(upload).getByRole("button", { name: "Leave pack editor" })).toBeEnabled();
 });
 
 it.each(["dub", "stems-presets", "vocal"] as const)("groups a received %s pack with its conversation and reuses the group", (kind) => {
@@ -463,11 +478,11 @@ it.each(["dub", "stems-presets", "vocal"] as const)("groups a received %s pack w
     conversations: [{ buddyId: "friend", messages: [{ id: "shared", sender: "them", text: "Shared", packId: pack.id, sentAt: "2026-11-11T12:00:00Z" }] }] } });
   window.history.replaceState(null, "", "/#messenger?buddy=friend");
   const app = render(<App />);
-  fireEvent.click(within(app.container).getByRole("button", { name: "Open pack", exact: true }));
+  fireEvent.click(within(app.container).getByRole("button", { name: kind === "stems-presets" ? /^Open bundle: .+$/ : /^Open pack: .+$/ }));
   const packWindow = screen.getByRole("dialog", { name: `${kind === "vocal" ? "Vocal" : kind === "stems-presets" ? "Stems/Presets" : "Dub"} Pack: Night Sessions` });
   expect(within(packWindow).getByRole("tab", { name: "Chat: Ben" })).toBeVisible();
   expect(within(packWindow).getAllByRole("tab")).toHaveLength(2);
-  fireEvent.click(within(app.container).getByRole("button", { name: "Open pack", exact: true }));
+  fireEvent.click(within(app.container).getByRole("button", { name: kind === "stems-presets" ? /^Open bundle: .+$/ : /^Open pack: .+$/ }));
   expect(document.querySelectorAll(".pack-window")).toHaveLength(1);
   expect(document.querySelectorAll(".conversation-window")).toHaveLength(1);
   const reopened = screen.getByRole("dialog", { name: `${kind === "vocal" ? "Vocal" : kind === "stems-presets" ? "Stems/Presets" : "Dub"} Pack: Night Sessions` });
@@ -482,7 +497,7 @@ it("adds shared tracks to the existing conversation tab group", () => {
   window.history.replaceState(null, "", "/#messenger?buddy=friend");
   const app = render(<App />);
   fireEvent.click(within(app.container).getByRole("button", { name: "Open conversation with Ben in a window" }));
-  fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Open track", exact: true }));
+  fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: `Open dub: ${dub.title}`, exact: true }));
   const track = screen.getByRole("dialog", { name: "Track: Night Drive" });
   expect(within(track).getByRole("tab", { name: "Chat: Ben" })).toBeVisible();
   expect(within(track).getByRole("region", { name: "Audio player: Night Drive" })).toBeVisible();
@@ -508,9 +523,6 @@ it("restores a group conversation window and removes it when membership disappea
   app.rerender(<App />);
   expect(screen.queryByRole("dialog", { name: "Group: Studio group" })).not.toBeInTheDocument();
 });
-
-
-
 it("restores an account's open, renamed and minimized pack after remount", async () => {
   const data = community(null);
   const workspace: WindowWorkspace = { version: 1, mode: "explorer", playerTrackId: null, dockWidths: { ":right": 430 }, windows: [{
@@ -602,7 +614,7 @@ it("mirrors pack-window playback globally even after focus leaves the window sys
         playPack: engine.playQueue, playNextDub: engine.playNextDub, playPreviousDub: engine.playPreviousDub } };
   });
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Open pack", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: /^Open pack: .+$/ }));
   const window = screen.getByRole("dialog", { name: "Dub Pack: Night Sessions" });
   fireEvent.click(within(window).getAllByRole("button", { name: "Play", exact: true })[0]);
   const sidebar = screen.getByRole("complementary", { name: "Workspace and player" });
@@ -615,7 +627,7 @@ it("mirrors pack-window playback globally even after focus leaves the window sys
   await waitFor(() => expect(globalPlayer).toHaveAttribute("aria-label", "Audio player: Night Drive"));
   expect(TestAudio.current.paused).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Show windows", exact: true }));
-  fireEvent.click(within(window).getByRole("button", { name: "Close Dub Pack: Night Sessions" }));
+  fireEvent.click(within(window).getByRole("button", { name: "Close Add Dub Pack: Night Sessions" }));
   expect(globalPlayer).toHaveAttribute("aria-label", "Audio player: Night Drive");
   expect(TestAudio.current.paused).toBe(false);
   fireEvent.click(within(transport).getByRole("button", { name: "Pause", exact: true }));
@@ -690,7 +702,7 @@ it.each(["dub", "stems-presets", "vocal"] as const)("deletes an owned %s pack on
   mocks.request.mockResolvedValue(undefined);
   window.history.replaceState(null, "", kind === "vocal" ? "/#vocals" : kind === "stems-presets" ? "/#samples" : "/#dubs");
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Open pack", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: kind === "stems-presets" ? /^Open bundle: .+$/ : /^Open pack: .+$/ }));
   expect(document.querySelectorAll(".pack-window")).toHaveLength(1);
   const card = within(screen.getByRole("region", { name: "Community uploads" }));
   fireEvent.click(card.getByRole("button", { name: "More actions for Night Sessions" }));
@@ -718,7 +730,7 @@ it.each(["dub", "stems-presets", "vocal"] as const)("opens the existing %s pack 
   expect(screen.getByLabelText("Pack type")).toHaveValue(kind);
   expect(window.location.hash).toBe(kind === "vocal" ? "#vocals" : kind === "stems-presets" ? "#samples" : "#dubs");
   const label = kind === "vocal" ? "Vocal Pack" : kind === "stems-presets" ? "Stems/Presets" : "Dub Pack";
-  expect(screen.getByRole("dialog", { name: label, exact: true })).toContainElement(screen.getByLabelText("Pack title"));
+  expect(screen.getByRole("dialog", { name: `Edit ${kind === "stems-presets" ? "Stems/Presets Bundle" : label}`, exact: true })).toContainElement(screen.getByLabelText("Pack title"));
   expect(data.playPack).not.toHaveBeenCalled();
   expect(mocks.request.mock.calls.some(([, method]) => method === "POST")).toBe(false);
 });
@@ -733,7 +745,7 @@ it.each(["dub", "stems-presets", "vocal"] as const)("shows %s pack statistics in
   window.history.replaceState(null, "", kind === "vocal" ? "/#my-vocals" : kind === "stems-presets" ? "/#my-stems-presets" : "/#my-dubs");
   render(<App />);
   const statistics = await screen.findByRole("region", { name: "Download statistics for Night Sessions" });
-  expect(screen.getByRole("button", { name: "Open pack" })).toBeVisible();
+  expect(screen.getByRole("button", { name: kind === "stems-presets" ? /^Open bundle: .+$/ : /^Open pack: .+$/ })).toBeVisible();
   expect(screen.queryByText("Statistics for Night Drive")).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: /^(All|Dubs|Samples|Vocals|Singles|Packs)$/ })).not.toBeInTheDocument();
   expect(within(statistics).getByText("Whole-pack ZIP downloads")).toBeVisible();
@@ -750,7 +762,7 @@ it.each([390, 1440])("opens a pack playlist without starting playback at width %
   const data = community("one", "another-pack");
   mocks.community.mockReturnValue(data);
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Open pack" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Open pack: .+$/ }));
   expect(data.playPack).not.toHaveBeenCalled();
   const dialog = screen.getByRole("dialog", { name: "Dub Pack: Night Sessions" });
   expect(within(dialog).getByRole("list", { name: "Pack tracks" })).toBeVisible();
@@ -760,7 +772,7 @@ it.each([390, 1440])("opens a pack playlist without starting playback at width %
   expect(JSON.parse(window.localStorage.getItem("cre8:player-layout")!).placement.other).not.toBe("fullscreen");
   fireEvent.click(within(dialog).getByRole("button", { name: "Play all" }));
   expect(data.playPack).toHaveBeenCalledWith(pack.items.map(({ dub: item }) => item), "pack");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Close Dub Pack: Night Sessions" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close Add Dub Pack: Night Sessions" }));
   expect(screen.queryByRole("dialog", { name: "Dub Pack: Night Sessions" })).not.toBeInTheDocument();
 });
 
@@ -769,7 +781,7 @@ it("keeps the current track when the pack is already the active queue", () => {
   const data = community("one", "pack");
   mocks.community.mockReturnValue(data);
   render(<App />);
-  const [openPack] = screen.getAllByRole("button", { name: "Open pack" });
+  const [openPack] = screen.getAllByRole("button", { name: /^Open pack: .+$/ });
   fireEvent.click(openPack);
   expect(data.playPack).not.toHaveBeenCalled();
   expect(screen.getByRole("dialog", { name: "Dub Pack: Night Sessions" })).toBeVisible();
@@ -785,7 +797,7 @@ it.each(["dub", "stems-presets", "vocal"] as const)("automatically groups %s pac
   const label = kind === "vocal" ? "Vocal Pack" : kind === "stems-presets" ? "Stems/Presets Bundle" : "Dub Pack";
   mocks.community.mockReturnValue(data);
   render(<App />);
-  const [first, next] = screen.getAllByRole("button", { name: "Open pack" });
+  const [first, next] = screen.getAllByRole("button", { name: kind === "stems-presets" ? /^Open bundle: .+$/ : /^Open pack: .+$/ });
   fireEvent.click(first);
   fireEvent.click(next);
   expect(document.querySelectorAll(".pack-window")).toHaveLength(2);
@@ -814,3 +826,19 @@ it.each(["dub", "stems-presets", "vocal"] as const)("automatically groups %s pac
   expect(data.playPack).not.toHaveBeenCalled();
 });
 
+
+it("edits a single on its page and saves the download preference without replacing audio", async () => {
+  const data = community(null);
+  const updateDub = vi.fn().mockResolvedValue(dub);
+  mocks.community.mockReturnValue({ ...data, updateDub, state: { ...data.state, packs: [], artists: [{ id: "artist", name: "Amber" }] } });
+  window.history.replaceState(null, "", "/#dubs");
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: /Actions for Night Drive/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit Night Drive" }));
+  const editor = await screen.findByRole("dialog", { name: "Edit Dub" });
+  expect(editor).toHaveClass("editor-page");
+  fireEvent.click(within(editor).getByLabelText("Allow downloads"));
+  fireEvent.click(within(editor).getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(updateDub).toHaveBeenCalledWith(dub.id, expect.objectContaining({ allowDownloads: false, audioFile: undefined })));
+  await waitFor(() => expect(editor).not.toBeInTheDocument());
+});

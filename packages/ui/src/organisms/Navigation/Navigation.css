@@ -166,3 +166,90 @@
     width: 2.75rem;
   }
 }
+
+/* The sidebar and the More dialog use the same list geometry. */
+.navigation--domain-actions .navigation__sections {
+  align-content: start;
+  gap: var(--spacing-1);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.navigation--domain-actions .navigation__section-label {
+  font-size: var(--type-size-caption);
+  letter-spacing: 0.08em;
+  padding: var(--spacing-3) var(--spacing-2) var(--spacing-1);
+}
+
+.navigation--domain-actions .navigation__items--nested {
+  margin-block-start: var(--spacing-1);
+  margin-inline-start: var(--spacing-4);
+}
+
+.navigation--domain-actions .navigation__section :is(.navigation__item, .navigation__top-item) {
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  border-radius: var(--spacing-2);
+  font-size: var(--type-size-compact);
+}
+
+.navigation--domain-actions .navigation__label {
+  min-width: 0;
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}
+
+.navigation--domain-actions .navigation__section-link .button__label,
+.navigation--domain-actions .navigation__item[href="#messenger"] .navigation__label {
+  text-transform: lowercase;
+}
+
+.navigation--domain-actions .navigation__section-link .button__label::first-letter,
+.navigation--domain-actions .navigation__item[href="#messenger"] .navigation__label::first-letter {
+  text-transform: uppercase;
+}
+
+.navigation--domain-actions.navigation--sidebar {
+  box-sizing: border-box;
+  gap: var(--spacing-2);
+  padding-block: var(--spacing-3);
+}
+
+.navigation--domain-actions.navigation--sidebar .navigation__sections {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.navigation--domain-actions.navigation--sidebar .navigation__footer {
+  padding-block: var(--spacing-2) 0;
+}
+
+.navigation--domain-actions .navigation__profile-name { text-transform: none; }
+
+@media (max-width: 1050px) {
+  .navigation--domain-actions.navigation--sidebar .navigation__items--nested { margin-inline: 0; }
+}
+
+@media (min-width: 1051px) {
+  .navigation--domain-actions.navigation--sidebar { padding-inline: var(--spacing-2); }
+}
+
+@media (min-width: 1051px), (max-width: 760px) {
+  .navigation--domain-actions .navigation__section :is(.navigation__item, .navigation__top-item) {
+    justify-content: flex-start;
+    gap: var(--spacing-2);
+    padding: var(--spacing-2);
+  }
+
+  .navigation--domain-actions .navigation__section-link .button__label { display: block; text-align: start; }
+
+  .navigation--domain-actions .navigation__section :is(.button__icon, .navigation__icon) {
+    flex: 0 0 1.125rem;
+    height: 1.125rem;
+  }
+
+  .navigation--domain-actions .navigation__section :is(.button__icon, .navigation__icon) > svg {
+    height: 100%;
+    width: 100%;
+  }
+}

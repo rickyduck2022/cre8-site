@@ -56,3 +56,6 @@ export * from "./molecules/ReleaseAudienceField/ReleaseAudienceField";
 export * from "./atoms/DragHandle/DragHandle";
 export * from "./utils/reorder";
 export * from "@craft/icons";
+
+export { DownloadPreference } from "./molecules/DownloadPreference";
+export { LikeButton, LikeContext } from "./molecules/LikeButton";

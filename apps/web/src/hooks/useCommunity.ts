@@ -424,6 +424,7 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
         method: "POST",
         body: jsonBody({
           title: values.title.trim(),
+          allowDownloads: values.allowDownloads,
           mediaKind: values.mediaKind,
           artistId: values.artistId,
           tags: values.tags,
@@ -461,7 +462,7 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     }
   }
 
-  async function uploadDubMedia(audioFile?: File, artworkFile?: File) {
+  async function uploadDubMedia(audioFile?: File, artworkFile?: File, showProgress = true) {
     if (state.account?.canUpload !== true) throw new Error("Open Account settings to enable artist access before uploading music.");
     const durationSeconds = audioFile
       ? await readAudioDurationSeconds(audioFile)
@@ -478,13 +479,13 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
 
     try {
       for (const { file, type } of files) {
-        setUploadProgress({ phase: "uploading", fileName: file.name, progress: 0 });
+        if (showProgress) setUploadProgress({ phase: "uploading", fileName: file.name, progress: 0 });
         const uploaded = await uploadFile(file, type, (loaded, total) => {
           const fileProgress = total > 0 ? Math.min(1, loaded / total) : 0;
           const progress = totalBytes > 0
             ? Math.floor(((completedBytes + file.size * fileProgress) / totalBytes) * 100)
             : 0;
-          setUploadProgress({ phase: "uploading", fileName: file.name, progress });
+          if (showProgress) setUploadProgress({ phase: "uploading", fileName: file.name, progress });
         });
         uploadIds.push(uploaded.uploadId);
         if (type === "audio") audioUploadId = uploaded.uploadId;
@@ -511,37 +512,37 @@ export function useCommunity(onTutorialActivity?: (activity: TutorialActivity) =
     let temporaryUploadIds: string[] = [];
     setUploadError("");
     try {
-      const media = await uploadDubMedia(values.audioFile, values.artworkFile);
-      temporaryUploadIds = media.uploadIds;
-      setUploadProgress({ phase: "publishing", fileName: "", progress: 100 });
+      const media = values.audioFile || values.artworkFile
+        ? await uploadDubMedia(values.audioFile, values.artworkFile, false)
+        : undefined;
+      temporaryUploadIds = media?.uploadIds ?? [];
       const dub = await requestApi<Dub>(`/api/dubs/${encodeURIComponent(dubId)}`, {
         method: "PATCH",
         body: jsonBody({
           title: values.title.trim(),
+          allowDownloads: values.allowDownloads,
           mediaKind: values.mediaKind,
           artistId: values.artistId,
           tags: values.tags,
           bpm: values.bpm,
           message: values.message.trim(),
           aListPublic: values.aListPublic,
-          uploadId: media.audioUploadId,
-          artworkUploadId: media.artworkUploadId,
-          durationSeconds: media.durationSeconds,
+          uploadId: media?.audioUploadId,
+          artworkUploadId: media?.artworkUploadId,
+          durationSeconds: media?.durationSeconds,
         }),
       });
       temporaryUploadIds = [];
       if (values.audioFile && playback.state.nowPlayingId === dubId) playback.reset();
       await refreshCommunity();
-      finishUpload(`${dub.title} was updated.`, "success", { domain: dub.mediaKind ?? "dub", destination: dub.distribution });
+      notify(`${dub.title} was updated.`);
       return dub;
     } catch (requestError) {
       const message = requestError instanceof Error ? requestError.message : "The dub could not be updated.";
       setUploadError(message);
       await cleanupDubUploads(temporaryUploadIds);
-      finishUpload(message, "error");
+      notify(message, "error");
       return null;
-    } finally {
-      setUploadProgress(null);
     }
   }
 

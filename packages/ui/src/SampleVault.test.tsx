@@ -123,7 +123,7 @@ it("starts the upload chooser from My Uploads", () => {
   expect(startUpload).toHaveClass("button--primary");
   fireEvent.click(startUpload);
   expect(screen.getByRole("dialog", { name: "Upload" })).toBeVisible();
-  expect(screen.getByRole("group", { name: "What are you uploading?" })).toBeVisible();
+  expect(screen.getByRole("group", { name: "Upload options" })).toBeVisible();
 });
 
 it.each([
@@ -182,7 +182,7 @@ it("opens owned packs in a normal window and plays the exact pack queue from My 
   fireEvent.click(within(card).getByRole("button", { name: "Play pack" }));
   expect(community.activatePackQueue).toHaveBeenCalledWith([dub], pack.id);
   expect(community.playPack).toHaveBeenCalledWith([dub], pack.id);
-  fireEvent.click(within(card).getByRole("button", { name: "Open pack" }));
+  fireEvent.click(within(card).getByRole("button", { name: /^Open pack: .+$/ }));
   const opened = await screen.findByRole("dialog", { name: "Dub Pack: Night Dubs" });
   expect(within(opened).getByRole("region", { name: "Night Dubs player" })).toBeVisible();
   expect(within(opened).queryByLabelText("Pack title")).not.toBeInTheDocument();

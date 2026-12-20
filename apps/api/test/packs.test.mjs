@@ -140,6 +140,24 @@ test("private stem bundles accept mixed or preset-only files and authorize Messe
     const download = await api(url, viewer, pack.presets[0].downloadUrl);
     assert.equal(download.headers.get("content-type"), "application/zip");
     assert.deepEqual(Buffer.from(await download.arrayBuffer()), zip);
+    const path = `/api/packs/${pack.id}`;
+    const track = `/api/dubs/${pack.items[0].dub.id}`;
+    assert.equal((await api(url, viewer, path, "PATCH", { allowDownloads: false })).status, 404);
+    assert.equal((await api(url, owner, path, "PATCH", { allowDownloads: false })).status, 200);
+    assert.equal((await api(url, viewer, pack.presets[0].downloadUrl)).status, 404);
+    assert.equal((await api(url, viewer, path + "/archive")).status, 403);
+    assert.equal((await api(url, viewer, path + "/download", "POST", {})).status, 403);
+    assert.equal((await api(url, viewer, track + "/download", "POST", {})).status, 403);
+    assert.equal((await api(url, viewer, track + "/audio?download=1")).status, 403);
+    assert.equal((await api(url, viewer, track + "/audio")).status, 200);
+    for (const method of ["POST", "POST", "DELETE"]) {
+      assert.equal((await api(url, viewer, path + "/like", method, {})).status, 200);
+      const refreshed = (await (await api(url, viewer, path)).json()).pack.items[0].dub;
+      assert.equal(refreshed.likedByCurrentUser, method === "POST");
+      assert.equal(refreshed.downloads, 0);
+      assert.equal(refreshed.likes, method === "POST" ? 1 : 0);
+    }
+    assert.equal((await api(url, owner, path, "PATCH", { allowDownloads: true })).status, 200);
     const archive = await api(url, viewer, `/api/packs/${pack.id}/archive`);
     assert.equal(archive.status, 200);
     assert.ok(Buffer.from(await archive.arrayBuffer()).includes(zip));
@@ -473,6 +491,24 @@ test("vocal uploads and pack classification persist independently of audience wi
     assert.deepEqual((await search.json()).dubs.map((item) => item.id), [vocal.id]);
     assert.equal((await api(context.baseUrl, null, `/api/public/dubs/${vocal.id}`)).status, 404);
     assert.equal((await api(context.baseUrl, owner, `/api/packs/${vocalPack}`, "PATCH", { licence: "" })).status, 400);
+    const releasePath = `/api/packs/${vocalPack}`;
+    const singlePath = `/api/dubs/${vocal.id}`;
+    for (const allowDownloads of [false, true]) {
+      const changed = await api(context.baseUrl, owner, releasePath + "/tracks/" + vocal.id, "PATCH", { allowDownloads });
+      assert.equal(changed.status, 200);
+      assert.equal((await changed.json()).pack.canDownload, allowDownloads);
+    }
+    assert.equal((await api(context.baseUrl, owner, releasePath, "PATCH", { allowDownloads: false })).status, 200);
+    assert.equal((await api(context.baseUrl, owner, singlePath + "/download", "POST", {})).status, 200);
+    assert.equal((await api(context.baseUrl, owner, releasePath, "PATCH", { allowDownloads: true })).status, 200);
+    assert.equal((await api(context.baseUrl, owner, singlePath, "PATCH", { ...metadata, mediaKind: undefined, allowDownloads: false })).status, 200);
+    for (const endpoint of [singlePath, releasePath]) {
+      assert.equal((await api(context.baseUrl, owner, endpoint + "/download", "POST", {})).status, 403);
+    }
+    assert.equal((await api(context.baseUrl, owner, releasePath + "/archive")).status, 403);
+    assert.equal((await api(context.baseUrl, owner, singlePath + "/like", "DELETE")).status, 200);
+    assert.equal((await api(context.baseUrl, owner, singlePath + "/like", "POST", {})).status, 200);
+    assert.equal((await api(context.baseUrl, owner, singlePath, "PATCH", { ...metadata, mediaKind: undefined, allowDownloads: true })).status, 200);
     const download = await (await api(context.baseUrl, owner, `/api/packs/${vocalPack}/download`, "POST", {})).json();
     const zip = await api(context.baseUrl, owner, download.downloadUrl);
     assert.equal(zip.status, 200);

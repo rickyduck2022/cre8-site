@@ -19,6 +19,7 @@ it("preselects the direct-chat friend, validates selection and preserves failed 
   render(<CreateGroupDialog buddies={buddies} initialBuddyIds={["Amber"]} onCreate={create} onClose={vi.fn()} />);
   fireEvent.change(screen.getByRole("textbox", { name: "Group name" }), { target: { value: "Studio" } });
   const submit = screen.getByRole("button", { name: "Create group & invite" });
+  expect(screen.getByRole("checkbox", { name: /Amber/ })).toBeDisabled();
   expect(submit).toBeDisabled();
   fireEvent.click(screen.getByRole("checkbox", { name: /Ben/ }));
   fireEvent.click(submit);
@@ -42,4 +43,16 @@ it("gates creator controls and confirms archive-for-everyone before closing", as
   expect(screen.queryByRole("button", { name: "Rename group" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Leave group" })).toBeVisible();
+});
+
+it("invites eligible friends from the thread without exposing unrelated group controls", async () => {
+  const action = vi.fn(async () => true), close = vi.fn();
+  render(<GroupDetailsDialog inviteOnly group={group} currentUserId="owner" buddies={buddies}
+    onAction={action} onClose={close} onOpenProfile={vi.fn()} />);
+  expect(screen.queryByRole("button", { name: "Rename group" })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: /Amber/ })).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: /Ben/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Invite selected friends" }));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(action).toHaveBeenCalledWith("invite", { userId: "user-Ben" });
 });

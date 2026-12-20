@@ -37,7 +37,9 @@ it("uses working invitation, suggested friend, online friend and listening actio
   render(<CommunityRail {...options} />);
   expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Group Invitations", "Online friends", "Suggested friends", "Grow your circle"]);
   for (const name of ["Group Invitations", "Online friends", "Suggested friends", "Grow your circle"]) {
-    expect(screen.getByRole("region", { name })).toHaveClass("sidebar-section--card");
+    const section = screen.getByRole("region", { name });
+    expect(section).toHaveClass("sidebar-section");
+    expect(section).not.toHaveClass("sidebar-section--card");
   }
   fireEvent.click(screen.getByRole("button", { name: "Accept invitation to Mix Room" }));
   expect(options.onRespond).toHaveBeenCalledWith(options.invitations[0], true);
@@ -45,6 +47,10 @@ it("uses working invitation, suggested friend, online friend and listening actio
   expect(suggestions.queryByText("Amber")).not.toBeInTheDocument();
   expect(suggestions.queryByRole("button", { name: "Invite a friend" })).not.toBeInTheDocument();
   const addFriend = suggestions.getByRole("button", { name: "Add Visitor as a friend" });
+  for (const action of [addFriend, screen.getByRole("button", { name: "Message Amber" })]) {
+    expect(action.closest(".artist-card")).toHaveClass("artist-card--compact");
+    expect(action.closest(".artist-card")).not.toHaveClass("artist-card--card");
+  }
   expect(addFriend).toHaveClass("button--primary");
   fireEvent.click(addFriend);
   expect(options.onAdd).toHaveBeenCalledWith("visitor");
@@ -52,6 +58,7 @@ it("uses working invitation, suggested friend, online friend and listening actio
   expect(options.onMessage).toHaveBeenCalledWith("buddy");
   await waitFor(() => expect(suggestions.getByRole("button", { name: "Add Visitor as a friend" })).toBeEnabled());
   fireEvent.click(screen.getByRole("tab", { name: "Music", exact: true }));
+  expect(screen.getByRole("region", { name: "Recently Played" })).not.toHaveClass("sidebar-section--card");
   const player = within(screen.getByRole("region", { name: "Audio player: Roller" }));
   fireEvent.click(player.getByRole("button", { name: "Play" }));
   expect(options.onReplay).toHaveBeenCalledWith(track, undefined);
@@ -182,4 +189,12 @@ it("switches external Social/Music tabs by keyboard and preserves inner selectio
   fireEvent.click(screen.getByRole("tab", { name: "Music", exact: true }));
   expect(screen.getByRole("tab", { name: "Latest Releases", selected: true })).toBeVisible();
   expect(options.onAdd).toHaveBeenCalledOnce();
+});
+
+it("distinguishes initial loading from empty results on both tabs", () => {
+  const options = props();
+  render(<CommunityRail {...options} rail={{ ...options.rail, data: undefined }} />);
+  expect(screen.getByText("Loading online friends…")).toBeVisible();
+  fireEvent.click(screen.getByRole("tab", { name: "Music", exact: true }));
+  expect(screen.getByText("Loading music…")).toBeVisible();
 });

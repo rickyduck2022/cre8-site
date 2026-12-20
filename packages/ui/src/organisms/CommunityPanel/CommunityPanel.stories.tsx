@@ -20,20 +20,20 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
-const content = <div style={{ display: "grid", gap: "var(--inset-standard)" }}>
-  <SidebarSection variant="card" title="Group Invitations" icon={<Mail />}>
+const content = <div>
+  <SidebarSection title="Group Invitations" icon={<Mail />}>
     <GroupInvitationCard compact invite={{ id: "invite", groupId: "studio", name: "Late Night Studio", inviter: "Amber" }}
       onRespond={async () => true} />
   </SidebarSection>
-  <SidebarSection variant="card" title="Online friends" icon={<Users />}>
-    <ArtistCard variant="card" name="Amber with a very long artist name" username="amber" detail="Online" aListApproved
-      action={<Button size="small" variant="secondary" leadingIcon={<MessageCircle />} aria-label="Message Amber" />} />
+  <SidebarSection title="Online friends" icon={<Users />}>
+    <ArtistCard variant="compact" name="Amber with a very long artist name" username="amber" detail="Online" aListApproved
+      action={<Button social size="small" leadingIcon={<MessageCircle />} aria-label="Message Amber">Message</Button>} />
   </SidebarSection>
-  <SidebarSection variant="card" title="Suggested friends" icon={<UserPlus />}>
-    <ArtistCard variant="card" name="Visitor" username="visitor" detail="Jungle"
-      action={<Button size="small" variant="primary">Add</Button>} />
+  <SidebarSection title="Suggested friends" icon={<UserPlus />}>
+    <ArtistCard variant="compact" name="Visitor" username="visitor" detail="Jungle"
+      action={<Button social size="small" variant="primary">Add</Button>} />
   </SidebarSection>
-  <SidebarSection variant="card" title="Grow your circle" icon={<UserPlus />}>
+  <SidebarSection title="Grow your circle" icon={<UserPlus />}>
     <InviteCard variant="embedded" title="Bring your people together" description="Share a reusable signup link, valid for seven days." actionVariant="primary" />
   </SidebarSection>
 </div>;
@@ -51,7 +51,7 @@ export const MobilePage: Story = {
 export const EmptyPage: Story = {
   args: {
     variant: "page", circleName: "Your Circle", circleDetail: "0 friends",
-    children: <SidebarSection variant="card" title="Suggested friends" icon={<UserPlus />}><p>No suggestions right now.</p></SidebarSection>,
+    children: <><SidebarSection title="Online friends" icon={<Users />}><p>No mutual friends online right now.</p></SidebarSection><SidebarSection title="Suggested friends" icon={<UserPlus />}><p>No suggestions right now.</p></SidebarSection></>,
   },
 };
 
@@ -69,13 +69,13 @@ function TabbedPanel({ children, ...props }: CommunityPanelProps) {
   const [music, setMusic] = useState(musicTabs[0].id);
   return <CommunityPanel {...props} scrollResetKey={`${selected}:${music}`}
     navigation={<>
-      <CollectionTabs tabs={tabs} selectedId={selected} onSelect={setSelected} label="Your Circle sections" />
+      <CollectionTabs className="community-rail__tabs" tabs={tabs} selectedId={selected} onSelect={setSelected} label="Your Circle sections" />
       {selected === tabs[1].id && <CollectionTabs variant="pills" tabs={musicTabs} selectedId={music} onSelect={setMusic} label="Circle music" />}
     </>}>
     <div id={tabs[0].panelId} role="tabpanel" aria-labelledby={tabs[0].id} hidden={selected !== tabs[0].id}>{children}</div>
     <div id={tabs[1].panelId} role="tabpanel" aria-labelledby={tabs[1].id} hidden={selected !== tabs[1].id}>
       {musicTabs.map((tab) => <div key={tab.id} id={tab.panelId} role="tabpanel" aria-labelledby={tab.id} hidden={music !== tab.id}>
-        <SidebarSection variant="card" title={tab.label} icon={<ListMusic />} description={tab === musicTabs[0] ? "Pick up where you left off." : "New music from mutual friends."}>
+        <SidebarSection title={tab.label} icon={<ListMusic />} description={tab === musicTabs[0] ? "Pick up where you left off." : "New music from mutual friends."}>
           <AudioPlayer variant="inline" transportVariant="minimal" track={{ title: "Night Drive", artist: "Amber", duration: "03:00" }} />
         </SidebarSection>
       </div>)}
@@ -91,4 +91,20 @@ export const TabbedSidebar: Story = {
 export const TabbedMobile: Story = {
   ...MobilePage,
   render: (args) => <TabbedPanel {...args} />,
+};
+
+export const Loading: Story = {
+  ...TabbedSidebar,
+  args: { ...Sidebar.args, children: <SidebarSection title="Online friends" icon={<Users />}><p role="status">Loading online friends…</p></SidebarSection> },
+};
+
+function RetryPreview() {
+  const [failed, setFailed] = useState(true);
+  return failed ? <div role="alert"><p>Unable to load your circle.</p>
+    <Button size="small" variant="secondary" onClick={() => setFailed(false)}>Retry</Button></div> : content;
+}
+
+export const Retry: Story = {
+  ...TabbedSidebar,
+  args: { ...Sidebar.args, children: <RetryPreview /> },
 };

@@ -99,7 +99,7 @@ export function Dropzone({ label, hint, disabled = false, showError = true, clas
   }
 
   const visualState = active ? "drag-over" : status;
-  const accentClass = accent === "vocal" || accent === "stems-presets" ? ` media-kind--${accent}` : "";
+  const accentClass = accent !== "general" ? ` media-kind--${accent}` : "";
   return (
     <div
       className={`dropzone dropzone--${visualState}${active ? " dropzone--active" : ""}${audio ? " dropzone--audio" : ""}${audio && compact ? " dropzone--compact" : ""}${accentClass}${className ? ` ${className}` : ""}`}

@@ -10,6 +10,7 @@ export interface NowPlayingProps {
   artistAListApproved?: boolean;
   artwork?: string;
   artworkContent?: ReactNode;
+  titleAction?: { label: string; onClick: () => void };
   onArtistClick?: () => void;
   isPlaying?: boolean;
   showArtwork?: boolean;
@@ -25,6 +26,7 @@ export function NowPlaying({
   className,
   contextLabel,
   isPlaying = true,
+  titleAction,
   onArtistClick,
   showArtwork = true,
   title,
@@ -54,7 +56,8 @@ export function NowPlaying({
         ))}
       <span className="now-playing__copy">
         {contextLabel && <span className="now-playing__context" title={contextLabel}>{contextLabel}</span>}
-        <span className="now-playing__title" title={title}>{title}</span>
+        {titleAction ? <button className="now-playing__title" type="button" aria-label={titleAction.label} onClick={titleAction.onClick} title={title}>{title}</button>
+          : <span className="now-playing__title" title={title}>{title}</span>}
         {onArtistClick ? (
           <button
             className="now-playing__artist now-playing__artist-button"

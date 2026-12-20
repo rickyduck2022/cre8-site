@@ -4,3 +4,10 @@
   min-width: 0;
 }
 .profile-uploads > .dub-pack-collection { margin-bottom: 1.5rem; }
+
+.profile-hero__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+@media (max-width: 520px) {
+  .profile-hero__actions { flex-basis: 100%; }
+  .profile-hero__actions .button { flex: 1; }
+}

@@ -620,6 +620,34 @@ function canAccessDub(data, dub, user) {
   return false;
 }
 
+function downloadSetting(input, previous = true) {
+  if (input.allowDownloads === undefined) return previous;
+  if (typeof input.allowDownloads !== "boolean") throw Object.assign(new Error("Choose whether downloads are allowed."), { status: 400 });
+  return input.allowDownloads;
+}
+
+function canDownloadDub(data, dub, userId) {
+  if (dub.allowDownloads === false) return false;
+  const releases = data.packs.filter((p) => p.status === "published" && p.dubIds.includes(dub.id));
+  if (!releases.some((p) => p.allowDownloads === false)) return true;
+  const user = data.users.find((item) => item.id === userId);
+  if (releases.some((p) => p.allowDownloads !== false && canAccessPack(p, user))) return true;
+  // A separate release or direct grant can still supply an independent download.
+  if (dub.distribution === "private") return data.dubGrants.some((g) => g.dubId === dub.id && g.userId === userId)
+    || (dub.uploaderId === userId && !dub.packUploadId && !releases.some((p) => p.bundleRequest));
+  return !dub.packUploadId;
+}
+
+function setTrackLikes(data, userId, ids, liked) {
+  const selected = new Set(ids);
+  if (!liked) {
+    data.likes = data.likes.filter((entry) => entry.userId !== userId || !selected.has(entry.dubId));
+    return;
+  }
+  for (const entry of data.likes) if (entry.userId === userId) selected.delete(entry.dubId);
+  for (const dubId of selected) data.likes.push({ userId, dubId, likedAt: new Date().toISOString() });
+}
+
 function canAccessPack(pack, user) {
   if (!pack || pack.status !== "published" || !user) return false;
   if (pack.ownerId === user.id) return true;
@@ -670,6 +698,9 @@ function packResponse(data, pack, user, { includeOwnerGrants = false } = {}) {
     id: pack.id,
     title: pack.title,
     description: pack.description,
+    allowDownloads: pack.allowDownloads !== false,
+    canDownload: pack.allowDownloads !== false && pack.dubIds.every((id) => data.dubs.find((dub) => dub.id === id)?.allowDownloads !== false),
+    likedByCurrentUser: pack.dubIds.length ? pack.dubIds.every((id) => data.likes.some((l) => l.userId === user?.id && l.dubId === id)) : Boolean(pack.presetLikes?.includes(user?.id)),
     kind: pack.kind,
     status: pack.status,
     distribution: pack.distribution,
@@ -735,6 +766,7 @@ function isPresetZip(filePath, size) {
 }
 function packDubResponse(data, pack, dub, user) {
   const response = publicDub(data, dub, user?.id);
+  if (pack.allowDownloads === false) response.canDownload = false;
   response.mediaKind = isRetainedPackVocal(data, pack, pack.kind, dub) ? "vocal" : pack.kind;
   if (pack.status === "draft" && dub.draftPackId === pack.id) {
     response.distribution = pack.distribution;
@@ -779,13 +811,14 @@ function validateStemsPresetsAudience(kind, distribution) {
   }
 }
 
-function externallySharedDub(data, dub, authenticated) {
-  const track = publicDub(data, dub);
+function externallySharedDub(data, dub, authenticated, userId) {
+  const track = publicDub(data, dub, userId);
   const baseUrl = `/api/public/dubs/${encodeURIComponent(dub.id)}`;
   const [minutes, seconds] = String(track.duration ?? "").split(":").map(Number);
   const fullDuration = minutes * 60 + seconds;
   return {
     id: track.id,
+    canDownload: track.canDownload, likedByCurrentUser: track.likedByCurrentUser,
     mediaKind: track.mediaKind,
     title: track.title,
     artist: track.artist,
@@ -843,6 +876,8 @@ function publicDub(data, dub, currentUserId) {
   const artistUser = data.users.find((item) => item.id === artist?.userId);
   const result = {
     ...publicFields,
+    allowDownloads: dub.allowDownloads !== false,
+    canDownload: canDownloadDub(data, dub, currentUserId),
     mediaKind: dubMediaKind(data, dub),
     artist: artist?.name ?? publicFields.artist,
     artistAListApproved: artistUser?.aListApproved === true,
@@ -852,6 +887,7 @@ function publicDub(data, dub, currentUserId) {
     uploaderAvatarUrl: uploader?.avatarUrl,
     likes: data.likes.filter((like) => like.dubId === dub.id).length,
     downloads: data.downloads.filter((download) => download.dubId === dub.id).length,
+    downloadedByCurrentUser: data.downloads.some((download) => download.dubId === dub.id && download.userId === currentUserId),
     likedByCurrentUser: data.likes.some((like) => like.dubId === dub.id && like.userId === currentUserId),
     sharedBuddyIds: data.friendships
       .filter((friendship) => friendship.ownerId === currentUserId && data.dubShares.some((share) =>
@@ -973,6 +1009,7 @@ function communitySnapshot(data, user) {
     const conversation = conversations.find((item) => item.buddyId === friendship.id);
     return {
       id: friendship.id,
+      mutual: data.friendships.some((other) => other.ownerId === friendship.friendUserId && other.friendUserId === user.id),
       username: buddyUser?.username ?? friendship.id,
       userId: buddyUser?.id,
       displayName: buddyUser?.displayName ?? friendship.id,
@@ -1796,7 +1833,7 @@ export function createApiServer({
         }
         const mediaType = publicDubMatch[2];
         if (!mediaType) {
-          json(response, 200, { dub: externallySharedDub(data, dub, Boolean(user)), authenticated: Boolean(user) });
+          json(response, 200, { dub: externallySharedDub(data, dub, Boolean(user), user?.id), authenticated: Boolean(user) });
           return;
         }
         const filePath = mediaType === "artwork"
@@ -2061,7 +2098,7 @@ export function createApiServer({
           json(response, 400, { error: "Provide a bundle name, a request ID and 1–50 unique files." });
           return;
         }
-        const replay = deliveryRequest(input.requestId, { title, licence, files });
+        const replay = deliveryRequest(input.requestId, { title, licence, files, ...(input.allowDownloads === false ? { allowDownloads: false } : {}) });
         if (replay.error) { json(response, replay.status, { error: replay.error }); return; }
         const existing = data.packs.find((pack) => pack.ownerId === user.id && pack.bundleRequest?.id === replay.id);
         if (existing) {
@@ -2084,7 +2121,7 @@ export function createApiServer({
         const now = new Date().toISOString();
         const pack = {
           id: randomUUID(), kind: "stems-presets", status: "published", distribution: "private", aListPublic: false,
-          ownerId: user.id, title, description: "", licence, bundleRequest: replay, dubIds: [], presetIds: [],
+          ownerId: user.id, title, description: "", licence, allowDownloads: downloadSetting(input), bundleRequest: replay, dubIds: [], presetIds: [],
           keys: {}, grants: [], zipDownloads: 0, createdAt: now, updatedAt: now, publishedAt: now,
         };
         const consumed = new Set();
@@ -2132,6 +2169,7 @@ export function createApiServer({
           description,
           kind,
           status: "draft",
+          allowDownloads: downloadSetting(input),
           zipDownloads: 0,
           distribution,
           aListPublic,
@@ -2159,6 +2197,7 @@ export function createApiServer({
           ? resolve(mediaDirectory, basename(dub.storedAudioName ?? ""))
           : dub ? getAudioPath(dub, mediaDirectory, publicAudioDirectory) : undefined;
         const validatePackFiles = () => {
+          if (pack?.allowDownloads === false) throw Object.assign(new Error("Downloads are disabled."), { status: 403 });
           if (!pack || pack.status !== "published" || (!pack.dubIds.length && !pack.presetIds?.length)) {
             throw Object.assign(new Error("This pack is not available for download."), { status: 404 });
           }
@@ -2169,6 +2208,7 @@ export function createApiServer({
             if (!dub || dub.uploaderId !== pack.ownerId || !canAccessDub(data, dub, user)) {
               throw Object.assign(new Error("A track in this pack is no longer available to you."), { status: 404 });
             }
+            if (dub.allowDownloads === false) throw Object.assign(new Error("A track has downloads disabled."), { status: 403 });
             const filePath = resolveDubMedia(dub);
             if (!filePath || !existsSync(filePath) || !statSync(filePath).isFile()) {
               throw Object.assign(new Error("A track's original audio file is unavailable."), { status: 404 });
@@ -2216,7 +2256,7 @@ export function createApiServer({
           return;
         }
         if (request.method === "GET" && action.startsWith("presets/")) {
-          const preset = packForUser() && pack.status === "published"
+          const preset = packForUser() && pack.allowDownloads !== false && pack.status === "published"
             && bundlePresets(data, pack).find((file) => file.id === action.slice(8));
           const path = preset && resolve(mediaDirectory, basename(preset.storedName));
           if (!path || !existsSync(path) || !statSync(path).isFile()) {
@@ -2243,6 +2283,20 @@ export function createApiServer({
             return;
           }
           streamAudio(request, response, filePath);
+          return;
+        }
+        if (action === "like" && ["POST", "DELETE"].includes(request.method)) {
+          if (!canAccessPack(pack, user)) { json(response, 404, { error: "Pack not found." }); return; }
+          const ids = pack.dubIds.filter((id) => canAccessDub(data, data.dubs.find((dub) => dub.id === id), user));
+          const liked = request.method === "POST";
+          if (!pack.dubIds.length && pack.presetIds?.length) {
+            pack.presetLikes = (pack.presetLikes ?? []).filter((id) => id !== user.id);
+            if (liked) pack.presetLikes.push(user.id);
+          } else setTrackLikes(data, user.id, ids, liked);
+          persist();
+          broadcastCommunity(user.id);
+          if (!isOwner) broadcastCommunity(pack.ownerId);
+          json(response, 200, { liked });
           return;
         }
         if (request.method === "GET" && action === "archive") {
@@ -2290,8 +2344,21 @@ export function createApiServer({
           json(response, 404, { error: "Pack not found." });
           return;
         }
-        if (pack.bundleRequest && ((request.method === "PATCH" && !action)
-          || ((request.method === "POST" || request.method === "PATCH") && (action === "publish" || /^tracks(?:\/|$)/.test(action))))) {
+        if (pack.bundleRequest && request.method === "PATCH" && !action) {
+          const input = packInput(await readJson(request));
+          if (Object.keys(input).some((key) => !["title", "licence", "allowDownloads"].includes(key))) {
+            json(response, 409, { error: "Bundle files and audience cannot be changed." }); return;
+          }
+          const title = validatePackText(input.title ?? pack.title, "bundle name", 100);
+          if (!title) { json(response, 400, { error: "Provide a bundle name." }); return; }
+          const licence = validatePackText(input.licence ?? pack.licence, "usage note", 4000);
+          Object.assign(pack, { title, licence, allowDownloads: downloadSetting(input, pack.allowDownloads), updatedAt: new Date().toISOString() });
+          persist();
+          broadcastCommunity(user.id);
+          json(response, 200, { pack: currentPack() });
+          return;
+        }
+        if (pack.bundleRequest && ["POST", "PATCH"].includes(request.method) && (action === "publish" || /^tracks(?:\/|$)/.test(action))) {
           json(response, 409, { error: "Stems/Presets bundles cannot be edited in the pack editor." }); return;
         }
         if (request.method === "PATCH" && !action) {
@@ -2390,6 +2457,7 @@ export function createApiServer({
               if (draftDub) draftDub.draftAudience = { distribution, aListPublic };
             }
           }
+          pack.allowDownloads = downloadSetting(input, pack.allowDownloads);
           pack.title = title;
           pack.description = description;
           pack.kind = kind;
@@ -2467,6 +2535,7 @@ export function createApiServer({
             audioFileName: upload.audioFileName,
             storedAudioName: upload.storedName,
             audioSource: "upload",
+            allowDownloads: downloadSetting(input),
             draftPackId: pack.id,
             draftAudience: { distribution: pack.distribution, aListPublic: false },
             packUploadId: upload.id,
@@ -2529,6 +2598,7 @@ export function createApiServer({
             next.key = validatePackText(input.key, "track key", 20) || undefined;
           }
           if (input.message !== undefined) next.message = validatePackText(input.message, "track message", 400);
+          if (input.allowDownloads !== undefined) next.allowDownloads = downloadSetting(input);
           Object.assign(dub, next);
           if (input.key !== undefined) {
             pack.keys ??= {};
@@ -3294,6 +3364,7 @@ export function createApiServer({
         const durationSeconds = audioDurationSeconds(Number(input.durationSeconds));
         const dub = {
           id: randomUUID(),
+          allowDownloads: downloadSetting(input),
           ...(input.mediaKind === "vocal" ? { mediaKind: "vocal" } : {}),
           distribution,
           ...(distribution === "alist" ? { aListPublic: false } : {}),
@@ -3375,6 +3446,7 @@ export function createApiServer({
         const nextMessage = String(input.message ?? "").trim().slice(0, 400);
         validateExclusiveAudience(input);
         const nextAListPublic = false;
+        const nextDownloads = downloadSetting(input, dub.allowDownloads);
         const changed = dub.title !== title || dub.artistId !== artist.id
           || (input.mediaKind !== undefined && (dub.mediaKind ?? "dub") !== input.mediaKind)
           || (dub.distribution === "alist" && (dub.aListPublic === true) !== nextAListPublic)
@@ -3391,6 +3463,7 @@ export function createApiServer({
         dub.tags = nextTags;
         dub.genre = nextGenre;
         dub.bpm = nextBpm;
+        dub.allowDownloads = nextDownloads;
         dub.message = nextMessage;
         if (audioUpload) {
           for (const account of data.users) {
@@ -3501,7 +3574,21 @@ export function createApiServer({
           json(response, 404, { error: "Audio file not found." });
           return;
         }
+        if (url.searchParams.has("download") && !canDownloadDub(data, dub, user.id)) {
+          json(response, 403, { error: "Downloads are disabled." }); return;
+        }
         streamAudio(request, response, filePath, url.searchParams.has("download") ? dub.audioFileName : undefined);
+        return;
+      }
+      if (match?.[1] === "dubs" && match[3] === "like" && !match[4] && ["POST", "DELETE"].includes(request.method)) {
+        const dub = data.dubs.find((item) => item.id === match[2]);
+        if (!canAccessDub(data, dub, user) || dub.draftPackId) { json(response, 404, { error: "Dub not found." }); return; }
+        const liked = request.method === "POST";
+        setTrackLikes(data, user.id, [dub.id], liked);
+        persist();
+        broadcastCommunity(user.id);
+        if (dub.uploaderId !== user.id) broadcastCommunity(dub.uploaderId);
+        json(response, 200, { liked });
         return;
       }
       if (match && match[1] === "dubs" && request.method === "POST" && match[2] && match[3] === "download") {
@@ -3517,6 +3604,7 @@ export function createApiServer({
           json(response, 404, { error: "The original audio file is unavailable." });
           return;
         }
+        if (!canDownloadDub(data, dub, user.id)) { json(response, 403, { error: "Downloads are disabled." }); return; }
         const audioDescriptor = openSync(filePath, "r");
         closeSync(audioDescriptor);
         const event = { id: randomUUID(), userId: user.id, dubId: dub.id, downloadedAt: new Date().toISOString() };

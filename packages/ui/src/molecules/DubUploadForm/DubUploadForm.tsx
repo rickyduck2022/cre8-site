@@ -1,9 +1,10 @@
+import { DownloadPreference } from "../DownloadPreference";
 import type { FormEvent } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../atoms/Button/Button";
 import { Dropzone } from "../Dropzone/Dropzone";
 import { FileName } from "../Dropzone/FileName";
-import { assignFileToInput, AUDIO_ACCEPT, IMAGE_ACCEPT, MAX_ARTWORK_BYTES, MAX_AUDIO_BYTES, formatFileSize } from "../Dropzone/dropzoneFiles";
+import { assignFileToInput, partitionDroppedFiles, AUDIO_ACCEPT, IMAGE_ACCEPT, MAX_ARTWORK_BYTES, MAX_AUDIO_BYTES, formatFileSize } from "../Dropzone/dropzoneFiles";
 import { ModalFooter } from "../ModalFooter/ModalFooter";
 import { UploadProgress } from "../UploadProgress/UploadProgress";
 import { TagSelector } from "../TagSelector/TagSelector";
@@ -24,6 +25,7 @@ export interface DubUploadFormValues {
   message: string;
   audioFile?: File;
   artworkFile?: File;
+  allowDownloads?: boolean;
   distribution?: "worldwide" | "private" | "alist";
   aListPublic?: boolean;
   buddyIds?: string[];
@@ -65,9 +67,13 @@ export function DubUploadForm({
   const artworkInput = useRef<HTMLInputElement>(null);
 
   function acceptAudioFile(file: File) {
-    assignFileToInput(audioInput.current, file);
-    setAudioName(file.name);
-    setAudioSize(file.size);
+    const { issues } = partitionDroppedFiles([file], { accept: AUDIO_ACCEPT.split(","), maxSizeBytes: MAX_AUDIO_BYTES });
+    if (issues.length || !file.size) {
+      if (audioInput.current) audioInput.current.value = "";
+      setFileError(issues[0]?.message ?? "Choose a non-empty audio file.");
+      return;
+    }
+    setAudio(file);
     setFileError("");
     if (!title.trim()) setTitle(file.name.replace(/\.[^.]+$/, "").slice(0, 100));
   }
@@ -75,13 +81,12 @@ export function DubUploadForm({
   const restoreAudioFocus = useRef(false);
   function removeAudio() {
     if (audioInput.current) audioInput.current.value = "";
-    setAudioName("");
-    setAudioSize(0);
+    setAudio(undefined);
     setFileError("");
     restoreAudioFocus.current = true;
   }
   useEffect(() => {
-    if (restoreAudioFocus.current && !audioName) {
+    if (restoreAudioFocus.current && !audio) {
       restoreAudioFocus.current = false;
       audioInput.current?.focus();
     }
@@ -119,10 +124,11 @@ export function DubUploadForm({
   const formId = `dub-upload-form-${useId()}`;
   const [tags, setTags] = useState<string[]>(initialDub?.tags ?? [initialDub?.genre ?? ""].filter(Boolean));
   const [fileError, setFileError] = useState("");
-  const [audioName, setAudioName] = useState("");
-  const [audioSize, setAudioSize] = useState(0);
+  // The dropzone unmounts when the file row replaces it. Keep the accepted file across that transition.
+  const [audio, setAudio] = useState<File>();
   const [artworkName, setArtworkName] = useState("");
   const [artworkPreview, setArtworkPreview] = useState<string | null>(null);
+  const [allowDownloads, setAllowDownloads] = useState(initialDub?.allowDownloads !== false);
   const [title, setTitle] = useState(initialDub?.title ?? "");
   const submission = useAsyncSubmission(`The ${noun} could not be ${isEditing ? "saved" : "shared"}. Check the notification and try again.`);
   const isSubmitting = submission.pending;
@@ -143,7 +149,7 @@ export function DubUploadForm({
     }
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const audioFile = formData.get("audioFile");
+    const audioFile = audio ?? formData.get("audioFile");
     const artworkFile = formData.get("artworkFile");
     const selectedAudioFile = audioFile instanceof File && audioFile.size > 0
       ? audioFile
@@ -161,7 +167,7 @@ export function DubUploadForm({
       tags,
       bpm: bpmValue ? Number(bpmValue) : undefined,
       message: String(formData.get("message") ?? ""),
-      distribution: effectiveDistribution,
+      allowDownloads, distribution: effectiveDistribution,
       aListPublic: effectiveDistribution === "alist" ? false : undefined,
       buddyIds: conversation ? [] : isEditing ? buddyIds.filter((id) => eligibleRecipients.some((buddy) => buddy.id === id))
         : distribution === "private" ? (privateDelivery.mode === "individual" ? privateDelivery.buddyIds : []) : undefined,
@@ -179,8 +185,7 @@ export function DubUploadForm({
       setBuddyIds([]);
       setPrivateDelivery({ mode: "none" });
       setTitle(initialDub?.title ?? "");
-      setAudioName("");
-      setAudioSize(0);
+      setAudio(undefined);
       setArtworkName("");
       previewArtwork(null);
       setFileError("");
@@ -194,10 +199,11 @@ export function DubUploadForm({
         <div className="dub-upload-form__workspace"><div className="dub-upload-form__main">
             <section className="dub-upload-form__section" aria-label="Audio">
               <h2>Audio</h2>
-              {audioName ? (
+              {initialDub && !audio && <p>Current file · <FileName name={initialDub.audioFileName || initialDub.title} /></p>}
+              {audio ? (
                 <div className="dub-upload-form__filerow">
-                  <FileName name={audioName} className="dub-upload-form__filename" />
-                  <small>{formatFileSize(audioSize)} · Ready</small>
+                  <FileName name={audio.name} className="dub-upload-form__filename" />
+                  <small>{formatFileSize(audio.size)} · Ready</small>
                   <div className="dub-upload-form__filerow-actions">
                     <Button size="small" variant="secondary" onClick={replaceAudio}>Replace</Button>
                     <Button size="small" variant="tertiary" onClick={removeAudio}>Remove</Button>
@@ -206,24 +212,26 @@ export function DubUploadForm({
                     ref={audioInput}
                     accept={AUDIO_ACCEPT}
                     name="audioFile"
-                    onChange={(event) => { const chosen = event.currentTarget.files?.[0]; if (chosen) { setAudioName(chosen.name); setAudioSize(chosen.size); } setFileError(""); }}
-                    required={!isEditing}
+                    onChange={(event) => { const chosen = event.currentTarget.files?.[0]; if (chosen) acceptAudioFile(chosen); }}
                     type="file"
                     className="sr-only"
                     aria-label={isEditing ? "Replace audio" : "Audio file"}
                   />
                 </div>
               ) : (
-                <Dropzone tone="audio" accent={mediaKind === "vocal" ? "vocal" : "dub"}
+                <Dropzone tone="audio" compact={isEditing} browseLabel={isEditing ? "Replace audio" : undefined} accent={noun}
                   label="Drop an audio file to upload it"
-                  heading={mediaKind === "vocal" ? "Drop your vocal here" : "Drop your dub here"}
-                  touchHeading={mediaKind === "vocal" ? "Choose your vocal" : "Choose your dub"}
+                  heading={isEditing ? "Drop replacement audio here" : mediaKind === "vocal" ? "Drop your vocal here" : "Drop your dub here"}
+                  touchHeading={isEditing ? "Replace audio" : mediaKind === "vocal" ? "Choose your vocal" : "Choose your dub"}
                   accept={AUDIO_ACCEPT.split(",")} maxSizeBytes={MAX_AUDIO_BYTES} multiple={false}
                   inputLabel={isEditing ? "Replace audio" : "Audio file"}
                   inputName="audioFile" inputRequired={!isEditing} inputRef={audioInput}
                   disabled={isSubmitting} disabledReason={isSubmitting ? (isEditing ? "Saving…" : "Sharing…") : undefined}
                   onFiles={([file]) => acceptAudioFile(file)}
-                  showError={false} onIssues={(issues) => setFileError(issues.map((issue) => issue.message).join(" "))} />
+                  showError={false} onIssues={(issues) => {
+                    if (audioInput.current) audioInput.current.value = "";
+                    setFileError(issues.map((issue) => issue.message).join(" "));
+                  }} />
               )}
               {fileError && (
                 <span className="dub-upload-form__error" role="alert">
@@ -262,6 +270,7 @@ export function DubUploadForm({
             </section>
             <section className="dub-upload-form__section" aria-label="Sharing">
               <h2>Sharing</h2>
+              <DownloadPreference allowed={allowDownloads} onChange={setAllowDownloads} />
               {!isEditing && !conversation && (
                 <ReleaseAudienceField className="dub-upload-form__field" value={distribution} onChange={setDistribution} />
               )}
@@ -302,7 +311,9 @@ export function DubUploadForm({
                 </label>
               </div>
             </section>
-            <section className="dub-upload-form__section" aria-label="Artwork">
+          </div>
+          <aside className="dub-upload-form__aside release-sidebar">
+            <section className="release-artwork" aria-label="Artwork">
               <h2>Artwork <small>Optional</small></h2>
               <Dropzone tone="audio" compact accent={mediaKind === "vocal" ? "vocal" : "dub"}
                 label="Drop artwork to use it"
@@ -313,19 +324,19 @@ export function DubUploadForm({
                 disabled={isSubmitting} disabledReason={isSubmitting ? (isEditing ? "Saving…" : "Sharing…") : undefined}
                 onFiles={([file]) => { assignFileToInput(artworkInput.current, file); if (file) { setArtworkName(file.name); previewArtwork(file); } }}
                 showError={false} onIssues={(issues) => setFileError(issues.map((issue) => issue.message).join(" "))} />
-              {artworkPreview && <img src={artworkPreview} alt="" className="dub-upload-form__artwork-preview" />}
             </section>
-          </div>
-            <aside className="dub-upload-form__aside"><section className="dub-upload-summary" aria-label="Release summary">
-              <h2>Release summary</h2>
+            <section className={`release-summary media-kind--${noun}`} aria-label="Release summary">
+              <h2>Release summary{(artworkPreview || initialDub?.artworkUrl) && <img src={artworkPreview || initialDub?.artworkUrl} alt="Release artwork" className="dub-upload-form__artwork-preview" />}</h2>
               <dl>
                 <div><dt>Track</dt><dd>{title.trim() || "Untitled track"}</dd></div>
-                <div><dt>Format</dt><dd>{noun === "vocal" ? "Vocal" : "Dub"}</dd></div>
-                <div><dt>Audio</dt><dd>{audioName || "No file chosen yet"}</dd></div>
-                <div><dt>Artwork</dt><dd>{artworkName || "Not set"}</dd></div>
+                <div><dt>Format</dt><dd>{noun === "vocal" ? "Vocal" : noun === "stems-presets" ? "Stems/Presets" : "Dub"}</dd></div>
+                <div><dt>Audio</dt><dd>{audio?.name || initialDub?.audioFileName || "No file chosen yet"}</dd></div>
+                <div><dt>Artwork</dt><dd>{artworkName || (initialDub?.artworkUrl ? "Current artwork kept" : "Not set")}</dd></div>
+                <div><dt>Downloads</dt><dd>{allowDownloads ? "Allowed" : "Off"}</dd></div>
                 <div><dt>Audience</dt><dd>{audienceLabel}</dd></div>
               </dl>
-            </section></aside>
+            </section>
+          </aside>
         </div>
       </fieldset>
       {(submissionError || submission.error) && (
@@ -339,7 +350,7 @@ export function DubUploadForm({
       <Button disabled={isSubmitting} form={formId} onClick={onCancel} type="button" variant="secondary">
         Cancel
       </Button>
-      <Button actionDomain={noun} disabled={isSubmitting || (!conversation && !isEditing && distribution === "private" && !privateDeliveryValid(privateDelivery))} form={formId} loading={isSubmitting} type="submit">
+      <Button actionDomain={isEditing ? noun : "general"} disabled={isSubmitting || (!conversation && !isEditing && distribution === "private" && !privateDeliveryValid(privateDelivery))} form={formId} loading={isSubmitting} type="submit">
         {isSubmitting ? `${isEditing ? "Saving" : lockMediaKind ? "Adding" : "Sharing"} ${noun}` : conversation ? "Upload and send" : (isEditing ? "Save changes" : lockMediaKind ? `Add ${mediaKind === "vocal" ? "Vocal" : "Dub"}` : `Share ${noun}`)}
       </Button>
     </ModalFooter>

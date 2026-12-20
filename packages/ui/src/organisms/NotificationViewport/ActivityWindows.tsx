@@ -25,7 +25,7 @@ function ActivityWindow({ title, children, summary, onClose, closeDisabled = fal
       if (event.key === "Escape" && onClose && !closeDisabled) { event.preventDefault(); event.stopPropagation(); onClose(); }
     }}>
     <header className="floating-window__header">
-      <h2>{pulse && <span className="activity-window__pulse" aria-hidden="true" />}{title}{minimized && summary ? ` � ${summary}` : ""}</h2>
+      <h2>{pulse && <span className="activity-window__pulse" aria-hidden="true" />}{title}{minimized && summary ? ` · ${summary}` : ""}</h2>
       <Button size="small" variant="tertiary" aria-label={`${minimized ? "Restore" : "Minimize"} ${title}`}
         aria-expanded={!minimized} onClick={() => setMinimized(!minimized)}
         leadingIcon={minimized ? <WindowRestore aria-hidden="true" /> : <WindowMinimize aria-hidden="true" />} />
@@ -45,7 +45,7 @@ export function ActivityWindows({ notifications, activeNotifications, unreadCoun
   uploadProgress?: UploadProgressState | null; uploadResults?: UploadResult[]; onDismissUpload: (id: string) => void;
 }) {
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [hidden, setHidden] = useState(false);
+  const [uploads, setUploads] = useState<"open" | "collapsed" | "dismissed">("open");
   const [filter, setFilter] = useState("All");
   const uploadTrigger = useRef<HTMLButtonElement>(null);
   const focusUploads = useCallback(() => uploadTrigger.current?.focus({ preventScroll: true }), []);
@@ -54,8 +54,12 @@ export function ActivityWindows({ notifications, activeNotifications, unreadCoun
   const latest = uploadResults.at(-1)?.id;
   useEffect(() => {
     if (hasProgress || !latest) setFilter("All");
-    if (!latest && !hasProgress) setHidden(false);
+    if (!latest && !hasProgress) setUploads("open");
+    else if (hasProgress) setUploads(current => current === "dismissed" ? "open" : current);
   }, [hasProgress, latest]);
+  useEffect(() => {
+    if (latest) setUploads(current => current === "dismissed" ? "open" : current);
+  }, [latest]);
   const status = (item: UploadResult) => item.progress !== undefined ? "Uploading" : item.skipped ? "Skipped" : item.type === "error" ? "Failed" : "Completed";
   const count = (name: string) => uploadResults.filter(item => status(item) === name).length;
   const completedTotal = uploadResults.length + Number(Boolean(uploadProgress));
@@ -70,12 +74,17 @@ export function ActivityWindows({ notifications, activeNotifications, unreadCoun
     {activeNotifications.map((notification) => <ActivityWindow key={notification.id} title="Notification" onClose={() => onDismiss(notification.id)} onReturnFocus={returnFocus}>
       <NotificationToast notification={notification} onDismiss={onDismiss} dismissible={false} />
     </ActivityWindow>)}
-    {session && (hasProgress || uploadResults.length > 0) && hidden && <Button ref={uploadTrigger} size="small" variant="secondary" className="activity-windows__collapsed" aria-expanded={!hidden && (hasProgress || uploadResults.length > 0)}
-      onClick={() => setHidden(false)}>
-      Activity{(hasProgress || uploadResults.length > 0) && hidden ? " · " + summary : ""}
-    </Button>}
-    {!hidden && (uploadProgress || uploadResults.length > 0) && <ActivityWindow title="Uploads" pulse summary={summary} closeDisabled={!session && Boolean(uploadProgress)} onReturnFocus={session ? focusUploads : returnFocus}
-      onClose={() => session ? setHidden(true) : uploadResults.forEach((result) => onDismissUpload(result.id))}>
+    {session && (hasProgress || uploadResults.length > 0) && uploads === "collapsed" && (
+      <div className="activity-windows__collapsed">
+        <Button ref={uploadTrigger} size="small" variant="secondary" aria-expanded={false} onClick={() => setUploads("open")}>
+          Activity · {summary}
+        </Button>
+        <Button size="small" variant="secondary" aria-label="Dismiss upload activity" onClick={() => setUploads("dismissed")}
+          leadingIcon={<X aria-hidden="true" />} />
+      </div>
+    )}
+    {uploads === "open" && (uploadProgress || uploadResults.length > 0) && <ActivityWindow title="Uploads" pulse summary={summary} closeDisabled={!session && Boolean(uploadProgress)} onReturnFocus={session ? focusUploads : returnFocus}
+      onClose={() => session ? setUploads("collapsed") : uploadResults.forEach((result) => onDismissUpload(result.id))}>
       {session && <div className="activity-filters" role="group" aria-label="Filter activity">
         {["All", "Completed", "Skipped", "Failed"].map(name => {
           const total = name === "All" ? uploadResults.length + Number(Boolean(uploadProgress)) : count(name);

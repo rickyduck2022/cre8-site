@@ -123,6 +123,11 @@ describe("Dropzone audio presentation", () => {
     onFiles: vi.fn(),
   };
 
+  it.each([false, true])("applies the dub palette to audio panels (compact=%s)", (compact) => {
+    const { container } = render(<Dropzone {...audioProps} accent="dub" compact={compact} onFiles={vi.fn()} />);
+    expect(container.querySelector(".dropzone")).toHaveClass("media-kind--dub");
+  });
+
   it("renders one panel with a heading, a browse action and rule-derived guidance", () => {
     render(<Dropzone {...audioProps} onFiles={vi.fn()} heading="Drop your dub here" touchHeading="Choose your dub" onIssues={vi.fn()} />);
     expect(screen.getByText("Drop your dub here")).toBeVisible();

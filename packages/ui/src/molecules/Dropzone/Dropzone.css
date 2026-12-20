@@ -52,11 +52,20 @@
 }
 
 .dropzone__overlay--global {
+  flex-direction: column;
+  gap: var(--spacing-3);
+  background: color-mix(in srgb, var(--surface-raised) 94%, transparent);
+  font-size: var(--type-size-heading);
   border: 2px dashed var(--audio-active, Highlight);
   border-radius: var(--radius-md);
   inset: 1rem;
   position: fixed;
   z-index: 1200;
+}
+.dropzone__overlay--global > svg {
+  color: var(--media-accent);
+  width: 3rem;
+  height: 3rem;
 }
 
 /* Audio presentation: one obvious panel for Add pages. The panel is a plain
@@ -102,10 +111,12 @@
   font-weight: 700;
 }
 .dropzone-audio__browse {
-  color: var(--text-primary);
+  background: var(--action-primary);
+  color: var(--text-on-accent);
+  border-radius: var(--radius-sm);
+  padding: var(--spacing-1) var(--spacing-2);
   font-size: var(--type-size-label);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+
 }
 .dropzone-audio__hint {
   color: var(--text-secondary);

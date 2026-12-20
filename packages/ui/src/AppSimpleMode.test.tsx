@@ -77,7 +77,7 @@ it("starts without workspace UI and presents an ordinary upload dialog", () => {
   expect(screen.queryByRole("complementary", { name: "Workspace and player" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "+ Upload", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Dubs", exact: true }));
-  const upload = screen.getByRole("dialog", { name: "Upload", exact: true });
+  const upload = screen.getByRole("dialog", { name: "Add Dub", exact: true });
   expect(upload).toHaveClass("modal");
   expect(upload).not.toHaveClass("floating-window");
   expect(screen.queryByRole("button", { name: /Minimize Upload/ })).not.toBeInTheDocument();
@@ -89,7 +89,7 @@ it.each(["dub", "stems-presets", "vocal"] as const)("opens a %s in a normal deta
   mocks.community.mockReturnValue(data);
   window.history.replaceState(null, "", `/#${kind === "vocal" ? "vocals" : kind === "stems-presets" ? "stems-presets-vault" : "dubs"}`);
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: `Open ${kind}: ${dub.title}`, exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: `Open ${kind === "stems-presets" ? "sample" : kind}: ${dub.title}`, exact: true }));
   const detail = screen.getByRole("dialog", { name: `${kind === "dub" ? "Track" : kind === "stems-presets" ? "Stems/Presets" : "Vocal"}: ${dub.title}` });
   expect(detail).toHaveClass("modal");
   expect(data.togglePlayback).not.toHaveBeenCalled();
@@ -116,10 +116,10 @@ it("opens owned drafts in the native editor even though drafts are absent from t
   mocks.request.mockResolvedValue({ pack: draft, packs: [draft] });
   window.history.replaceState(null, "", "/#all-uploads");
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Open pack", exact: true }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Open pack: .+$/ }));
   const editor = await screen.findByRole("textbox", { name: "Pack title" });
   expect(editor).toHaveValue(pack.title);
-  expect(screen.getByRole("dialog", { name: "Dub Pack", exact: true })).toHaveClass("modal");
+  expect(screen.getByRole("dialog", { name: "Edit Dub Pack", exact: true })).toHaveClass("modal");
   expect(data.notify).not.toHaveBeenCalledWith("This pack is no longer available.", "error");
   expect(screen.queryByRole("navigation", { name: "Window manager" })).not.toBeInTheDocument();
 });
@@ -142,7 +142,7 @@ it.each(["file", "pack"])("opens a Messenger %s attachment without creating a co
       ...(attachment === "pack" ? { packId: pack.id } : { dubId: dub.id }) }] }] } });
   window.history.replaceState(null, "", "/#messenger?buddy=friend");
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: attachment === "pack" ? "Open pack" : "Open track", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: attachment === "pack" ? `Open pack: ${pack.title}` : `Open dub: ${dub.title}`, exact: true }));
   const detail = screen.getByRole("dialog", { name: attachment === "pack" ? pack.title : `Track: ${dub.title}`, exact: true });
   expect(detail).toHaveClass("modal");
   fireEvent.click(within(detail).getByRole("button", { name: "Close", exact: true }));

@@ -1,4 +1,5 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { DownloadPreference } from "@craft/ui";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button, Dropzone, FileName, Modal, PrivateDeliveryField, ProgressBar, packSize, privateDeliveryValid, type UploadResult, type Buddy, type ConversationRecipient, type DubPack, type PrivateDeliverySelection } from "@craft/ui";
 import { packRequest } from "../services/packs";
 import { readAudioDurationSeconds } from "../services/readAudioDuration";
@@ -25,6 +26,7 @@ export function StemBundleUpload({ onActivity, buddies, groups, initialRecipient
   const formId = useId();
   const [files, setFiles] = useState<File[]>(() => initialFiles ?? []);
   const [title, setTitle] = useState(() => initialFiles?.[0]?.name.replace(/\.[^.]+$/, "").slice(0, 100) ?? "");
+  const [allowDownloads, setAllowDownloads] = useState(true);
   const [note, setNote] = useState("");
   const [existingGroup, setExistingGroup] = useState<string | null | undefined>(initialRecipient.startsWith("group:") ? initialRecipient : null);
   const [delivery, setDelivery] = useState<PrivateDeliverySelection>(initialRecipient && !initialRecipient.startsWith("group:")
@@ -66,6 +68,18 @@ export function StemBundleUpload({ onActivity, buddies, groups, initialRecipient
     staged.current.delete(file);
   }
 
+  const mounted = useRef(true);
+  function releaseStagedFiles() {
+    for (const file of staged.current.keys()) void discard(file).catch(() => undefined);
+  }
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (!busy.current) releaseStagedFiles();
+    };
+  }, []);
+
   async function close() {
     if (busy.current) return;
     if (saved || !files.length) { onClose(); return; }
@@ -104,10 +118,11 @@ export function StemBundleUpload({ onActivity, buddies, groups, initialRecipient
           completed += file.size;
           reportProgress(Math.round(completed * 100 / total));
         }
-        const details = { title: title.trim(), note: note.trim(), files: uploads };
+        const details = { allowDownloads, title: title.trim(), note: note.trim(), files: uploads };
         const key = JSON.stringify(details);
         if (finalization.current?.key !== key) finalization.current = { key, id: crypto.randomUUID() };
         ({ pack } = await packRequest<{ pack: DubPack }>("/api/stems-presets", "POST", { ...details, requestId: finalization.current.id }));
+        staged.current.clear();
         setSaved(pack);
         onSaved();
       }
@@ -133,11 +148,14 @@ export function StemBundleUpload({ onActivity, buddies, groups, initialRecipient
         : failure instanceof Error ? failure.message : "Could not save your bundle.";
       setError(message);
       onActivity?.({ id: activityId, domain: "Stems/Presets", destination: "Private", message, type: "error", saved: Boolean(pack) });
-    } finally { busy.current = false; setPending(false); }
+    } finally {
+      busy.current = false; setPending(false);
+      if (!mounted.current) releaseStagedFiles();
+    }
   }
 
-  return <Modal isOpen title="Upload Stems/Presets" presentation="page" className="pack-editor" closeDisabled={pending} onClose={() => void close()}>
-    <form id={formId} className="pack-editor__form" onSubmit={(event) => void submit(event)}>
+  return <Modal isOpen title={conversation ? "Send Stems/Presets" : "Add Stems/Presets"} presentation="page" hidePageActions className="pack-editor" closeDisabled={pending} onClose={() => void close()}>
+    <form id={formId} className="pack-editor__form form-controls" onSubmit={(event) => void submit(event)}>
       <p className="pack-notice"><strong>Private only.</strong> Save for yourself or send one bundle to a friend or group.</p>
       <div className="pack-editor__workspace"><div className="pack-editor__main">
       <fieldset className="pack-fields" disabled={pending || Boolean(saved)}>
@@ -174,12 +192,14 @@ export function StemBundleUpload({ onActivity, buddies, groups, initialRecipient
             showError={false} onIssues={(issues) => setError(issues.map((issue) => issue.message).join(" "))} />
         </>)}
         <label>Bundle name<input required maxLength={100} value={title} onChange={(event) => setTitle(event.currentTarget.value)} /></label>
+        <DownloadPreference allowed={allowDownloads} onChange={setAllowDownloads} />
         <label>Usage note (optional)<textarea maxLength={4000} value={note} onChange={(event) => setNote(event.currentTarget.value)} /></label>
       </fieldset>
       </div>
-      <aside className="pack-editor__aside"><section className="pack-summary" aria-label="Bundle summary">
+      <aside className="pack-editor__aside"><section className="release-summary media-kind--stems-presets" aria-label="Bundle summary">
         <h2>Bundle summary</h2>
         <dl>
+          <div><dt>Downloads</dt><dd>{allowDownloads ? "Allowed" : "Off"}</dd></div>
           <div><dt>Name</dt><dd>{title.trim() || "Untitled bundle"}</dd></div>
           <div><dt>Files</dt><dd>{files.length ? `${files.length} ${files.length === 1 ? "file" : "files"}` : "No files yet"}</dd></div>
           <div><dt>Total size</dt><dd>{files.length ? `${packSize(total)} of 500 MB` : "-"}</dd></div>
@@ -192,7 +212,7 @@ export function StemBundleUpload({ onActivity, buddies, groups, initialRecipient
       {pending && !saved && <ProgressBar value={progress} label="Uploading bundle" />}
       {error && <p role="alert">{error}</p>}
       <div className="pack-actions pack-editor__footer">
-        <Button actionDomain="stems-presets" type="submit" loading={pending} disabled={pending || (Boolean(conversation) && !deliveryValid) || (!saved && (!files.length || !title.trim() || !deliveryValid))}>
+        <Button actionDomain="general" type="submit" loading={pending} disabled={pending || (Boolean(conversation) && !deliveryValid) || (!saved && (!files.length || !title.trim() || !deliveryValid))}>
           {saved ? "Retry sending" : conversation || existingGroup !== null || delivery.mode !== "none" ? "Upload and send" : "Save privately"}
         </Button>
         <Button variant="secondary" disabled={pending} onClick={() => void close()}>{saved ? "Done" : "Cancel"}</Button>

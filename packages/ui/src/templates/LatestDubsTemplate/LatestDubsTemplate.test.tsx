@@ -153,7 +153,7 @@ describe("LatestDubsTemplate ownership controls", () => {
     const feed = screen.getByRole("region", { name: "Community uploads" });
     expect(screen.queryByRole("tablist", { name: "Dub Vault view" })).not.toBeInTheDocument();
     expect(within(feed).getAllByRole("article")).toHaveLength(2);
-    expect(within(feed).getByRole("button", { name: kind === "stems-presets" ? "Open bundle" : "Open pack" })).toBeVisible();
+    expect(within(feed).getByRole("button", { name: kind === "stems-presets" ? /^Open bundle: .+$/ : /^Open pack: .+$/ })).toBeVisible();
     expect(within(feed).getByRole("region", { name: "Audio player: Standalone" })).toBeVisible();
     expect(within(feed).getByRole("region", { name: "Audio player: My Dub" })).toBeVisible();
     expect(within(feed).queryByRole("button", { name: "Play all" })).not.toBeInTheDocument();
@@ -330,13 +330,13 @@ describe("LatestDubsTemplate ownership controls", () => {
       onDownload={vi.fn()} onOpenProfile={vi.fn()} onPlay={vi.fn()} onUpload={onUpload}
     />);
     const button = screen.getByRole("button", { name: label });
-    expect(button).toHaveAttribute("data-action-domain", kind);
+    expect(button).toHaveAttribute("data-action-domain", "general");
     expect(button.closest(".vault-collection-heading")).not.toBeNull();
     fireEvent.click(button);
     expect(onUpload).toHaveBeenCalledOnce();
   });
 
-  it.each([["dub", "dub"], ["vocal", "vocal"]] as const)("shows an Add pack action beside the %s page upload", (kind, domain) => {
+  it.each([["dub", "general"], ["vocal", "general"]] as const)("shows an Add pack action beside the %s page upload", (kind, domain) => {
     const onUploadPack = vi.fn();
     render(<LatestDubsTemplate
       dubs={[dub]} mediaKind={kind} compactHeader

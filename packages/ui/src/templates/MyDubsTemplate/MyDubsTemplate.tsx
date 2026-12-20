@@ -158,7 +158,7 @@ export function MyDubsTemplate({
         </div>
         <div className="my-dubs-template__intro-actions">
           <Badge dot variant="audio">{count} {countNoun}{count === 1 ? "" : "s"}</Badge>
-          {onShareDub && <Button actionDomain={isAll ? "general" : mediaKind} aria-label={uploadLabel} hideLabelOnMobile leadingIcon={<ShareDubIcon desktopIcon={<AudioLines />} />} onClick={onShareDub}>
+          {onShareDub && <Button actionDomain="general" aria-label={uploadLabel} hideLabelOnMobile leadingIcon={<ShareDubIcon desktopIcon={<AudioLines />} />} onClick={onShareDub}>
             {uploadLabel}
           </Button>}
         </div>
@@ -234,7 +234,7 @@ export function MyDubsTemplate({
             {collectionSearch && searchActive && <Button variant="secondary" onClick={collectionSearch.onClear}>
               {isAllUploads ? "Show all releases" : "Show all uploads"}
             </Button>}
-            {!dubs.length && onShareDub && <Button actionDomain={isAll ? "general" : mediaKind} aria-label={uploadLabel} hideLabelOnMobile leadingIcon={<ShareDubIcon desktopIcon={<AudioLines />} />} onClick={onShareDub}>{uploadLabel}</Button>}
+            {!dubs.length && onShareDub && <Button actionDomain="general" aria-label={uploadLabel} hideLabelOnMobile leadingIcon={<ShareDubIcon desktopIcon={<AudioLines />} />} onClick={onShareDub}>{uploadLabel}</Button>}
           </div>
         )}
         </div>

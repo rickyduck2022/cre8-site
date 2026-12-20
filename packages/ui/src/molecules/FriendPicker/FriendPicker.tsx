@@ -13,6 +13,7 @@ export interface FriendPickerProps {
   onChange: (ids: string[]) => void;
   disabled?: boolean;
   disabledIds?: string[];
+  lockedIds?: string[];
   sharedIds?: string[];
   allowSharedIds?: string[];
   label?: string;
@@ -20,7 +21,7 @@ export interface FriendPickerProps {
   description?: string;
 }
 
-export function FriendPicker({ buddies, selectedIds, onChange, disabled = false, disabledIds = [], sharedIds = [], allowSharedIds = [], label = "friends", selectionLimit, description }: FriendPickerProps) {
+export function FriendPicker({ buddies, selectedIds, onChange, disabled = false, disabledIds = [], lockedIds = [], sharedIds = [], allowSharedIds = [], label = "friends", selectionLimit, description }: FriendPickerProps) {
   const descriptionId = useId();
   const [query, setQuery] = useState("");
   const [reshareIds, setReshareIds] = useState<string[]>([]);
@@ -44,7 +45,7 @@ export function FriendPicker({ buddies, selectedIds, onChange, disabled = false,
                   <label className="friend-picker__identity">
                     <Checkbox
                       checked={selectedIds.includes(buddy.id)}
-                      disabled={sent || alreadyShared || (selectionLimit !== undefined && selectedIds.length >= selectionLimit && !selectedIds.includes(buddy.id))}
+                      disabled={lockedIds.includes(buddy.id) || sent || alreadyShared || (selectionLimit !== undefined && selectedIds.length >= selectionLimit && !selectedIds.includes(buddy.id))}
                       onChange={(event) => onChange(event.currentTarget.checked
                         ? [...selectedIds, buddy.id]
                         : selectedIds.filter((id) => id !== buddy.id))}
@@ -53,7 +54,7 @@ export function FriendPicker({ buddies, selectedIds, onChange, disabled = false,
                     <span><strong>{buddy.displayName}{buddy.aListApproved && <AListBadge />}</strong><small>@{buddy.username}{sent ? " · Sent" : alreadyShared ? " · Shared" : ""}</small></span>
                   </label>
                   {alreadyShared && !sent && (
-                    <Button
+                    <Button social
                       aria-label={`Share again with ${buddy.displayName}`}
                       disabled={disabled}
                       onClick={() => {

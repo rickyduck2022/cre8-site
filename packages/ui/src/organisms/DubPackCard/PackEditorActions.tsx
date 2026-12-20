@@ -22,7 +22,7 @@ export function PackEditorActions({ title, mediaKind, onEdit, onDelete, disabled
     ...(onDelete ? [{ id: "delete", label: "Delete pack", icon: <Trash aria-hidden="true" /> }] : []),
   ];
   return <div className="pack-editor-actions">
-    <ActionMenu actionDomain={mediaKind} label={`More actions for ${title}`} icon={<Ellipsis aria-hidden="true" />}
+    <ActionMenu iconOnly actionDomain={mediaKind} label={`More actions for ${title}`} icon={<Ellipsis aria-hidden="true" />}
       disabled={disabled || deletion.pending} items={items}
       onSelect={(id) => {
         if (id === "edit") onEdit?.();

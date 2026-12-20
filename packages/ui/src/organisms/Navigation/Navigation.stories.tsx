@@ -78,3 +78,26 @@ export const MediaCollections: Story = {
     ],
   },
 };
+
+export const StudioSidebar: Story = {
+  args: {
+    domainActions: true,
+    activeItem: "My Uploaded Dubs",
+    userName: "Studio artist with a long display name",
+    sections: [
+      { label: "Dubs", mediaKind: "dub", icon: <Disc3 />, items: [
+        { label: "Dub Vault", displayLabel: "Explore vault", href: "#dubs", mediaKind: "dub", icon: <Search /> },
+        { label: "My Uploaded Dubs", href: "#my-dubs", mediaKind: "dub", badge: "123", icon: <Disc3 /> },
+      ] },
+      { label: "Vocals", mediaKind: "vocal", icon: <Headphones />, items: [
+        { label: "Vocal Vault", displayLabel: "Explore vault", href: "#vocals", mediaKind: "vocal", icon: <Search /> },
+      ] },
+      { items: [], directLink: { label: "Stems/Presets", href: "#stems-presets", mediaKind: "stems-presets", icon: <Disc3 /> } },
+      { label: "Communication", items: [{ label: "Messenger", href: "#messenger", icon: <Friends />, badge: "12" }] },
+    ],
+  },
+};
+
+export const ExpandedWhileMessaging: Story = {
+  args: { ...StudioSidebar.args, activeItem: "Messenger", defaultExpandedSection: "Vocals" },
+};

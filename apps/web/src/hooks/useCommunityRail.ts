@@ -22,6 +22,11 @@ export async function railRequest<T>(path = "", method = "GET", body?: unknown, 
   return response.status === 204 ? undefined as T : response.json();
 }
 
+export async function changeOnlineVisibility(visible: boolean, refresh: () => Promise<void>) {
+  await railRequest("/presence", "PATCH", { visible });
+  await refresh();
+}
+
 export function useCommunityRail(ownerId: string | undefined) {
   const [snapshot, setSnapshot] = useState<{ ownerId: string; data: CommunityRailData }>();
   const [failure, setFailure] = useState<{ ownerId: string; message: string }>();

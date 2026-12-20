@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Mail, Plus } from "@craft/icons";
+import { Mail, Plus, Upload } from "@craft/icons";
 import { Button } from "../../atoms/Button/Button";
 import { AccountMenu } from "../../molecules/AccountMenu/AccountMenu";
 import { Brand } from "../../molecules/Brand/Brand";
@@ -16,6 +16,7 @@ export interface AppHeaderProps {
   variant?: "default" | "compact" | "mobile";
   onCreate?: () => void;
   createLabel?: string;
+  uploadIconOnly?: boolean;
   onEditProfile?: () => void;
   onAccountSettings?: () => void;
   onLogout?: () => void;
@@ -45,6 +46,7 @@ export function AppHeader({
   brandDescriptor,
   onCreate,
   createLabel = "Share a dub",
+  uploadIconOnly = false,
   onEditProfile,
   onAccountSettings,
   onLogout,
@@ -120,13 +122,15 @@ export function AppHeader({
         <Button
           actionDomain="general"
           aria-label={createLabel}
-          compactOnMobile
-          leadingIcon={<Plus aria-hidden="true" />}
+          className={uploadIconOnly ? "app-header__upload" : undefined}
+          title={uploadIconOnly ? "Upload" : undefined}
+          compactOnMobile={!uploadIconOnly}
+          leadingIcon={uploadIconOnly ? <Upload aria-hidden="true" /> : <Plus aria-hidden="true" />}
           onClick={onCreate}
           size="small"
-          variant="secondary"
+          variant="primary"
         >
-          {createLabel}
+          {!uploadIconOnly && createLabel}
         </Button>
         {onEditProfile && onLogout && (
           <AccountMenu

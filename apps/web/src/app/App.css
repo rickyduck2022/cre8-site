@@ -9,6 +9,8 @@
   min-height: 2.75rem;
 }
 
+.upload-picker > .button:nth-child(odd):not(:first-child) { margin-top: 0.375rem; }
+
 .app-upload-activity {
   display: grid;
   flex-shrink: 0;
@@ -81,24 +83,6 @@
   display: grid;
   font-size: var(--type-size-label);
   gap: 0.4rem;
-}
-
-.app-login__form input {
-  background: var(--surface-canvas);
-  border: 1px solid var(--border-default);
-  border-radius: 0.5rem;
-  box-shadow: var(--shadow-input);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: var(--type-size-input);
-  line-height: var(--type-leading-body);
-  min-height: 2.5rem;
-  padding: 0.5rem 0.75rem;
-}
-
-.app-login__form input:focus {
-  border-color: var(--focus-ring);
-  outline: 2px solid color-mix(in srgb, var(--focus-ring) 25%, transparent);
 }
 
 .app-login__error {
@@ -205,18 +189,14 @@
 .owned-media__hint { flex-basis: 100%; }
 .owned-media__actions { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: var(--spacing-2); }
 .owned-media__actions > .button { flex: 1 1 auto; min-height: 2.75rem; }
-.owned-media__filter, .upload-choices label { display: grid; font-size: var(--type-size-label); gap: var(--spacing-1); min-width: 0; }
+.owned-media__filter { display: grid; font-size: var(--type-size-label); gap: var(--spacing-1); min-width: 0; }
 .owned-media__filter { max-width: 20rem; }
 @media (max-width: 760px) {
   .owned-media__create-copy > strong { display: none; }
 }
-.owned-media__filter select, .upload-choices select { background: var(--surface-control); border: 1px solid var(--border-default); border-radius: var(--radius-sm); color: var(--text-primary); font: inherit; font-size: max(16px, 1em); min-height: 2.75rem; padding: var(--spacing-2); width: 100%; }
-.upload-choices { border: 1px solid var(--border-default); border-radius: var(--radius-sm); display: grid; gap: var(--spacing-2); grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 var(--spacing-3); min-width: 0; padding: var(--spacing-3); }
-.upload-choices legend { font-size: var(--type-size-label); padding-inline: var(--spacing-1); }
-.upload-choices p { color: var(--text-secondary); font-size: var(--type-size-label); grid-column: 1 / -1; margin: 0; }
+.owned-media__filter select { background: var(--surface-control); border: 1px solid var(--border-default); border-radius: var(--radius-sm); color: var(--text-primary); font: inherit; font-size: max(16px, 1em); min-height: 2.75rem; padding: var(--spacing-2); width: 100%; }
 @media (max-width: 480px) {
   .owned-media__actions { flex-basis: 100%; }
-  .upload-choices { grid-template-columns: minmax(0, 1fr); }
 }
 
 

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { DubPack } from "./types/domain";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../apps/web/src/app/App";
@@ -73,7 +73,8 @@ describe("app footer player", () => {
     mocks.community.mockReturnValue({ ...data, state: { ...data.state, windowWorkspace: { ...data.state.windowWorkspace, mode } } });
     render(<App />);
     const player = screen.getByRole("region", { name: "Audio player: Night Drive" });
-    expect(player).toHaveClass("app-player--desktop-full");
+    expect(player).toHaveClass("app-player--desktop-full", "app-player--footer");
+    expect(within(player).queryByRole("group", { name: "Share and download" })).toBeNull();
     expect(player).not.toHaveClass("app-player--collapsed", "audio-player--minimized");
     expect(within(player).queryByRole("group", { name: "Audio player layout controls" })).not.toBeInTheDocument();
     expect(within(player).getByRole("slider", { name: "Volume" })).toBeInTheDocument();
@@ -228,7 +229,8 @@ describe("app footer player", () => {
     expect(activatePackQueue).toHaveBeenCalledWith(pack.items.map(({ dub }) => dub), "active");
     expect(togglePlayback).toHaveBeenCalledWith(pack.items[1].dub);
     const shareType = kind === "vocal" ? "Vocal Pack" : kind === "stems-presets" ? "Stems/Presets Bundle" : "Dub Pack";
-    expect(screen.getByRole("button", { name: `Share ${shareType}: Night Sessions` })).toBeVisible();
+    expect(screen.queryByRole("button", { name: `Share ${shareType}: Night Sessions` })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Share and download" })).toBeNull();
     fireEvent.click(within(queue).getByRole("button", { name: /Night Sessions/ }));
     expect(within(queue).queryByRole("list")).not.toBeInTheDocument();
     if (width > 760) {
@@ -246,8 +248,8 @@ describe("app footer player", () => {
     mocks.community.mockReturnValue({ ...data, togglePlayback, downloadDub });
     app.rerender(<App />);
     expect(screen.queryByRole("region", { name: "Current pack playlist" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Download dub: Night Drive" }));
-    await waitFor(() => expect(downloadDub).toHaveBeenCalledWith(dub));
+    expect(screen.queryByRole("button", { name: "Download dub: Night Drive" })).toBeNull();
+    expect(downloadDub).not.toHaveBeenCalled();
   });
   it("uses the active pack audience for the global player without changing sample colors", () => {
     vi.stubGlobal("innerWidth", 1440);

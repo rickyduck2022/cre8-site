@@ -72,3 +72,7 @@ export async function downloadPack(id: string) {
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
 }
+
+export async function setReleaseLike(collection: "packs" | "dubs", id: string, liked: boolean) {
+  await packRequest(`/api/${collection}/${encodeURIComponent(id)}/like`, liked ? "POST" : "DELETE");
+}

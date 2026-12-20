@@ -11,6 +11,25 @@ take precedence over conflicting docs.
 3. Read the applicable guidance below before editing. When scope or data
    ownership is unclear, stop and ask. Make small, reviewable changes.
 
+## Execution efficiency
+
+- Use targeted searches to locate relevant code. Trace shared components before individual consumers. Exclude generated output, dependencies and unrelated files.
+- Reuse findings from earlier exploration. Do not repeatedly read unchanged files or documentation.
+- Fix issues at the highest appropriate shared-component level. Prefer existing primitives, variants, tokens, hooks and utilities.
+- Identify the smallest safe implementation footprint. Batch related changes and prefer targeted edits over full-file rewrites.
+- Keep plans proportional to task complexity. Do not repeat the user story or produce unnecessary alternative implementations.
+- Resolve routine implementation decisions using established repository conventions. Ask only when scope, data ownership, conflicting requirements or significant risks remain unclear.
+- Do not introduce speculative refactoring, unnecessary abstractions, duplicate components or unrelated improvements.
+- Preserve existing component contracts, primary variant definitions, functionality and user journeys unless explicitly instructed otherwise.
+- Run focused checks during implementation. Batch independent checks where safe. Run mandatory builds and broader verification once the implementation is stable, following the required build order.
+- Reuse existing test fixtures and Storybook stories. Add coverage where meaningful gaps exist rather than duplicating existing tests.
+- Do not repeatedly run expensive checks after minor changes unless necessary to diagnose a failure.
+- Keep progress updates concise. Avoid dumping full files, large diffs or verbose logs unless required to diagnose an issue.
+- Report unrelated defects separately. Do not expand the implementation scope without justification.
+- Stop when the acceptance criteria and mandatory quality gates are satisfied. Avoid unnecessary polishing or speculative optimisation.
+
+Minimise execution time, context consumption and duplicated work without compromising safety, accessibility, maintainability or functional correctness.
+
 ## Safety
 
 - NEVER run `dev:purge`, `db:test`, database migrations, imports, synthetic

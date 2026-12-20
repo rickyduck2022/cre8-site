@@ -99,3 +99,18 @@ describe("ProfileTemplate ownership controls", () => {
     expect(onDeleteDub).toHaveBeenCalledWith(dub);
   });
 });
+
+it("offers Add Friend only on eligible profiles and prevents duplicate requests", async () => {
+  const onAddFriend = vi.fn().mockResolvedValue(undefined);
+  const props = { profile, uploads: [], isOwnProfile: false, playingDubId: null, isPlaying: false,
+    onEditProfile: vi.fn(), onMessage: vi.fn(), onPlay: vi.fn(), onDownload: vi.fn(), onAddFriend };
+  const { rerender } = render(<ProfileTemplate {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Add Friend" }));
+  expect(onAddFriend).toHaveBeenCalledOnce();
+  rerender(<ProfileTemplate {...props} friendship="Added" />);
+  expect(await screen.findByRole("button", { name: /Added/ })).toBeDisabled();
+  rerender(<ProfileTemplate {...props} friendship="Friends" />);
+  expect(screen.getByRole("button", { name: /Friends/ })).toBeDisabled();
+  rerender(<ProfileTemplate {...props} isOwnProfile />);
+  expect(screen.queryByRole("button", { name: /Add Friend/ })).toBeNull();
+});

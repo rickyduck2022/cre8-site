@@ -198,7 +198,7 @@ export function ShareDialog({ subject, buddies, friends = buddies, onClose, onFi
         <div className="share-dub-dialog__empty">
           <strong>{restrictedAList ? "No approved A-List members available" : "Start with a friend"}</strong>
           <p>{restrictedAList ? "There are no eligible members to share with right now." : `Add someone to your Friend List, then send them this ${noun}.`}</p>
-          {onFindFriends && <Button disabled={pending} onClick={onFindFriends} type="button">Find friends</Button>}
+          {onFindFriends && <Button social disabled={pending} onClick={onFindFriends} type="button">Find friends</Button>}
         </div>
       )}
     </form>
@@ -262,10 +262,10 @@ export function ShareDialog({ subject, buddies, friends = buddies, onClose, onFi
     <Modal isOpen onClose={close} closeDisabled={pending} title={dub ? `Share ${dub.title}` : `Share ${packTypeLabel(pack!.kind)}`}>
       {showExternal && (
         <div aria-label="Sharing options" className="share-dub-dialog__tabs" role="tablist">
-          <Button aria-controls={friendsPanelId} aria-selected={activeSection === "friends"} disabled={pending} id={friendsTabId} onClick={() => setActiveSection("friends")} onKeyDown={navigateSections} role="tab" tabIndex={activeSection === "friends" ? 0 : -1} type="button" variant={activeSection === "friends" ? "primary" : "secondary"}>
+          <Button social={activeSection === "friends"} aria-controls={friendsPanelId} aria-selected={activeSection === "friends"} disabled={pending} id={friendsTabId} onClick={() => setActiveSection("friends")} onKeyDown={navigateSections} role="tab" tabIndex={activeSection === "friends" ? 0 : -1} type="button" variant={activeSection === "friends" ? "primary" : "secondary"}>
             {restrictedAList ? "A-List members" : "Friends"}
           </Button>
-          <Button aria-controls={externalPanelId} aria-selected={activeSection === "external"} disabled={pending} id={externalTabId} onClick={() => setActiveSection("external")} onKeyDown={navigateSections} role="tab" tabIndex={activeSection === "external" ? 0 : -1} type="button" variant={activeSection === "external" ? "primary" : "secondary"}>
+          <Button social={activeSection === "external"} aria-controls={externalPanelId} aria-selected={activeSection === "external"} disabled={pending} id={externalTabId} onClick={() => setActiveSection("external")} onKeyDown={navigateSections} role="tab" tabIndex={activeSection === "external" ? 0 : -1} type="button" variant={activeSection === "external" ? "primary" : "secondary"}>
             External link
           </Button>
         </div>

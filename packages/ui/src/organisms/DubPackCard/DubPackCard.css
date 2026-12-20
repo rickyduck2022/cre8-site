@@ -38,7 +38,8 @@
 .dub-pack-card > .pack-identity { grid-row: 1; }
 .dub-pack-card > .dub-card__collection-player { grid-row: 2; }
 .dub-pack-card--grid .audio-player__volume { display: flex; }
-.dub-pack-card > .pack-editor-actions { grid-row: 3; }
+.pack-identity__title { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; overflow-wrap: anywhere; padding: 0; text-align: start; }
+.pack-identity__title:hover { text-decoration: underline; }
 @container (max-width: 400px) {
   .dub-pack-card--grid > .dub-card__collection-player .audio-player__volume input { display: none; }
 }

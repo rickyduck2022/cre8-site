@@ -52,7 +52,7 @@ vi.mock("@craft/ui", async (importOriginal) => {
       scope.feed(props);
       return <>
         <h1>{props.feedName ?? "Dub Vault"}</h1>
-        {props.onUpload && <button data-action-domain={props.mediaKind === "vocal" ? "vocal" : "dub"} onClick={props.onUpload}>
+        {props.onUpload && <button data-action-domain="general" onClick={props.onUpload}>
           {props.mediaKind === "vocal" ? "Upload vocals" : "Upload a dub"}
         </button>}
         <button onClick={() => onOpenProfile("amber")}>Open Amber</button>
@@ -100,9 +100,10 @@ it("opens the shared Your Circle page through mobile More with media menus and S
   render(<App />);
   expect(screen.queryByRole("region", { name: "Your Circle" })).not.toBeInTheDocument();
   const primary = within(screen.getByRole("navigation", { name: "Main sections" }));
-  expect(primary.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#stems-presets", "#messenger"]);
+  expect(primary.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#messenger"]);
   expect(primary.getByRole("button", { name: "Dubs menu" })).toBeVisible();
   expect(primary.getByRole("button", { name: "Vocals menu" })).toBeVisible();
+  expect(primary.getByRole("button", { name: "Stems/Presets menu" })).toBeVisible();
   expect(primary.queryByRole("link", { name: "My Profile" })).not.toBeInTheDocument();
   fireEvent.click(primary.getByRole("button", { name: "More" }));
   const menu = screen.getByRole("dialog", { name: "Navigation" });
@@ -200,7 +201,7 @@ it("restores section, profile and conversation destinations through header histo
 const savedDub: Dub = { id: "dub", title: "Downloaded Dub", artist: "Amber", uploader: "amber", uploaderDisplayName: "Amber",
   uploadedAt: "2026-11-01T12:00:00Z", bpm: 174, genre: "Jungle", duration: "03:00", likes: 1, downloads: 1, artwork: "", message: "" };
 
-it("keeps Dubs and Vocals in navigation and links directly to the private Stems/Presets page", () => {
+it("keeps Dubs and Vocals in navigation and separates shared and owned Stems/Presets", () => {
   window.history.replaceState(null, "", "/#my-stems-presets-vault");
   const { container } = render(<App />);
   const groups = [...container.querySelectorAll(".navigation > .navigation__sections > .navigation__section")];
@@ -215,11 +216,12 @@ it("keeps Dubs and Vocals in navigation and links directly to the private Stems/
   expect(screen.queryByRole("button", { name: /^(A List|My Vaults|My Uploads) menu$/ })).not.toBeInTheDocument();
   expect(container.querySelector('a[href="#alist-dubs"], a[href="#alist-stems-presets"], a[href="#alist-vocals"]')).toBeNull();
   expect(screen.getByRole("heading", { name: "My Stems/Presets Vault" })).toBeVisible();
-  expect(container.querySelector('a[href="#samples"], a[href="#my-stems-presets-vault"], a[href="#my-stems-presets"]')).toBeNull();
+  expect(container.querySelector('a[href="#samples"], a[href="#my-stems-presets-vault"]')).toBeNull();
   expect(screen.queryByRole("button", { name: "Samples menu" })).not.toBeInTheDocument();
-  const stems = within(groups[2]).getByRole("link", { name: "Stems/Presets" });
-  expect(stems).toHaveTextContent("STEMS/PRESETS");
-  expect(stems).toHaveClass("navigation__section-toggle", "button--audio-muted", "media-kind--stems-presets");
+  const stemsMenu = within(groups[2]).getByRole("button", { name: "Stems/Presets menu" });
+  fireEvent.click(stemsMenu);
+  const stems = groups[2].querySelector('a[href="#stems-presets"]')!;
+  expect(stems).toHaveTextContent("Shared with you");
   const messenger = within(groups[3]).getByRole("link", { name: "Messenger" });
   expect(groups[3]).toHaveTextContent("Communication");
   expect(messenger).not.toHaveClass("navigation__item--primary");
@@ -229,13 +231,13 @@ it("keeps Dubs and Vocals in navigation and links directly to the private Stems/
   fireEvent.click(stems);
   expect(window.location.hash).toBe("#stems-presets");
   expect(stems).toHaveAttribute("aria-current", "page");
-  const intro = screen.getByRole("region", { name: "Stems/Presets" });
+  const intro = screen.getByRole("region", { name: "Stems/Presets shared with you" });
   expect(intro).toHaveTextContent("Private collaboration");
-  const shared = screen.getByRole("tab", { name: "Shared With You", selected: true });
-  expect(intro.compareDocumentPosition(shared) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   expect(screen.getByText(/Ask a collaborator to share a private pack/)).toBeVisible();
-  fireEvent.keyDown(shared, { key: "ArrowRight" });
-  expect(screen.getByRole("tabpanel", { name: "Your Bundles" })).toHaveTextContent("No bundles yet");
+  fireEvent.click(groups[2].querySelector('a[href="#my-stems-presets"]')!);
+  expect(window.location.hash).toBe("#my-stems-presets");
+  expect(screen.getByRole("button", { name: "Add Stems/Presets" })).toBeVisible();
   fireEvent.click(messenger);
   expect(messenger).toHaveAttribute("aria-current", "page");
   expect(stems).not.toHaveAttribute("aria-current");
@@ -263,7 +265,7 @@ it("distinguishes navigation destinations from media menus by icon shape", () =>
 it("keeps the old collaboration bookmark working", () => {
   window.history.replaceState(null, "", "/#shared-samples");
   render(<App />);
-  expect(screen.getByRole("heading", { name: "Stems/Presets", level: 1 })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Stems/Presets shared with you", level: 1 })).toBeVisible();
 });
 
 it.each([["dubs", "Upload a dub", "dub"], ["vocals", "Upload vocals", "vocal"]])("opens the contextual upload beside the #%s heading, not in the sidebar", (route, label, kind) => {
@@ -272,21 +274,22 @@ it.each([["dubs", "Upload a dub", "dub"], ["vocals", "Upload vocals", "vocal"]])
   const nav = screen.getByRole("navigation", { name: "Main navigation" });
   expect(within(nav).queryByRole("button", { name: /Upload (a dub|vocals|dub|vocal)/ })).not.toBeInTheDocument();
   const button = screen.getByRole("button", { name: label });
-  expect(button).toHaveAttribute("data-action-domain", kind);
+  expect(button).toHaveAttribute("data-action-domain", "general");
   expect(nav).not.toContainElement(button);
   fireEvent.click(button);
-  expect(screen.getByRole("combobox", { name: "Media type" })).toHaveValue(kind);
+  expect(screen.getByRole("dialog", { name: kind === "vocal" ? "Add Vocal" : "Add Dub" })).toBeVisible();
 });
 
-it("shows the three-option picker from the global header and returns focus on Escape", () => {
+it("shows the upload picker from the global header and returns focus on Escape", () => {
   window.history.replaceState(null, "", "/#messenger");
   render(<App />);
   const trigger = screen.getByRole("button", { name: "+ Upload", exact: true });
-  expect(trigger).toHaveClass("button--secondary");
+  expect(trigger).toHaveClass("button--primary");
   trigger.focus();
   fireEvent.click(trigger);
   const dialog = screen.getByRole("dialog", { name: "Upload" });
-  for (const [name, domain] of [["Dubs", "dub"], ["Vocals", "vocal"], ["Stems/Presets", "stems-presets"]] as const) {
+  expect(within(within(dialog).getByRole("group", { name: "Upload options" })).getAllByRole("button").map((button) => button.textContent)).toEqual(["Dubs", "Dub Pack", "Vocals", "Vocal Pack", "Stems/Presets", "Cancel"]);
+  for (const [name, domain] of [["Dubs", "dub"], ["Dub Pack", "dub"], ["Vocals", "vocal"], ["Vocal Pack", "vocal"], ["Stems/Presets", "stems-presets"]] as const) {
     expect(within(dialog).getByRole("button", { name })).toHaveAttribute("data-action-domain", domain);
   }
   fireEvent.keyDown(dialog, { key: "Escape" });
@@ -295,7 +298,7 @@ it("shows the three-option picker from the global header and returns focus on Es
   expect(screen.queryByRole("combobox", { name: "Media type" })).not.toBeInTheDocument();
   fireEvent.click(trigger);
   fireEvent.click(within(screen.getByRole("dialog", { name: "Upload" })).getByRole("button", { name: "Vocals" }));
-  expect(screen.getByRole("combobox", { name: "Media type" })).toHaveValue("vocal");
+  expect(screen.getByRole("dialog", { name: "Add Vocal" })).toBeVisible();
 });
 
 it("hides page upload controls and the editor for accounts without upload access", () => {
@@ -455,15 +458,41 @@ it("retains the legacy library entry and the separate full-library view", () => 
   expect(screen.getByRole("region", { name: "Audio player: Accessible Not Saved" })).toBeVisible();
 });
 
-it("preserves the mounted upload editor when minimizing and resuming", () => {
+it("closes the upload editor on navigation and opens a fresh picker", async () => {
   window.history.replaceState(null, "", "/#dubs");
   render(<App />);
   fireEvent.click(screen.getByRole("button", { name: "Upload a dub" }));
-  const editor = screen.getByRole("combobox", { name: "Media type" });
-  fireEvent.click(screen.getByRole("button", { name: "Minimize upload" }));
-  expect(editor).not.toBeVisible();
+  const editor = screen.getByRole("button", { name: "Publish test dub" });
+  const page = editor.closest("dialog")!;
+  expect(page.querySelector(".editor-page__heading button")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Minimize upload" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Vocals menu" }));
+  fireEvent.click(screen.getByRole("link", { name: "Vocal Vault" }));
+  await waitFor(() => expect(window.location.hash).toBe("#vocals"));
+  expect(editor).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Open Amber" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Resume upload" }));
-  expect(screen.getByRole("combobox", { name: "Media type" })).toBe(editor);
-  expect(editor).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Resume (upload|editor)/i })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "+ Upload" }));
+  expect(screen.getByRole("dialog", { name: "Upload" })).toBeVisible();
+  expect(editor).not.toBeInTheDocument();
+});
+
+it("replaces a Stems page directly with Add Dub and closes it on navigation", () => {
+  window.history.replaceState(null, "", "/#dubs");
+  render(<App />);
+  const choose = (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name: "+ Upload" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Upload" })).getByRole("button", { name }));
+  };
+  choose("Stems/Presets");
+  const stems = screen.getByRole("dialog", { name: "Add Stems/Presets" });
+  choose("Dubs");
+  expect(stems).not.toBeInTheDocument();
+  expect(screen.getByRole("dialog", { name: "Add Dub" })).toBeVisible();
+  choose("Stems/Presets");
+  fireEvent.click(screen.getByRole("button", { name: "Vocals menu" }));
+  fireEvent.click(screen.getByRole("link", { name: "Vocal Vault" }));
+  expect(screen.queryByRole("dialog", { name: "Add Stems/Presets" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Upload vocals" }));
+  expect(screen.getByRole("dialog", { name: "Add Vocal" })).toBeVisible();
 });

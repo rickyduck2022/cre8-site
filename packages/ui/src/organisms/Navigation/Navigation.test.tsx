@@ -154,3 +154,17 @@ describe("Navigation", () => {
     expect(link).toHaveTextContent("0");
   });
 });
+
+it("reveals the destination within the sidebar without moving keyboard focus", () => {
+  const sections = [{ items: ["First", "Last"].map(label => ({ label, icon: <span /> })) }];
+  const { container, rerender } = render(<Navigation sections={sections} activeItem="First" />);
+  const list = container.querySelector<HTMLElement>(".navigation__sections")!;
+  const first = screen.getByRole("link", { name: "First" });
+  const last = screen.getByRole("link", { name: "Last" });
+  list.getBoundingClientRect = () => new DOMRect(0, 20, 200, 100);
+  last.getBoundingClientRect = () => new DOMRect(0, 120, 200, 44);
+  first.focus();
+  rerender(<Navigation sections={sections} activeItem="Last" />);
+  expect(list.scrollTop).toBe(44);
+  expect(first).toHaveFocus();
+});

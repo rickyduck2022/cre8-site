@@ -63,8 +63,8 @@ Upload entry points (see [the story](../../tasks/Media-upload-and-messenger.md))
 the Dubs, Vocals and private Stems/Presets page headings each show one
 contextual upload button in that media's accent (**Upload a dub**,
 **Upload vocals**, **Upload stems/presets**) for accounts with upload access,
-and the global header's neutral **+ Upload** opens a three-option picker
-(Dubs / Vocals / Stems/Presets) before any editor or file selection. Every
+and the global header’s **+ Upload** opens a colour-coded picker
+(Dubs, Dub Pack, Vocals, Vocal Pack, Stems/Presets) before any editor or file selection. Every
 entry routes through the same guarded openers in
 [App.tsx](../../apps/web/src/app/App.tsx), so busy/dirty-editor protections
 and the upload-access check apply everywhere; choosing a type never

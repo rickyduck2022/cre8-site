@@ -50,7 +50,7 @@ export function FriendLookup({ buddies = [], isSearching = false, onAdd, onOpenC
                       <div className="friend-lookup__actions">
                         <Badge>Added</Badge>
                         {onOpenChat && (
-                          <Button
+                          <Button social
                             aria-label={`Message ${member.displayName}`}
                             leadingIcon={<MessageCircle />}
                             onClick={() => onOpenChat(buddy.id)}

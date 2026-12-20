@@ -26,6 +26,8 @@ export interface ModalProps {
   onModeChangeClose?: () => void;
   /** Editor pages only: return to the originating section. Rendered as a Back action beside Close. */
   onBack?: () => void;
+  /** For pages with their own exit actions. Escape still uses onClose. */
+  hidePageActions?: boolean;
 }
 
 function FeatureDialogWindow({ title, onClose, closeDisabled, className, children, system, openRequest = 1 }: Omit<ModalProps, "isOpen"> & { system: FeatureWindowSystem }) {
@@ -60,7 +62,7 @@ export function Modal(props: ModalProps) {
   return <BlockingModal key={props.nonModal ? "non-modal" : "modal"} {...props} />;
 }
 
-function EditorPage({ title, children, className, onBack, onClose, closeDisabled, openRequest }: ModalProps) {
+function EditorPage({ title, children, className, onBack, onClose, closeDisabled, openRequest, hidePageActions }: ModalProps) {
   const titleId = useId();
   const mode = useAppMode();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -79,8 +81,8 @@ function EditorPage({ title, children, className, onBack, onClose, closeDisabled
     }}>
     <header className="editor-page__heading">
       <h1 id={titleId} tabIndex={-1} ref={heading}>{title}</h1>
-      {onBack && <Button aria-label="Back" disabled={closeDisabled} onClick={onBack} size="small" variant="tertiary">Back</Button>}
-      <Button aria-label={mode === "explorer" && title !== "Upload Stems/Presets" ? `Close ${title}` : "Close"} disabled={closeDisabled} onClick={onClose} size="small" variant="tertiary">Close</Button>
+      {!hidePageActions && onBack && <Button aria-label="Back" disabled={closeDisabled} onClick={onBack} size="small" variant="tertiary">Back</Button>}
+      {!hidePageActions && <Button aria-label={mode === "explorer" && title !== "Upload Stems/Presets" ? `Close ${title}` : "Close"} disabled={closeDisabled} onClick={onClose} size="small" variant="tertiary">Close</Button>}
     </header>
     <ModalFooterOutlet>{children}</ModalFooterOutlet>
   </dialog>;

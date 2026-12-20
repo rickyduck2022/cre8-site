@@ -123,3 +123,20 @@ describe("global drop prompt with local priority", () => {
     expect(getByTestId("global-prompt")).toHaveTextContent("global visible");
   });
 });
+
+it("keeps the page prompt through rerenders and restores it when leaving a local target", () => {
+  const first = vi.fn(), latest = vi.fn();
+  const view = render(<Harness onGlobalDrop={first} onLocalFiles={vi.fn()} />);
+  fireEvent.dragEnter(document.body, fileTransfer([]));
+  view.rerender(<Harness onGlobalDrop={latest} onLocalFiles={vi.fn()} />);
+  const prompt = screen.getByTestId("global-prompt");
+  expect(prompt).toHaveTextContent("global visible");
+  fireEvent.dragOver(screen.getByText("Drop your dub here"), fileTransfer([]));
+  expect(prompt).toHaveTextContent("global hidden");
+  fireEvent.dragOver(document.body, fileTransfer([]));
+  expect(prompt).toHaveTextContent("global visible");
+  fireEvent.drop(document.body, fileTransfer([new File(["audio"], "song.wav")]));
+  expect(latest).toHaveBeenCalledOnce();
+  expect(first).not.toHaveBeenCalled();
+  expect(prompt).toHaveTextContent("global hidden");
+});

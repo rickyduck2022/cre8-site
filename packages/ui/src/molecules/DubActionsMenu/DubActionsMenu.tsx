@@ -46,7 +46,7 @@ export function DubActionsMenu({ title, mediaKind, onEdit, onDelete, onAddToPack
 
   const actions = (
     <>
-    {onAddToPack && <Button variant="tertiary" size="small" onClick={() => { setIsOpen(false); onAddToPack(); }}>Add to pack</Button>}
+    {onAddToPack && <Button actionDomain="general" size="small" onClick={() => { setIsOpen(false); onAddToPack(); }}>Add to pack</Button>}
     <DubManagementActions
       mediaKind={mediaKind}
       onDelete={() => {

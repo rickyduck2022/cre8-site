@@ -130,3 +130,12 @@ The [Stage A/B and staging harnesses](../../apps/api/spikes) use separate
 entrypoints, databases and synthetic fixtures. Their normalized schemas, leased
 jobs and health-only staging runtime are not automatically used by the normal
 web/admin API. See [testing](testing.md) and [operations](operations.md).
+
+### Download permissions and likes
+
+The optional boolean `allowDownloads` defaults to true on existing and new releases.
+Read `canDownload` for the effective action in the current entry. The API checks
+file attachment requests, presets and both ZIP endpoints before transfer.
+POST and DELETE on `/api/dubs/:id/like` or `/api/packs/:id/like` update
+likes independently of download accounting. Bundle PATCH accepts only title,
+licence (usage note) and allowDownloads. See [pack behavior](../packs.md#download-settings-and-likes).

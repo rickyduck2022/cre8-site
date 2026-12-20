@@ -5,7 +5,8 @@
 ## User journey
 
 Start a group from **New group** in Messenger, **New group conversation** in the
-start-conversation dialog, or **Create group** in a direct thread's header.
+start-conversation dialog, or **Add people** in a direct thread’s header. The current friend stays selected.
+In an active group the creator’s plus opens the invitation picker directly.
 Creating from a direct thread preselects that friend; it never converts, merges
 or copies the direct conversation. Supply a name (1-80 characters) and invite
 2-19 existing friends.

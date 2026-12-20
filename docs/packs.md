@@ -276,8 +276,8 @@ releases and offers a retry to restore the full list, including drafts.
 search, sorting, and incremental loading as their Vaults, scoped to your
 uploads. All audiences are included by default. Draft packs and owner controls
 remain available in these views.
-**Start an upload** opens the media-type and Single file / Pack chooser.
-**Open pack** opens the regular pack window rather than its editor. Owners can
+**Start an upload** opens the Upload picker for singles, packs and Stems/Presets.
+Selecting the pack title opens the regular pack window. Owners can
 play nonempty drafts there or from the pack card; draft downloads and sharing
 remain unavailable until publication. Empty packs cannot play.
 
@@ -422,18 +422,16 @@ independent of the chosen appearance. Light theme overrides are exported as
 Pack cards always occupy full-width rows, including in wide vault containers.
 Each reuses the shared pack identity and includes its own audio
 player, with pack-scoped transport and seeking. Playback uses that embedded
-player without a duplicate full-width Play/Pause pack button. **Show/Hide playlist**,
-**Open pack**, **Share pack** and **Download Pack** share a responsive action grid,
-always visible on mobile. Download comes last, at the right-hand end, and keeps
-the shared orange primary button variant. Open and Share use the same secondary
-background as the collapsed Show playlist control. Workspace Open and pack-view
-Share actions retain their primary variant. Open pack includes a folder icon. Playback retains the
-blue/turquoise Dub and green Sample media variants.
-Browsing buttons have the same 44px minimum height as the other card actions.
+player without a duplicate full-width Play/Pause pack button. **Show/Hide playlist** controls the inline list.
+The title opens details. File likes and downloads appear on the left.
+Social Share and media-coloured Download appear together on the right,
+followed by an ellipsis menu for permitted management actions.
+On phones Share keeps its accessible name and displays its icon.
+File totals exclude whole-pack ZIP requests, which remain separate in statistics.
 Starting or resuming from the embedded player expands the inline playlist, matching Show
-playlist; pausing leaves it open. Player transport, volume, share/download
-and layout controls use solid icon variants in every player mode without
-changing unrelated navigation icons.
+playlist; pausing leaves it open. The global player keeps transport, volume and layout
+controls. Share and download remain on eligible media surfaces outside the
+global transport bar.
 Owner-only **Edit pack** and **Delete pack** live in the card's **More
 actions** popout menu (`ActionMenu`, labelled "More actions for {title}"), not
 as standalone buttons on the card surface, so cards stay clean and deletion
@@ -515,8 +513,7 @@ rejects a blank title with no files ("Empty drafts cannot be saved") in the
 editor and in `PATCH /api/packs/:id`; a blank title with files still gets the
 title error, and the title field shows the standard invalid state
 (`aria-invalid` with the form alert). A titled draft with no files yet can
-still be saved, because files are added in step 2 and uploaded after the
-first save. Publishing always requires 1–50 files.
+still be saved. Queued files are attached after the first save. Publishing always requires 1–50 files.
 
 Drafts and empty packs never reach public surfaces. The community snapshot
 and the public vault, Full Library and Shared With Me queries
@@ -529,7 +526,7 @@ action; pack cards disable Share for drafts.
 
 ### Reordering tracks on Add/Edit Pack
 
-Step 3 (**Arrange & review**) sequences the pack with the design system's
+The playing order list sequences the pack with the design system's
 `SortableList` and `DragHandle` primitives (`@craft/ui`). Only the drag handle
 starts a drag, so buttons, text and the file-details editor inside a row never
 start a drag by accident and no input is dropped. While dragging, the dragged
@@ -557,8 +554,8 @@ alongside the primitives; `Packs.test.tsx` covers drag, handle-key and button
 reorders and their persisted `dubIds` order.
 
 Search includes accessible published pack titles and descriptions. Filters
-retain matching files inside the playlist, with a matching count and an
-**Open pack** action for the full release. Opening a pack does not start or
+retain matching files inside the playlist, with a matching count. Select the
+pack title for the full release. Opening a pack does not start or
 replace playback. Each pack retains its full ordered playlist, playback, download
 and owner controls. New pack opens automatically snap onto the most recently
 active window or group made purely of the same type (a pure Dub Pack or pure
@@ -967,13 +964,7 @@ mobile keeps larger touch targets. It lists only the active
 workspace's opened groups, with existing restore/minimize/play/options controls
 and disabled/busy-close safeguards.
 
-Owned packs support **Edit pack** inside their existing window, retaining the
-same workspace, tabs and frame. **Add files** accepts direct audio uploads and
-existing owned uploads; Next uploads queued files before review. Upload progress,
-per-file retries, artist/metadata validation and private-recipient confirmation
-use the shared pack editor. The window cannot close during loading/upload/save,
-and closing with unsaved edits requires confirmation. Save or Close editor
-returns to the pack view without replacing its window.
+Edit pack opens the same page as creation, including from an Explorer pack window. Saved changes and Cancel return to the originating section. File uploads, retries, validation and private-recipient confirmation use the shared pack editor.
 
 New users start in **Simple mode**, without the window-manager domain. Files
 and published packs open in ordinary dialogs; owned drafts open directly in the
@@ -1112,8 +1103,7 @@ These colours are design-system roles, not per-page overrides. The token package
 owns `--audience-*` and `--release-alist-*`; shared `AudiencePalette.css`,
 `MediaPalette.css` and `DistributionSurfaces.css` map them to audience tiles,
 media interaction states and release surfaces. Change those roles to theme the
-experience consistently. Release-card Open pack uses the shared secondary Button
-variant; workspace Open pack retains the primary variant.
+experience consistently. Release-card titles open details without starting playback.
 
 In **Your Dubs** and **Your Stems/Presets**, the **Dubs/Samples** tab shows individual
 files and their statistics only; packs live exclusively in the **Packs** tab.
@@ -1135,20 +1125,16 @@ schema migration is required for this optional pack JSON field.
 
 ## Create and edit
 
-Open **Your Dubs > Packs > Create pack** or **Your Stems/Presets > Create Stems/Presets Pack**, or choose **Dub / Stems/Presets Pack** in the
-upload dialog. Existing owned dubs also offer **Add to pack** in their actions.
+Choose **Dub Pack** or **Vocal Pack** in the upload picker, or use **Add Pack**
+on an owned media page. **Add to pack** remains available on existing files.
 
-1. Choose **Dub Pack** or **Stems/Presets Pack**, enter a title, optional description
-   and artwork, and choose the audience before adding files. **Next** validates
-   the title and requires non-blank usage licence terms for Stems/Presets Packs.
-2. Select existing uploads or upload multiple audio files. Each file has its own
-   title, artist, optional BPM and tags. Sample uploads can include a musical key.
-   **Next** checks queued file metadata, starts uploads automatically and advances
-   to review only after all files succeed. Failed files remain on Add files;
-   choose **Next** again to retry only failures, or remove them.
-3. Review the order using drag-and-drop or the accessible Move up/Move down
-   controls, then publish. Failed or pending files must be uploaded or explicitly
-   removed; publishing never silently omits them.
+The single-page editor combines details, artwork, distribution, licensing,
+file selection, playing order and a live summary. Drag or choose several files
+and check their titles, artists, BPM, tags and optional sample keys. Open
+**Choose existing uploads** to include saved files. Use **Upload** on the
+queue to arrange new tracks before publishing. Save and Publish also process
+the queue. Failed attachments block publication and can be retried individually.
+Reorder saved tracks by dragging, keyboard or Move up and Move down.
 
 Limits are 50 files, 100 MB per audio file, and 500 MB per pack. Upload progress
 and failures are per file. Retry uploads only the failed files; successfully
@@ -1159,18 +1145,25 @@ dub disables packs with a different audience and packs already containing it.
 Upload and saved-file metadata forms share the same fields and validation.
 
 Pack type can be changed without re-uploading audio or changing access rights.
-A Stems/Presets Pack requires uploader-supplied usage licence terms before continuing
-past Details (also checked when using the step navigation), saving published
-changes or publishing. Incomplete drafts can still be saved for later.
+Vocal and Stems/Presets Packs require usage licence terms for publication and published edits. Incomplete drafts can still be saved for later.
 Those terms appear on its page and in the downloaded ZIP; access to a file alone
 is not permission to reuse it. Uploaders must have rights to distribute and
 license their content.
 
-The add/edit editor uses the A-List Submission form's numbered section panels,
-field styling and focus treatment, with the same three-step journey for drafts
-and published releases. Enter advances Details/Add files rather than prematurely
-saving or publishing. Existing published changes can still be saved explicitly;
-new uploaded files are persisted individually, not rolled back by Cancel.
+Enter in a draft title does not publish. Cancel keeps previously saved files.
+New private bundles with stems or preset ZIPs have an optional usage note.
+Their edit page preserves files, order and recipients while allowing changes
+to the title, usage note and downloads.
+
+### Download settings and likes
+
+**Allow downloads** defaults to on. Switching it off keeps playback and
+existing access rules intact. Like and unlike affect the personal vault and
+track likes without adding download history. Liking a pack applies to its
+accessible tracks. Preset-only bundles store a bundle preference instead.
+A disabled pack blocks its archive and files accessed through that pack.
+Independently released tracks retain their own settings. A restricted track
+blocks the whole ZIP. Previously downloaded files cannot be recalled.
 
 A dub can belong to multiple packs. Editing its metadata updates that same dub
 everywhere. Removing a dub from a pack or deleting a pack does not delete the
@@ -1244,7 +1237,7 @@ The mobile bottom bar contains **Dubs**, **Vocals**, **Stems/Presets**,
 icon-labelled destinations, current-page highlighting and a separate Upload
 action, without changing the page until a destination is selected. Close, Escape
 or a backdrop click dismisses the sheet and returns focus to its trigger. Stems/Presets
-links directly to its page; **My Profile** remains available in More, not the
+opens a menu for shared and uploaded bundles. **My Profile** remains available in More, not the
 bottom bar. Media buttons, nested destinations and audience accents reuse the
 tablet/desktop navigation components and palettes.
 On mobile, browse pages retain the global app header while their cards scroll
@@ -1272,15 +1265,14 @@ determines which management page contains the pack.
 
 Each domain has a received-file page: **Dubs shared with you** under Dubs
 (`#shared-with-me`), **Vocals shared with you** under Vocals (`#shared-vocals`),
-and the direct **Stems/Presets** link (`#stems-presets`) below **Vocals**
-on desktop and in the mobile More menu. Artists can upload audio stems, preset
+and the **Stems/Presets** menu on desktop and mobile. Artists can upload audio stems, preset
 ZIPs, or both in one private bundle, with an optional usage note. The same modal
 opens from Messenger with the active conversation locked for automatic delivery.
 Outside Messenger, keep the bundle private, send it to individual friends or an existing group, or create a group
 and invite friends. Failed deliveries can be retried without uploading the
 files again. Choose **Stems/Presets** from Messenger's **Share** menu to upload new files or
 choose an existing bundle, including legacy private packs. The **Shared With
-You** tab lists received bundles, and **Your Bundles** lists your own. The
+You** page (`#stems-presets`) lists received bundles and **My Uploaded Stems/Presets** (`#my-stems-presets`) lists your own. The
 previous collaboration bookmark still works. The limits are 50 files,
 100 MB per file and 500 MB total. ZIPs download separately from playable stems.
 All received collections reuse SharedWithMeTemplate with separate

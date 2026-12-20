@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   AudioLines,
   Heart,
@@ -46,6 +47,8 @@ export interface ProfileTemplateProps {
   onPrevious?: () => void;
   onNext?: () => void;
   onEditProfile: () => void;
+  friendship?: "Friends" | "Added";
+  onAddFriend?: () => Promise<void>;
   onMessage: () => void;
   onPlay: (dub: Dub) => void;
   onPlaySingle?: (dub: Dub) => void;
@@ -88,7 +91,7 @@ export function ProfileTemplate({
   onPrevious,
   onNext,
   onEditProfile,
-  onMessage,
+  onAddFriend, friendship, onMessage,
   onPlay,
   onPlaySingle,
   onDownload,
@@ -99,6 +102,7 @@ export function ProfileTemplate({
   onShareWithFriend,
   currentUsername,
 }: ProfileTemplateProps) {
+  const [adding, setAdding] = useState(false);
   const uploadsPagination = usePagination(uploads, profile.id);
   return (
     <div className="profile-template">
@@ -120,7 +124,7 @@ export function ProfileTemplate({
             <p>@{profile.username} <span>·</span> {profile.role}</p>
           </div>
           {isOwnProfile ? (
-            <Button
+            <Button social
               actionDomain="general"
               leadingIcon={<MoreActions />}
               onClick={onEditProfile}
@@ -130,7 +134,12 @@ export function ProfileTemplate({
               Edit profile
             </Button>
           ) : (
-            <Button
+          <div className="profile-hero__actions">
+            {onAddFriend && <Button social size="small" actionDomain="general" disabled={Boolean(friendship) || adding} loading={adding}
+              onClick={async () => { setAdding(true); try { await onAddFriend(); } finally { setAdding(false); } }}>
+              {friendship ? `${friendship} ✓` : "Add Friend"}
+            </Button>}
+            <Button social
               actionDomain="general"
               leadingIcon={<MessageCircle />}
               onClick={onMessage}
@@ -139,6 +148,7 @@ export function ProfileTemplate({
             >
               Message
             </Button>
+          </div>
           )}
         </div>
       </section>

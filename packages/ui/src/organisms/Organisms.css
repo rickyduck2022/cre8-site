@@ -513,6 +513,16 @@
   margin-left: auto;
 }
 
+.app-header__actions .button.app-header__upload {
+  flex: none;
+  height: 2.75rem;
+  padding: 0;
+  width: 2.75rem;
+}
+
+.app-header__upload .button__icon > svg { height: 1.5rem; width: 1.5rem; }
+
+
 .app-header__messages {
   align-items: center;
   background: transparent;
@@ -544,7 +554,7 @@
 
 .app-header__messages-count {
   align-items: center;
-  background: var(--color-danger);
+  background: var(--action-primary-pressed);
   border: 2px solid var(--surface-raised);
   border-radius: 999px;
   color: var(--color-neutral-950);

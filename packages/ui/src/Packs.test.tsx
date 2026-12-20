@@ -60,8 +60,8 @@ it.each(["stems-presets", "dub", "vocal"] as const)("scopes the owned %s workspa
   expect(screen.queryByText("Other kind")).not.toBeInTheDocument();
   expect(screen.queryByText("Other owner")).not.toBeInTheDocument();
   expect(screen.queryByRole("combobox", { name: "Pack type filter" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Open pack", exact: true })).toHaveClass("button--primary");
-  expect(screen.getByRole("button", { name: "Open pack" }).querySelector("svg")).not.toBeNull();
+  expect(screen.getByRole("button", { name: mediaKind === "stems-presets" ? "Open bundle: Owned release" : "Open pack: Owned release" })).toHaveClass("pack-identity__title");
+  expect(screen.getByRole("button", { name: mediaKind === "stems-presets" ? "Open bundle: Owned release" : "Open pack: Owned release" }).querySelector("svg")).toBeNull();
   expect(screen.getByRole("button", { name: "Play pack" })).toHaveStyle({ width: "100%" });
   fireEvent.click(screen.getByRole("button", { name: "Add Pack" }));
   await waitFor(() => expect(mocks.request).toHaveBeenCalledWith("/api/packs", "POST", expect.objectContaining({ kind: mediaKind })));
@@ -88,7 +88,7 @@ describe("Pack editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(screen.getByText("Draft saved.")).toBeVisible());
     expect(deliver).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "3. Arrange & review" }));
+    expect(screen.getByRole("heading", { name: "Release details" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Publish and send" }));
     await waitFor(() => expect(deliver).toHaveBeenCalledOnce());
     expect(mocks.request).toHaveBeenCalledWith("/api/packs/pack", "PATCH", expect.objectContaining({ kind, distribution: "private", aListPublic: false }));
@@ -109,17 +109,17 @@ describe("Pack editor", () => {
 
   it("adds dropped audio files to the pack and rejects unsupported drops", async () => {
     render(<PackEditor {...editorProps} pack={{ ...pack, items: [] }} dubs={[]} />);
-    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
-    expect(await screen.findByRole("heading", { name: "Add files" })).toBeVisible();
+    fireEvent.click(screen.getByText("Choose existing uploads"));
+    expect(await screen.findByRole("heading", { name: "Add tracks" })).toBeVisible();
     const zone = screen.getByLabelText(/Upload audio files/).closest(".dropzone")!;
     const transfer = (files: File[]) => ({
       dataTransfer: { files, types: ["Files"], dropEffect: "", effectAllowed: "", setData: vi.fn(), getData: vi.fn(() => "") },
     });
     fireEvent.drop(zone, transfer([new File(["x"], "notes.txt", { type: "text/plain" })]));
     expect(await screen.findByRole("alert")).toHaveTextContent(/not a supported file type/);
-    expect(screen.queryByText(/new file ready to upload/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/file staged/)).not.toBeInTheDocument();
     fireEvent.drop(zone, transfer([new File(["audio"], "Dropped.wav", { type: "audio/wav" })]));
-    expect(await screen.findByText(/1 new file ready to upload/)).toBeVisible();
+    expect(await screen.findByText(/1 file staged/)).toBeVisible();
   });
 
   it("blocks saving a completely empty draft and marks the title field invalid", async () => {
@@ -191,7 +191,7 @@ describe("Pack editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(editorProps.onSaved).toHaveBeenCalled());
     expect(deliver).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "3. Arrange & review" }));
+    expect(screen.getByRole("heading", { name: "Release details" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Publish pack" }));
     await waitFor(() => expect(deliver).toHaveBeenCalledWith({ kind: "pack", id: "pack", title: draft.title },
       { mode: "group", buddyIds: ["ben", "clara"], name: draft.title }));
@@ -205,7 +205,7 @@ describe("Pack editor", () => {
     const refresh = vi.fn().mockRejectedValueOnce(new Error("Offline")).mockResolvedValue(undefined);
     mocks.request.mockImplementation(async (path: string) => ({ pack: path.endsWith("/publish") ? { ...draft, status: "published" } : draft }));
     render(<PackEditor {...editorProps} pack={draft} dubs={draft.items.map((item) => item.dub)} onPrivatePublished={deliver} onCommunityChange={refresh} />);
-    fireEvent.click(screen.getByRole("button", { name: "3. Arrange & review" }));
+    expect(screen.getByRole("heading", { name: "Release details" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Publish pack" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Retry refresh without saving again");
     expect(deliver).not.toHaveBeenCalled();
@@ -218,7 +218,7 @@ describe("Pack editor", () => {
   it.each(["dub", "stems-presets", "vocal"] as const)("limits the %s existing-file picker to compatible media", (kind) => {
     const files = (["dub", "stems-presets", "vocal"] as const).map((mediaKind) => ({ ...dub, id: mediaKind, title: `${mediaKind} file`, mediaKind }));
     render(<PackEditor {...editorProps} pack={{ ...pack, kind, licence: "Original works.", items: [] }} dubs={files} />);
-    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
+    fireEvent.click(screen.getByText("Choose existing uploads"));
     for (const file of files) {
       const compatible = kind === "stems-presets" ? file.mediaKind !== "dub" : kind === file.mediaKind;
       const option = screen.getByRole("checkbox", { name: new RegExp(file.title) });
@@ -235,7 +235,7 @@ describe("Pack editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("incompatible media type");
     expect(mocks.request).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
+    fireEvent.click(screen.getByText("Choose existing uploads"));
     const selected = screen.getByRole("checkbox", { name: /Night Drive/ });
     expect(selected).toBeEnabled();
     fireEvent.click(selected);
@@ -266,23 +266,23 @@ describe("Pack editor", () => {
     fireEvent.click(within(window).getByRole("button", { name: edit }));
     await within(window).findByLabelText("Pack title");
     expect(screen.getByRole("dialog", { name })).toBe(window);
-    fireEvent.click(within(window).getByRole("button", { name: "2. Add files" }));
+    fireEvent.click(within(window).getByText("Choose existing uploads"));
     fireEvent.change(within(window).getByLabelText("Upload audio files"), { target: { files: [new File(["audio"], "New.wav")] } });
     const confirm = vi.spyOn(globalThis.window, "confirm").mockReturnValue(false);
     fireEvent.click(within(window).getByRole("button", { name: `Close ${name}` }));
     expect(confirm).toHaveBeenCalledOnce();
     expect(close).not.toHaveBeenCalled();
-    fireEvent.click(within(window).getByRole("button", { name: "Next" }));
+    fireEvent.click(within(window).getByRole("button", { name: /Upload .* queued files?/ }));
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledOnce());
     expect(within(window).getByRole("button", { name: `Close ${name}` })).toBeDisabled();
     await act(async () => finish({ uploadId: "new-upload" }));
     await waitFor(() => expect(mocks.request).toHaveBeenCalledWith("/api/packs/pack/tracks", "POST", expect.objectContaining({ title: "New", uploadId: "new-upload", durationSeconds: 60 })));
-    await waitFor(() => expect(within(window).getByRole("button", { name: "3. Arrange & review" })).toHaveAttribute("aria-current", "step"));
-    expect(within(window).getByText("New", { exact: true })).toBeVisible();
+    expect(await within(window).findByText("All files uploaded and saved.")).toBeVisible();
+    expect(within(window.querySelector(".pack-order")!).getByText("New", { exact: true })).toBeVisible();
     expect(externalEdit).not.toHaveBeenCalled();
     expect(close).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalledOnce();
-    fireEvent.click(within(window).getByRole("button", { name: "Close editor" }));
+    fireEvent.click(within(window).getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("dialog", { name })).toBe(window);
     expect(within(window).getByRole("button", { name: edit })).toBeVisible();
     expect(within(window).queryByLabelText("Upload audio files")).not.toBeInTheDocument();
@@ -378,7 +378,7 @@ describe("Pack editor", () => {
     render(<PackWorkspace username="amber" dubs={[dub]} artists={artists} buddies={[]} playback={playback}
       onOpenPack={onOpenPack} onPlay={vi.fn()} onPlayAll={onPlayAll} onSeek={vi.fn()} onVolume={vi.fn()}
       onDownloadDub={vi.fn()} onCommunityChange={vi.fn()} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open pack" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open pack: .+$/ }));
     expect(onOpenPack).toHaveBeenCalledWith(pack);
     expect(onPlayAll).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Packs" })).toBeVisible();
@@ -424,85 +424,84 @@ describe("Pack editor", () => {
     expect(onOpened).not.toHaveBeenCalled();
   });
 
-  it("advances instead of publishing when the details form is submitted", () => {
+  it("keeps the editor open without publishing when the details form is submitted", () => {
     const { container } = render(<PackEditor {...editorProps} />);
     fireEvent.submit(container.querySelector("form")!);
     expect(screen.getByRole("heading", { name: "Add tracks" })).toBeVisible();
     expect(mocks.request).not.toHaveBeenCalled();
   });
 
-  it("shows a clear empty search and starts queued uploads on Next before review", async () => {
+  it("shows a clear empty search and starts queued uploads on demand", async () => {
     let finish!: (value: { uploadId: string }) => void;
     mocks.duration.mockResolvedValue(60);
     mocks.upload.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     mocks.request.mockResolvedValue({ pack });
     render(<PackEditor {...editorProps} />);
-    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
+    fireEvent.click(screen.getByText("Choose existing uploads"));
     fireEvent.change(screen.getByRole("searchbox", { name: "Search your uploads" }), { target: { value: "missing" } });
     expect(screen.getByText("No uploads match your search.")).toBeVisible();
     fireEvent.change(screen.getByLabelText("Upload audio files"), { target: { files: [new File(["audio"], "New.wav")] } });
     expect(mocks.upload).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: /Upload .* queued files?/ }));
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledOnce());
     expect(screen.getByRole("heading", { name: "Add tracks" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("button", { name: /Upload .* queued files?/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /Upload .* queued files?/ }));
     await act(async () => finish({ uploadId: "new" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "3. Arrange & review" })).toHaveAttribute("aria-current", "step"));
+    expect(await screen.findByText("All files uploaded and saved.")).toBeVisible();
     expect(mocks.upload).toHaveBeenCalledOnce();
   });
 
-  it("protects unsaved file metadata when moving between editor steps", () => {
+  it("protects unsaved file metadata when cancelling the editor", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<PackEditor {...editorProps} />);
-    fireEvent.click(screen.getByRole("button", { name: "3. Arrange & review" }));
+    expect(screen.getByRole("heading", { name: "Release details" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Edit details for Night Drive" }));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "New title" } });
     expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "1. Details" }));
-    expect(confirm).toHaveBeenCalledWith("Discard unsaved file details? Your saved pack files will remain.");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Unsaved edits"));
     expect(screen.getByLabelText("Title")).toHaveValue("New title");
     confirm.mockRestore();
   });
 
   it.each([
     ["stems-presets", "draft"], ["stems-presets", "published"], ["vocal", "draft"], ["vocal", "published"],
-  ] as const)("validates %s licensing on Next, Enter and forward tabs for a %s pack", async (kind, status) => {
+  ] as const)("validates %s licensing on form submission for a %s pack", async (kind, status) => {
     const { container } = render(<PackEditor {...editorProps} pack={{ ...pack, kind, status, licence: " " }} />);
     for (const advance of [
-      () => fireEvent.click(screen.getByRole("button", { name: "Next" })),
+      () => { fireEvent.change(screen.getByLabelText("Usage licence"), { target: { value: "  " } }); fireEvent.submit(container.querySelector("form")!); },
       () => fireEvent.submit(container.querySelector("form")!),
-      () => fireEvent.click(screen.getByRole("button", { name: "3. Arrange & review" })),
     ]) {
       advance();
       expect(await screen.findByRole("alert")).toHaveTextContent("Provide usage licence terms");
-      expect(screen.getByRole("button", { name: "1. Details" })).toHaveAttribute("aria-current", "step");
+      expect(screen.getByLabelText("Usage licence")).toBeVisible();
     }
     expect(mocks.request).not.toHaveBeenCalled();
     expect(mocks.upload).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Usage licence"), { target: { value: "Use in original productions only." } });
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByLabelText("Usage licence")).toHaveValue("Use in original productions only.");
     expect(screen.getByRole("heading", { name: kind === "vocal" ? "Add vocals" : "Add samples" })).toBeVisible();
   });
 
   it("checks all queued metadata before saving or uploading and stays on Add files when invalid", async () => {
     render(<PackEditor {...editorProps} />);
-    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
+    fireEvent.click(screen.getByText("Choose existing uploads"));
     fireEvent.change(screen.getByLabelText("Upload audio files"), { target: { files: [new File(["audio"], "New.wav")] } });
     fireEvent.change(screen.getByLabelText("File title"), { target: { value: " " } });
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: /Upload .* queued files?/ }));
     expect(await screen.findByText("New.wav: Provide a title and artist.")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Add tracks" })).toBeVisible();
     expect(mocks.request).not.toHaveBeenCalled();
     expect(mocks.upload).not.toHaveBeenCalled();
   });
 
-  it("requires recipient confirmation before Next uploads published private files", async () => {
+  it("requires recipient confirmation before uploading published private files", async () => {
     render(<PackEditor {...editorProps} pack={{ ...pack, status: "published", distribution: "private",
       grants: [{ id: "friend", username: "friend", displayName: "Friend" }] }} />);
-    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
+    fireEvent.click(screen.getByText("Choose existing uploads"));
     fireEvent.change(screen.getByLabelText("Upload audio files"), { target: { files: [new File(["audio"], "Private.wav")] } });
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: /Upload .* queued files?/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Confirm that existing recipients");
     expect(mocks.upload).not.toHaveBeenCalled();
     expect(mocks.request).not.toHaveBeenCalled();
@@ -514,11 +513,10 @@ describe("Pack editor", () => {
     fireEvent.change(screen.getByLabelText("Pack type"), { target: { value: "stems-presets" } });
     expect(screen.getByLabelText(/Usage licence/)).toBeVisible();
     fireEvent.change(screen.getByLabelText(/Usage licence/), { target: { value: "   " } });
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publish pack" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Provide usage licence terms");
-    expect(screen.getByRole("button", { name: "1. Details" })).toHaveAttribute("aria-current", "step");
+    expect(screen.getByLabelText("Usage licence")).toBeVisible();
     expect(mocks.request).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "1. Details" }));
     fireEvent.change(screen.getByLabelText(/Usage licence/), { target: { value: "Use in original productions; no standalone resale." } });
     expect(screen.getByText("Audience: Private only.")).toBeVisible();
     mocks.request.mockResolvedValue({ pack: { ...pack, kind: "stems-presets", distribution: "private" } });
@@ -531,9 +529,9 @@ describe("Pack editor", () => {
     const second = { ...dub, id: "two", title: "Sunrise" };
     const privateDub = { ...dub, id: "private", title: "Secret", distribution: "private" as const };
     render(<PackEditor {...editorProps} pack={{ ...pack, items: [{ dub }, { dub: second }] }} dubs={[dub, second, privateDub]} />);
-    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
+    fireEvent.click(screen.getByText("Choose existing uploads"));
     expect(screen.getByRole("checkbox", { name: /Secret/ })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "3. Arrange & review" }));
+    expect(screen.getByRole("heading", { name: "Release details" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Move Sunrise up" }));
     mocks.request.mockResolvedValue({ pack });
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
@@ -546,7 +544,7 @@ describe("Pack editor", () => {
     const ordered = { ...pack, items: [{ dub: second }, { dub: third }, { dub }] };
     mocks.request.mockResolvedValue({ pack: ordered });
     render(<PackEditor {...editorProps} pack={{ ...pack, items: [{ dub }, { dub: second }, { dub: third }] }} dubs={[dub, second, third]} />);
-    fireEvent.click(screen.getByRole("button", { name: "3. Arrange & review" }));
+    expect(screen.getByRole("heading", { name: "Release details" })).toBeVisible();
     const list = screen.getByRole("list", { name: "Pack files in playing order" });
     const items = within(list).getAllByRole("listitem");
     expect(items.map((item) => item.querySelector(".pack-order__position")?.textContent)).toEqual(["1", "2", "3"]);
@@ -582,7 +580,7 @@ describe("Pack editor", () => {
     const ordered = { ...pack, items: [{ dub: second }, { dub }, { dub: third }] };
     mocks.request.mockResolvedValue({ pack: ordered });
     render(<PackEditor {...editorProps} pack={{ ...pack, items: [{ dub }, { dub: second }, { dub: third }] }} dubs={[dub, second, third]} />);
-    fireEvent.click(screen.getByRole("button", { name: "3. Arrange & review" }));
+    expect(screen.getByRole("heading", { name: "Release details" })).toBeVisible();
     const handle = screen.getByRole("button", { name: "Drag to reorder Night Drive" });
     handle.focus();
     fireEvent.keyDown(handle, { key: "ArrowDown" });
@@ -606,18 +604,18 @@ describe("Pack editor", () => {
     mocks.request.mockImplementation(async (path: string) => path.endsWith("/tracks")
       ? { pack: { ...pack, items: [{ dub }, { dub: newDub }] } } : { pack });
     render(<PackEditor {...editorProps} />);
-    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
+    fireEvent.click(screen.getByText("Choose existing uploads"));
     fireEvent.change(screen.getByLabelText("Upload audio files"), { target: { files: [new File(["one"], "New.wav"), new File(["two"], "Again.wav")] } });
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: /Upload .* queued files?/ }));
     await screen.findByText("1 file upload failed. Successful files are saved; retry only failed files.");
     expect(screen.getByText("Uploaded")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "3. Arrange & review" }));
+    fireEvent.click(screen.getByRole("button", { name: /Upload .* queued files?/ }));
     await screen.findByText("All files uploaded and saved.");
     expect(mocks.upload).toHaveBeenCalledTimes(3);
     expect(mocks.upload.mock.calls[2][0].name).toBe("Again.wav");
   });
 
-  it("reuses the uploaded binary when Next retries a failed track attachment", async () => {
+  it("reuses the uploaded binary when retrying a failed track attachment", async () => {
     const updated = { ...pack, items: [{ dub }, { dub: { ...dub, id: "attached", title: "Retry" } }] };
     let attachments = 0;
     mocks.duration.mockResolvedValue(60);
@@ -628,13 +626,13 @@ describe("Pack editor", () => {
       return { pack: updated };
     });
     render(<PackEditor {...editorProps} />);
-    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
+    fireEvent.click(screen.getByText("Choose existing uploads"));
     fireEvent.change(screen.getByLabelText("Upload audio files"), { target: { files: [new File(["audio"], "Retry.wav")] } });
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: /Upload .* queued files?/ }));
     await screen.findByText(/1 file upload failed/);
     expect(screen.getByRole("heading", { name: "Add tracks" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    await screen.findByRole("heading", { name: "Arrange & review" });
+    fireEvent.click(screen.getByRole("button", { name: /Upload .* queued files?/ }));
+    await screen.findByText("All files uploaded and saved.");
     expect(mocks.upload).toHaveBeenCalledOnce();
     expect(mocks.request.mock.calls.filter(([path]) => path.endsWith("/tracks"))).toEqual([
       ["/api/packs/pack/tracks", "POST", expect.objectContaining({ uploadId: "cached-audio" })],
@@ -647,9 +645,9 @@ describe("Pack editor", () => {
     const other = { ...privateDub, id: "two", title: "New private dub" };
     const privatePack: Pack = { ...pack, status: "published", distribution: "private", items: [{ dub: privateDub }], grants: [{ id: "holik", username: "holik", displayName: "Holik" }] };
     render(<PackEditor {...editorProps} pack={privatePack} dubs={[privateDub, other]} />);
-    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
+    fireEvent.click(screen.getByText("Choose existing uploads"));
     fireEvent.click(screen.getByRole("checkbox", { name: /New private dub/ }));
-    fireEvent.click(screen.getByRole("button", { name: "3. Arrange & review" }));
+    expect(screen.getByRole("heading", { name: "Release details" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
     fireEvent.click(screen.getByRole("checkbox", { name: /Grant existing pack recipients/ }));
     expect(screen.getByRole("button", { name: "Save changes" })).not.toBeDisabled();
@@ -669,7 +667,7 @@ describe("Pack editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry loading pack" }));
     expect(await screen.findByLabelText("Pack title")).toHaveValue(latest.title);
     expect(screen.getByLabelText("Description")).toHaveValue(latest.description);
-    expect(screen.getByRole("heading", { name: "Edit pack" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Release details" })).toHaveFocus());
   });
 
   it("saves published edits with PATCH only, including form submission, without republishing", async () => {
@@ -681,7 +679,7 @@ describe("Pack editor", () => {
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Save & publish" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Pack title"), { target: { value: updated.title } });
-    fireEvent.click(screen.getByRole("button", { name: "3. Arrange & review" }));
+    expect(screen.getByRole("heading", { name: "Release details" })).toBeVisible();
     fireEvent.submit(container.querySelector("form")!);
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(updated));
     expect(mocks.request).toHaveBeenCalledTimes(1);
@@ -847,13 +845,13 @@ describe("Pack viewing and discovery", () => {
 
   it("loads saved drafts and filters Dub versus Stems/Presets Bundles", async () => {
     const sample = { ...pack, id: "stems-presets", kind: "stems-presets", title: "Drums" };
-    mocks.request.mockImplementation(async (path: string) => path === "/api/packs/sample" ? { pack: sample } : { packs: [pack, sample] });
+    mocks.request.mockImplementation(async (path: string) => path === "/api/packs/stems-presets" ? { pack: sample } : { packs: [pack, sample] });
     render(<PackWorkspace username="amber" dubs={[dub]} artists={artists} buddies={[]} playback={playback}
       onPlay={vi.fn()} onPlayAll={vi.fn()} onSeek={vi.fn()} onVolume={vi.fn()} onDownloadDub={vi.fn()} onCommunityChange={vi.fn()} />);
     await screen.findByRole("heading", { name: "Drums" });
     fireEvent.change(screen.getByLabelText("Pack type filter"), { target: { value: "stems-presets" } });
     expect(screen.queryByRole("heading", { name: pack.title })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Open pack" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open bundle: Drums" }));
     expect(screen.getByRole("article", { name: "Stems/Presets Bundle: Drums" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Continue editing" }));
     expect(await screen.findByLabelText("Pack type")).toHaveValue("stems-presets");
@@ -887,7 +885,7 @@ describe("Add page audio panels", () => {
 
   it("swaps the empty audio panel for rows with a compact add-more target", () => {
     render(<PackEditor {...editorProps} pack={{ ...pack, items: [] }} dubs={[]} />);
-    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
+    fireEvent.click(screen.getByText("Choose existing uploads"));
     expect(screen.getByText("Drop audio files here")).toBeVisible();
     const zone = screen.getByLabelText("Upload audio files").closest(".dropzone")!;
     fireEvent.drop(zone, transfer([new File(["audio"], "Dropped.wav", { type: "audio/wav" })]));
@@ -900,7 +898,7 @@ describe("Add page audio panels", () => {
 
   it("allows the same file again after removing its staged row", () => {
     render(<PackEditor {...editorProps} pack={{ ...pack, items: [] }} dubs={[]} />);
-    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
+    fireEvent.click(screen.getByText("Choose existing uploads"));
     const file = new File(["audio"], "Dropped.wav", { type: "audio/wav" });
     fireEvent.change(screen.getByLabelText("Upload audio files"), { target: { files: [file] } });
     expect(screen.getByTitle("Dropped.wav")).toBeVisible();
@@ -912,7 +910,7 @@ describe("Add page audio panels", () => {
 
   it("rejects files picked through the dialog with the same rules as drops", () => {
     render(<PackEditor {...editorProps} pack={{ ...pack, items: [] }} dubs={[]} />);
-    fireEvent.click(screen.getByRole("button", { name: "2. Add files" }));
+    fireEvent.click(screen.getByText("Choose existing uploads"));
     fireEvent.change(screen.getByLabelText("Upload audio files"), { target: { files: [new File(["x"], "notes.txt", { type: "text/plain" })] } });
     expect(screen.getByRole("alert")).toHaveTextContent(/not a supported file type/);
     expect(screen.queryByTitle("notes.txt")).not.toBeInTheDocument();
@@ -929,4 +927,15 @@ describe("Add page audio panels", () => {
     expect(screen.getByText("Add more files")).toBeVisible();
     expect(screen.getByText("Audio stem · 0.0 MB · Ready")).toBeVisible();
   });
+});
+
+it("edits a preset-only private bundle without changing files or recipients", async () => {
+  const bundle = { ...pack, status: "published" as const, distribution: "private" as const, kind: "stems-presets" as const,
+    licence: "", items: [], presets: [{ id: "1", name: "Bass.zip", bytes: 42, downloadUrl: "/preset" }] };
+  mocks.request.mockResolvedValue({ pack: bundle });
+  render(<PackEditor {...editorProps} pack={bundle} />);
+  expect(screen.getByText("Bass.zip")).toBeVisible();
+  fireEvent.click(screen.getByLabelText("Allow downloads"));
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(mocks.request).toHaveBeenCalledWith("/api/packs/pack", "PATCH", { title: pack.title, licence: "", allowDownloads: false }));
 });

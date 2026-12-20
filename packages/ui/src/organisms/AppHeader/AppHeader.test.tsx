@@ -5,12 +5,22 @@ import { AppHeader } from "./AppHeader";
 afterEach(cleanup);
 
 describe("AppHeader", () => {
-  it("keeps the upload action neutral and retains its callback", () => {
+  it("shows a single, named upload icon in the community header", () => {
+    const onCreate = vi.fn();
+    render(<AppHeader uploadIconOnly createLabel="+ Upload" onCreate={onCreate} />);
+    const button = screen.getByRole("button", { name: "+ Upload" });
+    expect(button).toHaveAttribute("title", "Upload");
+    expect(button.querySelectorAll("svg")).toHaveLength(1);
+    expect(button.querySelector(".button__label")).toBeNull();
+    fireEvent.click(button);
+    expect(onCreate).toHaveBeenCalledOnce();
+  });
+  it("uses primary orange for the upload action and retains its callback", () => {
     const onCreate = vi.fn();
     render(<AppHeader createLabel="+ Upload" onCreate={onCreate} onMessages={vi.fn()} />);
     const upload = screen.getByRole("button", { name: "+ Upload", exact: true });
     expect(upload).toHaveAttribute("data-action-domain", "general");
-    expect(upload).toHaveClass("button--secondary");
+    expect(upload).toHaveClass("button--primary");
     expect(upload).toHaveTextContent("+ Upload");
     expect(screen.getByRole("button", { name: "Messages" })).not.toHaveAttribute("data-action-domain");
     fireEvent.click(upload);

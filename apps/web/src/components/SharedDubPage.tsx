@@ -1,3 +1,6 @@
+import { LikeContext } from "@craft/ui";
+import { setReleaseLike } from "../services/packs";
+import { LikeButton } from "@craft/ui";
 import { useEffect, useRef, useState } from "react";
 import { AudioPlayer, Button, PreviewNotice, TrackArtwork, type Dub } from "@craft/ui";
 import { Download } from "@craft/icons";
@@ -119,12 +122,17 @@ export function SharedDubPage({ dubId }: { dubId: string }) {
               onVolumeChange={playback.setVolume}
             />
             {actionError && <p className="shared-dub-page__error" role="alert">{actionError}</p>}
-            {result.authenticated ? <Button actionDomain={track.mediaKind ?? "dub"} disabled={downloadPending} loading={downloadPending} leadingIcon={<Download aria-hidden="true" />} onClick={() => void download()}>Download {noun}</Button>
+            {track.canDownload === false ? result.authenticated ?
+              <LikeContext.Provider value={async (collection, id, liked) => {
+                await setReleaseLike(collection, id, liked);
+                setResult({ ...result, dub: { ...track, likedByCurrentUser: liked } });
+              }}><LikeButton entry={track} /></LikeContext.Provider> : <Button onClick={signIn}>Sign in to like</Button>
+              : result.authenticated ? <Button actionDomain={track.mediaKind ?? "dub"} disabled={downloadPending} loading={downloadPending} leadingIcon={<Download aria-hidden="true" />} onClick={() => void download()}>Download {noun}</Button>
               : <div className="shared-dub-page__actions">
                 <Button onClick={signIn}>Sign in to listen in full</Button>
                 <Button actionDomain={track.mediaKind ?? "dub"} variant="primary" leadingIcon={<Download aria-hidden="true" />} onClick={signIn}>Sign in to download</Button>
               </div>}
-            <p className="shared-dub-page__hint">Downloads require a cre8 account and count as a like.</p>
+            <p className="shared-dub-page__hint">{track.canDownload === false ? "Downloads are disabled for this release." : "Downloads require a cre8 account and count as a like."}</p>
             {track.mediaKind !== "dub" && track.mediaKind && <p className="shared-dub-page__hint">Download access does not grant reuse rights. Check the creator's licence before using this file in a production.</p>}
             {downloadComplete && <p role="status">Download started. Your like is counted once.</p>}
           </>

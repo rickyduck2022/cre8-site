@@ -127,3 +127,16 @@
   justify-self: stretch;
   width: 100%;
 }
+
+.community-panel--composed .sidebar-section:not(.sidebar-section--card) {
+  padding: var(--inset-standard) var(--spacing-1);
+}
+.community-panel--composed .sidebar-section:first-child:not(.sidebar-section--card) {
+  padding-block-start: var(--spacing-1);
+}
+.community-panel--composed .artist-card--compact:not(.artist-card--card) {
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+.community-panel--composed .artist-card--compact .artist-card__identity { flex: 1 1 6rem; }
+.community-panel--composed .artist-card--compact .artist-card__action { margin-inline-start: auto; }

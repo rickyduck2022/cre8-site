@@ -143,3 +143,21 @@ it("retains session results after expiry and ignores a late completion for a pre
   expect(result.current.uploadResults).toEqual([]);
   expect(notify).not.toHaveBeenCalled();
 });
+
+it("dismisses the activity control until a new upload without clearing results", () => {
+  const remove = vi.fn();
+  const view = (progress: number, next = false) => <ActivityWindows session notifications={[]} activeNotifications={[]}
+    unreadCount={0} onRead={vi.fn()} onDismiss={vi.fn()} onClear={vi.fn()} onDismissUpload={remove}
+    uploadResults={[{ id: "1", type: "success", message: "First", progress },
+      ...(next ? [{ id: "2", type: "success" as const, message: "Second" }] : [])]} />;
+  const { rerender } = render(view(10));
+  fireEvent.click(screen.getByRole("button", { name: "Close Uploads" }));
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss upload activity" }));
+  rerender(view(50));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Activity/ })).toBeNull();
+  expect(remove).not.toHaveBeenCalled();
+  rerender(view(50, true));
+  expect(screen.getByText("First")).toBeVisible();
+  expect(screen.getByText("Second")).toBeVisible();
+});

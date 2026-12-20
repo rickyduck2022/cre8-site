@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { Disc3, Headphones, ListMusic, Mail, MessageCircle, UserPlus, Users } from "@craft/icons";
 import { ArtistCard, AudioPlayer, Badge, Button, Checkbox, CollectionTabs, CommunityPanel, GroupInvitationCard, InviteCard, Modal, SidebarSection, TrackArtwork, useAsyncSubmission,
   type Buddy, type Dub, type DubPack, type GroupInvitation, type MemberProfile } from "@craft/ui";
-import { railRequest, type useCommunityRail } from "../hooks/useCommunityRail";
+import { changeOnlineVisibility, railRequest, type useCommunityRail } from "../hooks/useCommunityRail";
 import "./CommunityRail.css";
 
 type Props = {
@@ -33,7 +33,7 @@ type Props = {
 function SuggestedMember({ person, onAdd, onProfile }: { person: MemberProfile; onAdd: Props["onAdd"]; onProfile: Props["onProfile"] }) {
   const submission = useAsyncSubmission("That friend could not be added. Try again.");
   return <li>
-    <ArtistCard variant="card" name={person.displayName} username={person.username} avatarUrl={person.avatarUrl} aListApproved={person.aListApproved}
+    <ArtistCard variant="compact" name={person.displayName} username={person.username} avatarUrl={person.avatarUrl} aListApproved={person.aListApproved}
       detail={person.genre} onOpenProfile={onProfile}
       action={<Button social size="small" variant="primary" leadingIcon={<UserPlus />} aria-label={`Add ${person.displayName} as a friend`}
         loading={submission.pending} disabled={submission.pending}
@@ -83,7 +83,7 @@ function InviteManager({ ownerId, rail, onClose }: Pick<Props, "ownerId" | "rail
       {active && !link && <p>The link was created on another device or is no longer saved here. Replace it to get a new link.</p>}
       {link && <label>Signup invite link<input className="community-rail__link" readOnly value={link} onFocus={(event) => event.currentTarget.select()} /></label>}
       <div className="community-rail__actions">
-        {link && <Button disabled={submission.pending} onClick={() => void submission.run(async () => {
+        {link && <Button social disabled={submission.pending} onClick={() => void submission.run(async () => {
           if (!navigator.clipboard) throw new Error("Copy the signup invite link from the field above.");
           await navigator.clipboard.writeText(link);
           setNotice("Invite link copied.");
@@ -93,7 +93,7 @@ function InviteManager({ ownerId, rail, onClose }: Pick<Props, "ownerId" | "rail
             try { await navigator.share({ title: "Join me on cre8", url: link }); }
             catch (error) { if (!(error instanceof DOMException && error.name === "AbortError")) throw error; }
           })}>Share link</Button>}
-        <Button variant="secondary" disabled={!invite || submission.pending} onClick={() => void submission.run(() => change("POST"))}>
+        <Button social variant="secondary" disabled={!invite || submission.pending} onClick={() => void submission.run(() => change("POST"))}>
           {active ? "Replace link" : "Create invite link"}
         </Button>
         {active && <Button variant="tertiary" disabled={submission.pending} onClick={() => void submission.run(() => change("DELETE"))}>Revoke link</Button>}
@@ -128,6 +128,7 @@ export function CommunityRail({ variant = "sidebar", ownerId, username, rail, co
   const suggested = suggestions.filter((person) => person.id !== ownerId && !friendNames.has(person.username)).slice(0, 3);
   const online = new Set(data?.onlineFriendIds);
   const onlineFriends = buddies.filter((friend) => online.has(friend.id));
+  const loading = connected && !data && !rail.error;
   const live = connected && Boolean(data) && !rail.error;
   const mutual = new Set(data?.mutualFriendUsernames);
   const catalogue = (distribution?: string) => distribution === "worldwide" || (distribution === "alist" && approved);
@@ -167,25 +168,25 @@ export function CommunityRail({ variant = "sidebar", ownerId, username, rail, co
     <CommunityPanel variant={variant} circleName="Your Circle" circleDetail={`${buddies.length} ${buddies.length === 1 ? "friend" : "friends"}`}
       scrollResetKey={`${circleTab}:${musicTab}`}
       navigation={<>
-        <CollectionTabs tabs={circleTabs} selectedId={circleTab} onSelect={setCircleTab} label="Your Circle sections" />
+        <CollectionTabs className="community-rail__tabs" tabs={circleTabs} selectedId={circleTab} onSelect={setCircleTab} label="Your Circle sections" />
         {circleTab === circleTabs[1].id && <CollectionTabs tabs={musicTabs} selectedId={musicTab} onSelect={setMusicTab}
           label="Circle music" variant="pills" className="community-rail__music-tabs" />}
       </>}>
     {rail.error && <div role="alert"><p>{rail.error}</p><Button variant="secondary" size="small" onClick={() => void rail.refresh()}>Retry</Button></div>}
-    <div className="community-rail__sections" id={circleTabs[0].panelId} role="tabpanel" aria-labelledby={circleTabs[0].id} hidden={circleTab !== circleTabs[0].id}>
-    {invitations.length > 0 && <SidebarSection variant="card" title="Group Invitations" icon={<Mail />} aside={<Badge variant="default">{invitations.length}</Badge>}>
+    <div className="community-rail__social" id={circleTabs[0].panelId} role="tabpanel" aria-labelledby={circleTabs[0].id} hidden={circleTab !== circleTabs[0].id}>
+    {invitations.length > 0 && <SidebarSection title="Group Invitations" icon={<Mail />} aside={<Badge variant="default">{invitations.length}</Badge>}>
       {invitations.slice(0, 3).map((invite) => <GroupInvitationCard key={invite.id} invite={invite} onRespond={onRespond} compact />)}
-      <Button actionDomain="general" className="community-rail__section-action" size="small" variant="primary" leadingIcon={<MessageCircle />}
+      <Button social actionDomain="general" className="community-rail__section-action" size="small" variant="primary" leadingIcon={<MessageCircle />}
         onClick={onMessenger}>View in Messenger</Button>
     </SidebarSection>}
-    <SidebarSection variant="card" title="Online friends" icon={<Users />}
-      aside={live && onlineFriends.length > 0 && <Badge dot>{onlineFriends.length} online</Badge>}>
-        {!live ? <p>Live status is unavailable.</p> : <>
+    <SidebarSection title="Online friends" icon={<Users />}
+      aside={live && onlineFriends.length > 0 && <Badge variant="default" dot>{onlineFriends.length} online</Badge>}>
+        {loading ? <p role="status">Loading online friends…</p> : !live ? <p>Live status is unavailable.</p> : <>
           {!onlineFriends.length && <p>No mutual friends online right now.</p>}
           {onlineFriends.length > 0 && <ul>{onlineFriends.slice(0, 5).map((friend) => <li key={friend.id}>
-            <ArtistCard variant="card" name={friend.displayName} username={friend.username} avatarUrl={friend.avatarUrl}
+            <ArtistCard variant="compact" name={friend.displayName} username={friend.username} avatarUrl={friend.avatarUrl}
               aListApproved={friend.aListApproved} onOpenProfile={onProfile}
-              action={<Button actionDomain="general" size="small" variant="primary" leadingIcon={<MessageCircle />} aria-label={`Message ${friend.displayName}`}
+              action={<Button social actionDomain="general" size="small" variant="primary" leadingIcon={<MessageCircle />} aria-label={`Message ${friend.displayName}`}
                 title={`Message ${friend.displayName}`}
                 onClick={() => onMessage(friend.id)}>Message</Button>} />
           </li>)}</ul>}
@@ -194,21 +195,20 @@ export function CommunityRail({ variant = "sidebar", ownerId, username, rail, co
         onChange={(event) => { const visible = event.currentTarget.checked; void presence.run(async () => {
           setPendingVisibility(visible);
           try {
-            await railRequest("/presence", "PATCH", { visible });
-            await rail.refresh();
+            await changeOnlineVisibility(visible, rail.refresh);
           } finally {
             setPendingVisibility(undefined);
           }
         }); }} /> Show me online to mutual friends</label>}
       {presence.error && <p role="alert">{presence.error}</p>}
     </SidebarSection>
-    <SidebarSection variant="card" title="Suggested friends" icon={<UserPlus />}>
+    <SidebarSection title="Suggested friends" icon={<UserPlus />}>
       {suggested.length ? <ul>{suggested.map((person) => <SuggestedMember key={person.id} person={person} onAdd={onAdd} onProfile={onProfile} />)}</ul>
         : <p>No suggestions right now.</p>}
-      <Button className="community-rail__section-action" size="small" variant="secondary" leadingIcon={<Users />}
+      <Button social className="community-rail__section-action" size="small" variant="secondary" leadingIcon={<Users />}
         onClick={onFriends}>Find friends</Button>
     </SidebarSection>
-    <SidebarSection variant="card" title="Grow your circle" icon={<UserPlus />}>
+    <SidebarSection title="Grow your circle" icon={<UserPlus />}>
       <InviteCard variant="embedded" title="Bring your people together" actionVariant="primary"
         onInvite={() => setInviteOpen(true)} description="Share a reusable signup link, valid for seven days." />
     </SidebarSection>
@@ -217,10 +217,10 @@ export function CommunityRail({ variant = "sidebar", ownerId, username, rail, co
       className="community-rail__music">
       {musicTabs.map((tab, index) => <div key={tab.id} id={tab.panelId} role="tabpanel" aria-labelledby={tab.id}
         className="community-rail__music-panel" hidden={musicTab !== tab.id}>
-          {musicTab === tab.id && <SidebarSection variant="card" title={tab.label}
+          {musicTab === tab.id && <SidebarSection title={tab.label}
             icon={index === 0 ? <Headphones /> : <Disc3 />}
             description={index === 0 ? "Pick up where you left off." : "New music from mutual friends."}>
-        {index === 0 ? <>
+        {loading ? <p role="status">Loading music…</p> : index === 0 ? <>
           {recent.length ? <ul>{recent.map(({ dub, pack }) => <li key={`${dub.id}:${pack?.id ?? ""}`}>{renderPlayer(dub, pack)}</li>)}</ul>
             : <p>{data ? "Tracks you play will appear here." : "Listening history is unavailable."}</p>}
           {Boolean(data?.history.entries.length) && <Button className="community-rail__section-action" size="small" variant="tertiary"

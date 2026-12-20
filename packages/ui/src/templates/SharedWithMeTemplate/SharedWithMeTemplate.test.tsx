@@ -18,34 +18,33 @@ describe("SharedWithMeTemplate", () => {
     render(<SharedWithMeTemplate mediaKind="stems-presets" dubs={[]} onUploadStems={vi.fn()}
       onPlay={vi.fn()} onDownload={vi.fn()} onPlayPack={vi.fn()} onOpenPack={vi.fn()} />);
     const upload = screen.getByRole("button", { name: "Upload stems/presets" });
-    expect(upload).toHaveAttribute("data-action-domain", "stems-presets");
+    expect(upload).toHaveAttribute("data-action-domain", "general");
     expect(upload).toHaveClass("button--primary");
   });
 
-  it("keeps mobile Stems search and icon upload available on both tabs and filters owned bundles", () => {
+  it("keeps mobile Stems search and icon upload available on the shared page and filters received bundles", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     const onUpload = vi.fn();
     const pack: DubPack = { id: "owned", title: "Night stems", description: "", kind: "stems-presets", status: "published",
       distribution: "private", aListPublic: false, licence: "", ownerUsername: "amber", ownerDisplayName: "Amber",
       items: [{ dub }], totalBytes: 0, createdAt: dub.uploadedAt, updatedAt: dub.uploadedAt };
-    render(<SharedWithMeTemplate mediaKind="stems-presets" dubs={[]} ownedBundles={[pack, { ...pack, id: "other", title: "Day stems" }]}
+    render(<SharedWithMeTemplate mediaKind="stems-presets" dubs={[]} packs={[pack, { ...pack, id: "other", title: "Day stems" }]}
       onUploadStems={onUpload} onPlay={vi.fn()} onDownload={vi.fn()} onPlayPack={vi.fn()} onOpenPack={vi.fn()} />);
     const upload = screen.getByRole("button", { name: "Upload stems/presets" });
-    expect(upload).toHaveAttribute("data-action-domain", "stems-presets");
+    expect(upload).toHaveAttribute("data-action-domain", "general");
     expect(upload.textContent).toBe("");
     fireEvent.click(upload);
     expect(onUpload).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Search and filters" })).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(screen.getByRole("tab", { name: "Your Bundles" }));
-    const panel = within(screen.getByRole("tabpanel", { name: "Your Bundles" }));
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    const panel = within(document.body);
     expect(panel.getAllByRole("article")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Search and filters" }));
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Night" } });
     expect(panel.getAllByRole("article")).toHaveLength(1);
     expect(panel.getByRole("article", { name: "Stems/Presets Bundle: Night stems" })).toBeVisible();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "missing" } });
-    expect(panel.getByText("No bundles match your filters")).toBeVisible();
-    fireEvent.click(screen.getByRole("tab", { name: "Shared With You" }));
+    expect(panel.getByText("No shared bundles match your filters")).toBeVisible();
     expect(screen.getByRole("button", { name: /Search and filters/ })).toBeVisible();
     expect(screen.getByRole("button", { name: "Upload stems/presets" })).toBeVisible();
   });
@@ -77,16 +76,16 @@ describe("SharedWithMeTemplate", () => {
     const { container } = render(<SharedWithMeTemplate dubs={[dub]} packs={[{ ...pack, kind }]} mediaKind={kind}
       currentUsername="receiver" onPlay={vi.fn()} onDownload={vi.fn()} onPlayPack={onPlayPack} onOpenPack={onOpenPack} onSharePack={vi.fn()} />);
     const label = kind === "vocal" ? "Vocal" : kind === "stems-presets" ? "Stems/Presets" : "Dub";
-    expect(screen.getByRole("article", { name: `${label} Pack: Shared release` })).toBeVisible();
+    expect(screen.getByRole("article", { name: `${label} ${kind === "stems-presets" ? "Bundle" : "Pack"}: Shared release` })).toBeVisible();
     expect(container.querySelectorAll("article.dub-card")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Share pack" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Play", exact: true }));
     expect(onPlayPack).toHaveBeenCalledWith([dub], "received");
-    fireEvent.click(screen.getByRole("button", { name: "Open pack" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Open (pack|bundle): .+$/ }));
     expect(onOpenPack).toHaveBeenCalledWith(expect.objectContaining({ id: "received" }));
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Shared release" } });
-    expect(screen.getByRole("article", { name: `${label} Pack: Shared release` })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Hide playlist" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("article", { name: `${label} ${kind === "stems-presets" ? "Bundle" : "Pack"}: Shared release` })).toBeVisible();
+    expect(screen.getByRole("button", { name: kind === "stems-presets" ? "Hide Bundle" : "Hide playlist" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("article", { name: "Secret track" })).toBeVisible();
   });
 

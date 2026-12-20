@@ -1,3 +1,5 @@
+import { LikeContext } from "@craft/ui";
+import { setReleaseLike } from "../services/packs";
 import { useEffect, useState } from "react";
 import { Button, type Dub } from "@craft/ui";
 import { PackView } from "./PackView";
@@ -28,7 +30,11 @@ export function SharedPackPage({ packId }: { packId: string }) {
     document.title = result ? `${result.pack.title} | cre8` : "Shared pack | cre8";
     return () => { document.title = previous; };
   }, [result]);
-  return <main className="shared-dub-page">
+  return <LikeContext.Provider value={async (...args) => {
+    if (!result?.authenticated) { signInForPack(packId); return; }
+    await setReleaseLike(...args);
+    setResult(await packRequest(`/api/public/packs/${encodeURIComponent(packId)}`));
+  }}><main className="shared-dub-page">
     <header className="shared-dub-page__brand"><a href="/"><img src="/cre8-main-logo.png" alt="cre8" /></a><span>Shared pack</span></header>
     <section className="shared-dub-page__card">
       {loading ? <p role="status">Loading pack...</p> : error ? <><h1>Pack unavailable</h1><p role="alert">{error}</p>
@@ -46,5 +52,5 @@ export function SharedPackPage({ packId }: { packId: string }) {
         onRefresh={async () => { setResult(await packRequest(`/api/public/packs/${encodeURIComponent(packId)}`)); }} />}
       {actionError && <p role="alert">{actionError}</p>}
     </section>
-  </main>;
+  </main></LikeContext.Provider>;
 }

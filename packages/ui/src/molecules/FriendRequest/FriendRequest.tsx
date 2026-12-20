@@ -24,7 +24,7 @@ export function FriendRequest({
     <div className={["friend-request", className].filter(Boolean).join(" ")}>
       <MemberIdentity detail={detail} name={name} src={src} />
       <div className="friend-request__actions">
-        <Button leadingIcon={<Check />} onClick={onAccept} size="small">
+        <Button social leadingIcon={<Check />} onClick={onAccept} size="small">
           Accept
         </Button>
         <Button onClick={onIgnore} size="small" variant="tertiary">

@@ -76,7 +76,7 @@ export function AListApplication({ application, artistName, approved, onSubmit }
         {application.status === "pending" && <p>Your application is awaiting review.</p>}
       </section>}
       {!application && approved && <section className="alist-application__status" aria-label="Application status"><strong>Status: Approved</strong><p>Your account already has A-List access.</p></section>}
-      {canSubmit && <form className="alist-application__form" onSubmit={(event) => void submit(event)}>
+      {canSubmit && <form className="alist-application__form form-controls" onSubmit={(event) => void submit(event)}>
         <ApplicationSection number="01" title="Artist identity" description="Start with the name and roles that represent you.">
           <label>Artist name<input required autoComplete="nickname" maxLength={100} value={fields.artistName} onChange={(event) => setFields({ ...fields, artistName: event.target.value })} /></label>
           <fieldset aria-describedby={error ? roleErrorId : undefined}><legend>Roles (select all that apply)</legend>

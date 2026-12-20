@@ -7,6 +7,8 @@ import "./ActionMenu.css";
 
 export interface ActionMenuProps {
   activeMediaKind?: MediaKind;
+  iconOnly?: boolean;
+  social?: boolean;
   actionDomain?: ActionDomain;
   label: string;
   icon: ReactNode;
@@ -15,7 +17,7 @@ export interface ActionMenuProps {
   onSelect: (id: string, trigger: HTMLButtonElement) => void;
 }
 
-export function ActionMenu({ activeMediaKind, actionDomain, label, icon, disabled = false, items, onSelect }: ActionMenuProps) {
+export function ActionMenu({ iconOnly = false, social, activeMediaKind, actionDomain, label, icon, disabled = false, items, onSelect }: ActionMenuProps) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -68,12 +70,12 @@ export function ActionMenu({ activeMediaKind, actionDomain, label, icon, disable
   }, [open]);
 
   return <div className="action-menu">
-    <Button actionDomain={actionDomain} ref={trigger} aria-label={label} aria-haspopup="menu" aria-expanded={open}
+    <Button social={social} title={iconOnly ? label : undefined} actionDomain={actionDomain} ref={trigger} aria-label={label} aria-haspopup="menu" aria-expanded={open}
       className={activeMediaKind ? `action-menu__active-media media-kind--${activeMediaKind}` : undefined}
-      aria-controls={open ? id : undefined} disabled={disabled} leadingIcon={icon} hideLabelOnMobile size="small" variant={actionDomain ? "primary" : "secondary"}
+      aria-controls={open ? id : undefined} disabled={disabled} leadingIcon={icon} hideLabelOnMobile size="small" variant={actionDomain && !iconOnly ? "primary" : "secondary"}
       onClick={() => open ? setOpen(false) : show()} onKeyDown={(event) => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); show(event.key === "ArrowUp"); }
-      }}>{label}</Button>
+      }}>{!iconOnly && label}</Button>
     {open && !disabled && createPortal(<div id={id} role="menu" aria-label={`${label} options`} className="action-menu__popover" style={position}
       data-window-system={trigger.current?.closest("[data-window-system]") ? "" : undefined}
       ref={(node) => { menu.current = node; if (node) setMenuRef(node); }} onKeyDown={onKeyDown}

@@ -149,6 +149,10 @@
   opacity: 1;
 }
 
+.notification-center__item--info:has(.notification-center__open) .notification-center__dot {
+  background: var(--action-primary-pressed);
+}
+
 .notification-center__item--error .notification-center__dot {
   background: var(--color-danger, #ff7777);
 }

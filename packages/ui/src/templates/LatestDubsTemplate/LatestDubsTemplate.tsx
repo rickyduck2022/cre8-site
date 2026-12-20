@@ -249,13 +249,13 @@ export function LatestDubsTemplate({
   const uploadActions = onUpload || onUploadPack ? (
     <span className="latest-dubs-template__uploads">
       {onUpload && (
-        <Button actionDomain={mediaKind === "vocal" ? "vocal" : "dub"} className="latest-dubs-template__upload"
+        <Button actionDomain="general" className="latest-dubs-template__upload"
           leadingIcon={<Upload aria-hidden="true" />} onClick={onUpload}>
           {mediaKind === "vocal" ? "Upload vocals" : "Upload a dub"}
         </Button>
       )}
       {onUploadPack && (
-        <Button actionDomain={mediaKind === "vocal" ? "vocal" : "dub"} className="latest-dubs-template__upload"
+        <Button actionDomain="general" className="latest-dubs-template__upload"
           leadingIcon={<Folder aria-hidden="true" />} onClick={onUploadPack}>
           Add pack
         </Button>

@@ -147,7 +147,7 @@ label.radio-card[data-action-domain]:has(> input:checked) .radio-card__content s
 }
 
 /* Keep social actions distinct from media actions in both themes. */
-.button[data-social="true"] {
-  --social-surface: color-mix(in srgb, var(--action-primary) 9%, var(--surface-raised));
-  --social-label: color-mix(in srgb, var(--action-primary) 42%, var(--text-primary));
+:root {
+  --social-surface: color-mix(in srgb, var(--action-primary-pressed) 12%, var(--surface-raised));
+  --social-label: color-mix(in srgb, var(--action-primary-pressed) 42%, var(--text-primary));
 }

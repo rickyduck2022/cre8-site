@@ -1,3 +1,4 @@
+import { uploadFile } from "../../../apps/web/src/services/uploadFile";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCommunity } from "../../../apps/web/src/hooks/useCommunity";
@@ -171,4 +172,22 @@ describe("community connection recovery", () => {
     expect(result.current.state.member).toBeNull();
     expect(result.current.state.groupConversations).toEqual([]);
   });
+});
+
+it.each([false, true])("saves edits outside the upload manager (replacement=%s)", async (replacement) => {
+  vi.mocked(uploadFile).mockClear();
+  const fetch = vi.fn(async (url: string) => new Response(JSON.stringify(url === "/api/dubs/one" ? { id: "one", title: "Revised" } : snapshot)));
+  vi.stubGlobal("fetch", fetch);
+  const { result } = renderHook(() => useCommunity());
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  const before = result.current.uploadResults;
+  await act(async () => {
+    const saved = await result.current.updateDub("one", { title: "Revised", artistId: "artist", message: "", tags: [],
+      audioFile: replacement ? new File(["take"], "new.wav") : undefined });
+    expect(saved?.title).toBe("Revised");
+  });
+  expect(uploadFile).toHaveBeenCalledTimes(replacement ? 1 : 0);
+  expect(fetch).toHaveBeenCalledWith("/api/dubs/one", expect.objectContaining({ method: "PATCH" }));
+  expect(result.current.uploadResults).toEqual(before);
+  expect(result.current.uploadProgress).toBeNull();
 });

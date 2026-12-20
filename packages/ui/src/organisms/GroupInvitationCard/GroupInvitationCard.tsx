@@ -17,7 +17,7 @@ export function GroupInvitationCard({ invite, onRespond, compact = false }: Grou
     <div className="group-invitation-card__identity"><strong>{invite.name}</strong><p>Invited by {invite.inviter}</p></div>
     {!compact && <p>Accept to join and read the conversation history. Joining does not unlock other private media.</p>}
     <div className="group-invitation-card__actions">
-      <Button size="small" loading={submission.pending} disabled={submission.pending || !onRespond} aria-label={`Accept invitation to ${invite.name}`}
+      <Button social size="small" loading={submission.pending} disabled={submission.pending || !onRespond} aria-label={`Accept invitation to ${invite.name}`}
         onClick={() => void submission.run(() => onRespond?.(invite, true) ?? false)}>Accept</Button>
       <Button size="small" variant="tertiary" disabled={submission.pending || !onRespond} aria-label={`Decline invitation to ${invite.name}`}
         onClick={() => void submission.run(() => onRespond?.(invite, false) ?? false)}>Decline</Button>
