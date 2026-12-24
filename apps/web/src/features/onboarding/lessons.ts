@@ -30,6 +30,7 @@ const workspaceSave = [
 const upload = ['.app-header__actions [aria-label="+ Upload"]', ".upload-picker"];
 const packEditor = ['.owned-media__actions > button:last-child',
   '.pack-editor :is(input, select, textarea, .pack-editor__footer button):not([aria-label^="Remove"])',
+  '.editor-page > .modal__footer .pack-editor__footer button',
   '.pack-editor > button:not([aria-label^="Remove"])', '.pack-editor .pack-item-editor button'];
 const fileForm = ['.dub-upload-form :is(input, select, textarea, button[type="submit"], button[aria-pressed])',
   '.feature-window:has(.dub-upload-form) .modal__footer button[type="submit"]',

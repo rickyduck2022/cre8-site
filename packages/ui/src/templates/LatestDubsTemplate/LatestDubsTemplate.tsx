@@ -171,7 +171,7 @@ export function LatestDubsTemplate({
   const owned = Boolean(ownedCollection);
   const defaultDistributions = owned ? ownedAudiences : undefined;
   const showPriority = prioritizeAList && dubs.some((dub) => dub.distribution === "alist");
-  const noun = mediaKind === "vocal" ? "vocals" : mediaKind === "stems-presets" ? "stems-presets-vault" : "dubs";
+  const noun = mediaKind === "vocal" ? "vocals" : mediaKind === "stems-presets" ? "Stems/Presets" : "dubs";
 
   const visibleDubs = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();

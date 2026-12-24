@@ -44,13 +44,12 @@ the whole card to navigation. Keep Share and Download adjacent, followed by
 the owner's icon menu. File likes and downloads are distinct from ZIP totals.
 
 Upload page titles show the action and media type, such as Add Dub or Send Vocal.
-The upload picker groups each single and pack using the primary media colour. Add and Edit share the page editor. Leaving an editor page closes it. **+ Upload** opens a fresh picker. Guided tutorial transitions keep their own editor lifecycle. Footer actions and Escape
+The upload picker groups each single and pack using the primary media colour. Add and Edit share the page editor. Leaving an editor page closes it. **+ Upload** opens a fresh picker. Guided tutorial transitions keep their own editor lifecycle. Cancel is the pack editor’s only footer exit. Footer actions and Escape
 retain their submission and discard guards. Metadata saves use PATCH only. Explicit replacement files transfer during save without opening the upload manager. File drags outside local drop targets show a full-page prompt.
 
-On Add pages, single-file, pack and Stems/Presets actions stick to the bottom
-of the editor scroll area. Keep the final fields and validation messages
-reachable above the action bar. The square action bar spans the editor column.
-The global player retains its own space. Upload results scroll inside the
+On Add and Edit pages only the form scrolls below the fixed heading. The
+square action bar occupies a separate row across the editor column. Submit
+buttons target the form by ID. The global player retains its own space. Upload results scroll inside the
 activity panel. Close collapses the panel and the Activity bar can then be
 dismissed without clearing results or cancelling transfers. A new upload
 shows the panel again. The collection header keeps its opaque canvas through
@@ -58,10 +57,19 @@ the mobile breakpoint. The active editor excludes the player tab overlap from
 its scroll area and uses the shell's measured player and navigation clearance.
 Keep the accepted audio File in DubUploadForm state across the switch to the
 Ready row. Replace changes the file, Remove clears it and failed submissions retain it.
-Single uploads and the pack editor place the artwork picker immediately above
-the release summary, including when the sidebar stacks below the main fields.
-Release summaries use a media marker and divided rows. Reuse the editor's
-preview URL, then saved artwork and, for packs, first-file artwork.
+Single uploads use the first available artist for new tracks and retain the
+saved artist ID when editing. Per-file artist selection remains in packs.
+Group tags and tempo with track details. Keep delivery and download controls
+together in Sharing, and keep pack audience selection before the file queue.
+The shared ReleaseReview uses the editor's draft state. ReleaseRailProvider
+connects the active page to the sidebar without copying files into app state.
+The Release tab opens alongside Social and Music on desktop. Without a sidebar,
+Review in the fixed heading opens the same panel. Back and Escape return to
+the mounted form. Keep jump targets scoped to the editor form. Save, upload,
+permission checks and publication validation remain in their original owners.
+Floating windows and standalone forms keep their inline artwork and summary.
+Use the selected artwork preview, then saved artwork, then first-file artwork
+for packs. Store the file in editor state across changes of review surface.
 
 Media collections default to one newest-first list of packs and standalone
 singles, without All / Singles / Packs or media-type view tabs. The
@@ -298,3 +306,15 @@ checklist; do not report the story as cross-browser verified on automated
 tests alone.
 
 Member profiles use the existing friend action alongside Message. Own profiles retain Edit profile. Added and mutual Friends states prevent duplicate requests.
+
+### Collection context and upload choices
+
+All Uploads filters the unified search results by saved pack status before pagination. Standalone files count as published. Shared collections filter by download permission or playback in the current app session. Received message context uses loaded, incoming, non-retracted messages only. Replies open the original conversation. Missing context does not imply the uploader sent the message.
+
+CollectionTools uses the ReleaseRailProvider mount point for selection details alongside Social and Music. Editor review takes precedence. Without a desktop host, the same content opens in a Modal from each release. UploadPicker groups the five existing routes by media and links to saved drafts.
+
+In All Uploads and Shared with you, the compact row opens contextual details from its artwork, title or status. More actions expands the original card in place, including playback, sharing, statistics and access controls where applicable.
+
+Shared search includes the latest available incoming sender name and keeps all file filters active. Shared dates come from messages only. Draft checklists reflect saved titles, files and required vocal licences. Publishing validation remains in the editor and API.
+
+On mobile, All Uploads keeps the heading and search pinned. Creation actions scroll with the results so a short viewport can accommodate the expanded player.

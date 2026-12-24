@@ -1,5 +1,7 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { ReviewPageContext } from "../../molecules/ReleaseReview/ReleaseReview";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { ScrollViewport } from "../../atoms/ScrollViewport/ScrollViewport";
 import { Button } from "../../atoms/Button/Button";
 import { ModalFooterOutlet } from "../../molecules/ModalFooter/ModalFooter";
 import { cn } from "../../utils/cn";
@@ -66,6 +68,16 @@ function EditorPage({ title, children, className, onBack, onClose, closeDisabled
   const titleId = useId();
   const mode = useAppMode();
   const heading = useRef<HTMLHeadingElement>(null);
+  const [header, setHeader] = useState<HTMLDivElement | null>(null);
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const scroll = useRef<HTMLDivElement>(null);
+  const formTop = useRef(0);
+  const toggleReview = useCallback((next: boolean) => {
+    if (next) formTop.current = scroll.current?.scrollTop ?? 0;
+    setOpen(next);
+    requestAnimationFrame(() => { if (scroll.current) scroll.current.scrollTop = next ? 0 : formTop.current; });
+  }, []);
   useEffect(() => {
     const source = document.activeElement;
     heading.current?.focus();
@@ -77,14 +89,25 @@ function EditorPage({ title, children, className, onBack, onClose, closeDisabled
     onKeyDown={(event) => {
       if (event.key !== "Escape" || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
       event.stopPropagation();
+      if (open) { toggleReview(false); header?.querySelector("button")?.focus(); return; }
       if (!closeDisabled) onClose();
     }}>
     <header className="editor-page__heading">
       <h1 id={titleId} tabIndex={-1} ref={heading}>{title}</h1>
+      <div ref={setHeader} className="editor-page__review-toggle" />
       {!hidePageActions && onBack && <Button aria-label="Back" disabled={closeDisabled} onClick={onBack} size="small" variant="tertiary">Back</Button>}
       {!hidePageActions && <Button aria-label={mode === "explorer" && title !== "Upload Stems/Presets" ? `Close ${title}` : "Close"} disabled={closeDisabled} onClick={onClose} size="small" variant="tertiary">Close</Button>}
     </header>
-    <ModalFooterOutlet>{children}</ModalFooterOutlet>
+    <ModalFooterOutlet>
+      <ScrollViewport ref={scroll} className="editor-page__scroll" role="region" aria-labelledby={titleId} tabIndex={0}>
+        <div className="editor-page__content" hidden={open} onInvalidCapture={() => setOpen(false)}>
+          <ReviewPageContext.Provider value={{ header, panel, open, setOpen: toggleReview }}>
+            {children}
+          </ReviewPageContext.Provider>
+        </div>
+        <div className="editor-page__review" ref={setPanel} hidden={!open} />
+      </ScrollViewport>
+    </ModalFooterOutlet>
   </dialog>;
 }
 

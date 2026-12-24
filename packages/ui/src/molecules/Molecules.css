@@ -128,11 +128,11 @@
 .dub-upload-form__row {
   display: grid;
   gap: 0.75rem;
-  grid-template-columns: minmax(0, 1fr) minmax(6rem, 0.45fr);
+  grid-template-columns: minmax(0, 1fr) minmax(6rem, 0.28fr);
 }
 
 .dub-upload-form__field--bpm {
-  align-self: center;
+  align-self: start;
 }
 
 .dub-upload-form__field--bpm input {
@@ -1172,42 +1172,82 @@
 
 /* Single-upload creation workspace: audio-first, details, sharing and artwork
    sections in the main column with a release summary aside. */
-.dub-upload-form__workspace {
+.dub-upload-form, .pack-fields:has(> .pack-editor__workspace) {
+  container-type: inline-size;
+}
+.dub-upload-form__workspace,
+.pack-editor__workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem);
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr) clamp(16rem, 31%, 19rem);
+  gap: var(--spacing-6);
   align-items: start;
+  min-width: 0;
 }
-.dub-upload-form__main { display: grid; gap: 1.25rem; min-width: 0; align-content: start; }
-.dub-upload-form__section {
+.dub-upload-form__main, .pack-editor__main, .release-sidebar {
+  display: grid;
+  gap: var(--spacing-4);
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+}
+.dub-upload-form__aside, .pack-editor__aside {
+  position: sticky;
+  top: var(--spacing-4);
+  min-width: 0;
+}
+.dub-upload-form__section, .release-panel, .release-artwork, .release-summary {
   background: var(--surface-raised);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   display: grid;
-  gap: 1rem;
-  padding: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--spacing-4);
+  padding: clamp(var(--spacing-3), 2.4cqi, var(--spacing-6));
+  overflow-wrap: anywhere;
 }
-.dub-upload-form__section > h2 { font-size: var(--type-size-body); margin: 0; }
-.dub-upload-form__main .dropzone { padding: 1.75rem 1.25rem; }
-.dub-upload-form__aside { position: sticky; top: 1rem; min-width: 0; }
-.release-summary {
-  background: var(--surface-raised);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-.release-summary h2 {
+:is(.dub-upload-form__section, .release-panel, .release-artwork, .release-summary) > h2,
+.release-panel > .pack-toolbar h2 {
   align-items: center;
-  background: color-mix(in srgb, var(--media-accent) 12%, var(--surface-raised));
-  box-shadow: inset 3px 0 var(--media-accent);
   display: flex;
-  font-size: var(--type-size-body);
-  gap: var(--spacing-3);
-  justify-content: space-between;
+  gap: var(--spacing-2);
+  font-size: var(--type-size-section);
+  font-weight: var(--type-weight-strong);
+  line-height: var(--type-leading-tight);
   margin: 0;
-  padding: var(--spacing-4);
 }
-.release-summary img { width: 4rem; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-sm); }
+:is(.dub-upload-form__section, .release-panel) h2 > svg {
+  color: var(--media-accent);
+  flex: none;
+}
+:is(.dub-upload-form__section, .release-panel) > p {
+  color: var(--text-secondary);
+  font-size: var(--type-size-compact);
+  margin: 0;
+}
+:is(.dub-upload-form__section, .release-panel) :is(input[type="text"], input:not([type]), input[type="number"], textarea, select) {
+  background-color: var(--surface-control);
+}
+.dub-upload-form__row {
+  border-top: 1px solid var(--border-default);
+  padding-top: var(--spacing-4);
+}
+.release-artwork__cover {
+  width: min(100%, 16rem);
+  aspect-ratio: 1;
+  object-fit: cover;
+  justify-self: center;
+  border-radius: var(--radius-md);
+}
+.release-summary h2::before {
+  content: "";
+  width: var(--spacing-1);
+  height: 1em;
+  background: var(--media-accent);
+  border-radius: var(--radius-full);
+  flex: none;
+}
+.release-summary img { margin-left: auto; width: 2rem; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-sm); }
 .release-summary dl { margin: 0; }
 .release-summary dl > div {
   border-top: 1px solid var(--border-default);
@@ -1215,34 +1255,79 @@
   font-size: var(--type-size-compact);
   gap: var(--spacing-3);
   justify-content: space-between;
-  padding: var(--spacing-3) var(--spacing-4);
+  padding-block: var(--spacing-3);
 }
+.release-summary dl > div:last-child { padding-bottom: 0; }
 .release-summary dt { color: var(--text-secondary); flex: none; }
 .release-summary dd { margin: 0; overflow-wrap: anywhere; text-align: right; }
 .dub-upload-form__filerow {
   align-items: center;
-  background: var(--surface-raised);
+  background: var(--surface-canvas);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   display: grid;
-  gap: 0.35rem 0.75rem;
-  padding: 0.75rem 1rem;
+  gap: var(--spacing-2) var(--spacing-3);
+  padding: var(--spacing-3) var(--spacing-4);
+}
+@container (min-width: 40rem) {
+  .dub-upload-form__filerow { grid-template-columns: minmax(0, 1fr) auto; }
+  .dub-upload-form__filerow-actions { grid-column: 1 / -1; }
 }
 .dub-upload-form__filename { font-weight: 600; min-width: 0; }
 .dub-upload-form__filerow > small { color: var(--text-secondary); font-size: var(--type-size-compact); }
 .dub-upload-form__filerow-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.release-sidebar { display: grid; gap: var(--spacing-4); grid-template-columns: minmax(0, 1fr); }
-.release-artwork { display: grid; gap: var(--spacing-2); grid-template-columns: minmax(0, 1fr); }
-.release-artwork > h2 { font-size: var(--type-size-body); margin: 0; }
 .release-artwork > p { font-size: var(--type-size-compact); margin: 0; }
 .release-artwork > h2 > small, .dub-upload-form__section > h2 > small {
   color: var(--text-secondary);
   font-size: var(--type-size-compact);
   font-weight: 400;
 }
-@media (max-width: 900px) {
-  .dub-upload-form__workspace { grid-template-columns: minmax(0, 1fr); }
-  .dub-upload-form__aside { position: static; }
+@container (max-width: 50rem) {
+  .dub-upload-form__workspace, .pack-editor__workspace { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-4); }
+  .dub-upload-form__aside, .pack-editor__aside { position: static; }
+}
+@media (max-width: 800px) {
+  .dub-upload-form__workspace, .pack-editor__workspace { grid-template-columns: minmax(0, 1fr); }
+  .dub-upload-form__aside, .pack-editor__aside { position: static; }
+}
+@container (max-width: 36rem) {
+  .dub-upload-form__row, .release-panel .pack-field-grid { grid-template-columns: minmax(0, 1fr); }
+  .dub-upload-form__field--bpm { max-width: 9rem; }
+}
+@media (pointer: coarse) {
+  .dub-upload-form__row .tag-selector button, .release-panel .button,
+  .dub-upload-form__filerow-actions .button { min-height: 2.75rem; }
+}
+:is(.release-panel, .dub-upload-form__section) .download-preference > label {
+  min-height: 2.75rem;
+}
+:is(.dub-upload-form__main, .pack-editor__main, .release-sidebar) :focus {
+  scroll-margin-block-end: 8rem;
+}
+@media (forced-colors: none) {
+  :is(.release-panel, .dub-upload-form__section) .download-preference input[type="checkbox"] {
+    appearance: none;
+    background: var(--text-secondary);
+    border-radius: var(--radius-full);
+    width: 2.5rem;
+    height: 1.5rem;
+    padding: var(--spacing-1);
+    box-sizing: border-box;
+    cursor: pointer;
+    order: 1;
+    margin-inline-start: auto;
+    flex: none;
+  }
+  :is(.release-panel, .dub-upload-form__section) .download-preference input:checked { background: var(--media-accent); }
+  :is(.release-panel, .dub-upload-form__section) .download-preference input::before {
+    content: "";
+    display: block;
+    height: 1rem;
+    width: 1rem;
+    border-radius: var(--radius-full);
+    background: var(--surface-canvas);
+  }
+  :is(.release-panel, .dub-upload-form__section) .download-preference input:checked::before { margin-inline-start: auto; }
 }
 
 .download-preference { display: grid; gap: .375rem; }

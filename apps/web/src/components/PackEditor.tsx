@@ -1,5 +1,6 @@
-import { DownloadPreference } from "@craft/ui";
-﻿import { useEffect, useRef, useState, type FormEvent } from "react";
+import { AudioLines, ChevronDown, Settings2, Trash, Users } from "@craft/icons";
+import { DownloadPreference, ModalFooter, ReleaseReview, useReleaseArtwork } from "@craft/ui";
+﻿import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button, DragHandle, Dropzone, FileName, NowPlaying, ProgressBar, SearchField, SortableList, TrackArtwork, PrivateDeliveryField, ReleaseAudienceField, AUDIO_ACCEPT, IMAGE_ACCEPT, MAX_ARTWORK_BYTES, MAX_AUDIO_BYTES, privateDeliverySummary, privateDeliveryValid, splitFileName, useReportTutorialActivity, type ArtistOption, type UploadResult, type Buddy, type ConversationRecipient, type Dub, type OnPrivatePublished, type PrivateDeliverySelection } from "@craft/ui";
 import { uploadFile } from "../services/uploadFile";
 import { readAudioDurationSeconds } from "../services/readAudioDuration";
@@ -37,6 +38,7 @@ interface UploadRow extends PackTrackValues {
 export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onCommunityChange, creating = false, onActivity, onBusyChange, onDirtyChange, onEditorHeadingChange, buddies = [], onPrivatePublished, conversation, initialFiles }: Props) {
   const [sessionId] = useState(() => crypto.randomUUID());
   const reportActivity = useReportTutorialActivity();
+  const formId = useId();
   const bundle = Boolean(initial.presets);
   const [pack, setPack] = useState(initial);
   const [details, setDetails] = useState<PackDetails>({
@@ -53,7 +55,7 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
   const [saved, setSaved] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [artwork, setArtwork] = useState<File | null>(null);
-  const [artworkPreview, setArtworkPreview] = useState<string | null>(null);
+  const artworkPreview = useReleaseArtwork(artwork);
   const [editingItem, setEditingItem] = useState<string | null>(null);
   const [itemDirty, setItemDirty] = useState(false);
   const [refreshNeeded, setRefreshNeeded] = useState<Pack | null>(null);
@@ -79,28 +81,15 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
   const cover = artworkPreview || pack.artworkUrl || allDubs.get(selectedIds[0])?.artworkUrl;
   const addedMembers = selectedIds.some((id) => !pack.items.some(({ dub }) => dub.id === id));
   const needsConfirmation = published && pack.distribution === "private" && Boolean(pack.grants?.length) && addedMembers;
-  function previewArtwork(file: File | null) {
-    if (artworkPreview) {
-      try { URL.revokeObjectURL(artworkPreview); } catch { /* non-browser runtimes */ }
-    }
-    if (!file) { setArtworkPreview(null); return; }
-    try { setArtworkPreview(URL.createObjectURL(file)); }
-    catch { setArtworkPreview(null); }
-  }
-  function chooseArtwork(file: File | null) {
-    setArtwork(file);
-    setSaved("");
-    previewArtwork(file);
-  }
-  useEffect(() => () => {
-    if (artworkPreview) {
-      try { URL.revokeObjectURL(artworkPreview); } catch { /* non-browser runtimes */ }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const stagedBytes = rows.reduce((sum, row) => sum + row.file.size, 0);
   const audienceText = conversation ? `Private to ${conversation.name}`
     : details.kind === "stems-presets" ? "Private only" : packAudience(details);
+  function incompatible(id: string) {
+    const dub = allDubs.get(id);
+    const retainedVocal = details.kind === "stems-presets" && pack.kind === "stems-presets"
+      && pack.items.some((item) => item.dub.id === id && item.dub.mediaKind === "vocal" && item.dub.distribution !== "private");
+    return Boolean(dub && !retainedVocal && !canAddDubToPack(details, dub));
+  }
   const matchingDubs = dubs.filter((dub) => `${dub.title} ${dub.artist} ${dub.genre}`.toLowerCase().includes(query.trim().toLowerCase()));
   const detailsChanged = (Object.keys(details) as (keyof PackDetails)[]).some((key) => details[key] !== pack[key]);
   const orderChanged = selectedIds.length !== pack.items.length || selectedIds.some((id, index) => id !== pack.items[index]?.dub.id);
@@ -150,9 +139,7 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
     if (needsConfirmation && !confirmed) throw new Error("Confirm access for existing recipients before adding files.");
     for (const id of nextIds) {
       const dub = allDubs.get(id);
-      const retainedVocal = details.kind === "stems-presets" && pack.kind === "stems-presets"
-        && pack.items.some((item) => item.dub.id === id && item.dub.mediaKind === "vocal" && item.dub.distribution !== "private");
-      if (dub && !retainedVocal && !canAddDubToPack(details, dub)) throw new Error(`"${dub.title}" has an incompatible media type or audience. Dub Packs accept dubs; Stems/Presets bundles accept stems and vocals; Vocal Packs accept only vocals.`);
+      if (dub && incompatible(id)) throw new Error(`"${dub.title}" has an incompatible media type or audience. Dub Packs accept dubs; Stems/Presets bundles accept stems and vocals; Vocal Packs accept only vocals.`);
     }
     let artworkUploadId: string | undefined;
     if (artwork) {
@@ -231,9 +218,10 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
   async function saveWithFiles() {
     await finish(pendingRows.length ? await uploadRows() : await save());
   }
-  async function uploadRows() {
+  async function uploadRows(onlyId?: number) {
+    const queue = pendingRows.filter(row => onlyId === undefined || row.id === onlyId);
     if (!details.title.trim()) throw new Error("Provide a pack title.");
-    for (const row of pendingRows) {
+    for (const row of queue) {
       try {
         packTrackMetadata(row);
         if (row.file.size > 100 * 1024 * 1024) throw new Error("Audio files must be 100 MB or smaller.");
@@ -249,7 +237,7 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
     let updated = await save();
     const ids = updated.items.map(({ dub }) => dub.id);
     let failures = 0;
-    for (const row of rows.filter((item) => item.state === "waiting" || item.state === "failed")) {
+    for (const row of queue) {
       updateRow(row.id, { state: "uploading", error: "" });
       try {
         const metadata = packTrackMetadata(row);
@@ -276,7 +264,7 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
     try { await onCommunityChange(); }
     catch { refreshError = "Files were saved, but the community could not be refreshed. Reload the page to refresh the community."; }
     if (failures) throw new Error(`${failures} file upload${failures === 1 ? "" : "s"} failed. Successful files are saved; retry only failed files.${refreshError ? ` ${refreshError}` : ""}`);
-    setSaved("All files uploaded and saved.");
+    setSaved(onlyId === undefined ? "All files uploaded and saved." : "File uploaded and saved.");
     setEditingItem(null); setItemDirty(false);
     if (refreshError) throw new Error(refreshError);
     reportActivity({ type: "file-uploaded", subjectId: updated.id });
@@ -312,30 +300,52 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
       await finish(updated);
     });
   }
+  const confirmAccess = needsConfirmation || (pendingRows.length > 0 && published && pack.distribution === "private" && Boolean(pack.grants?.length));
+  const reviewFiles = [
+    ...selectedIds.map((id, index) => {
+      const dub = allDubs.get(id);
+      return { label: dub?.title || "Unavailable file", detail: [dub?.artist, dub?.duration, dub?.allowDownloads === false && "Downloads off"].filter(Boolean).join(" · "),
+        target: bundle ? undefined : "saved-" + index };
+    }),
+    ...(pack.presets ?? []).map(file => ({ label: file.name, detail: "Preset ZIP · " + packSize(file.bytes) })),
+    ...pendingRows.map(row => ({
+      label: row.title.trim() || row.file.name, target: "queue-" + row.id, failed: row.state === "failed",
+      detail: row.error || (row.state === "uploading" ? `Uploading · ${row.progress}%` : `Queued · ${packSize(row.file.size)}`),
+    })),
+  ];
   return (
     <section className="pack-editor" aria-label="Pack editor" aria-busy={pending}>
-      <header className="pack-toolbar"><div><h2 ref={heading} tabIndex={-1}>Release details</h2>
-        <p className="pack-muted">{hasChanges ? "Unsaved changes" : published ? "Published release" : "Private draft"} · {packFileCount(details.kind, selectedIds.length)}</p></div>
-      </header>
       {published && <p className="pack-notice">You are editing <strong>{pack.title}</strong>. Saved changes are immediately visible to members who can access this release. Its audience stays unchanged.</p>}
-      <form className="pack-editor__form form-controls" onKeyDown={(event) => { if (!published && event.key === "Enter" && event.target instanceof HTMLInputElement && event.target.type === "text") event.preventDefault(); }} onSubmit={(event) => void publish(event)}>
-        <section className="pack-editor__section">
+      <form id={formId} className="pack-editor__form form-controls" onKeyDown={(event) => { if (!published && event.key === "Enter" && event.target instanceof HTMLInputElement && event.target.type === "text") event.preventDefault(); }} onSubmit={(event) => void publish(event)}>
         <fieldset disabled={pending || Boolean(refreshNeeded)} className="pack-fields">
-          <div className="pack-editor__workspace"><div className="pack-editor__main">
+          <div className={`pack-editor__workspace media-kind--${details.kind}`}><div className="pack-editor__main">
+            <section className="release-panel">
+              <header className="pack-toolbar"><div><h2 ref={heading} tabIndex={-1}><Settings2 size={19} aria-hidden="true" />Release details</h2>
+              <p className="pack-muted">{hasChanges ? "Unsaved changes" : published ? "Published release" : "Private draft"} · {packFileCount(details.kind, selectedIds.length)}</p></div>
+              </header>
             {bundle ? <>
-              <label>Bundle name<input required maxLength={100} value={details.title} onChange={(event) => change("title", event.currentTarget.value)} /></label>
+              <label>Bundle name<input data-review="title" required maxLength={100} value={details.title} onChange={(event) => change("title", event.currentTarget.value)} /></label>
               <label>Usage note (optional)<textarea maxLength={4000} value={details.licence} onChange={(event) => change("licence", event.currentTarget.value)} /></label>
               <DownloadPreference allowed={allowDownloads} onChange={setAllowDownloads} />
-              <h2>Files</h2>
-              <ul>{[...pack.items.map(({ dub }) => dub.title), ...(pack.presets ?? []).map((file) => file.name)].map((name, i) => <li key={i}>{name}</li>)}</ul>
             </> : <>
             <div className="pack-field-grid">
             <label>Pack type<select value={details.kind} disabled={Boolean(conversation)} onChange={(event) => change("kind", event.currentTarget.value === "vocal" ? "vocal" : event.currentTarget.value === "stems-presets" ? "stems-presets" : "dub")}>
               <option value="dub">Dub Pack</option><option value="stems-presets" disabled={stemsPresetsAudienceLocked}>Stems/Presets</option><option value="vocal">Vocal Pack</option></select></label>
-            <label>Pack title<input ref={titleInput} required maxLength={100} aria-invalid={Boolean(error && !details.title.trim()) || undefined} value={details.title} onChange={(event) => change("title", event.currentTarget.value)} /></label>
+            <label>Pack title<input data-review="title" ref={titleInput} required maxLength={100} aria-invalid={Boolean(error && !details.title.trim()) || undefined} value={details.title} onChange={(event) => change("title", event.currentTarget.value)} /></label>
             </div>
             <p className="pack-muted">{details.kind === "dub" ? "Dub Packs accept dubs only." : details.kind === "vocal" ? "Vocal Packs accept vocals only." : "Private bundles accept stems and vocals."}</p>
             <label>Description<textarea maxLength={2000} value={details.description} onChange={(event) => change("description", event.currentTarget.value)} /></label>
+            {details.kind !== "dub" && <label>Usage licence<textarea data-review="licence" ref={licenceInput} aria-label="Usage licence" aria-invalid={Boolean(error && !details.licence.trim())} maxLength={4000} value={details.licence} onChange={(event) => change("licence", event.currentTarget.value)}
+              placeholder="Explain permitted uses, attribution and any restrictions." />
+              <small>Required to publish. Download access alone does not grant reuse rights. Only license content you have permission to distribute.</small></label>}
+            </>}
+            </section>
+            {bundle ? <section className="release-panel">
+              <h2><AudioLines size={19} aria-hidden="true" />Files</h2>
+              <ul>{[...pack.items.map(({ dub }) => dub.title), ...(pack.presets ?? []).map((file) => file.name)].map((name, i) => <li key={i}>{name}</li>)}</ul>
+            </section> : <>
+            <section className="release-panel" data-review="sharing">
+              <h2><Users size={19} aria-hidden="true" />Sharing</h2>
             {conversation ? <PrivateDeliveryField value={delivery} onChange={setDelivery} buddies={buddies} title={details.title} pack conversation={conversation} />
               : details.kind === "stems-presets"
               ? <p className="pack-notice"><strong>Audience: Private only.</strong> Only you and people you explicitly share with can access this pack.</p>
@@ -344,16 +354,15 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
                 <p className="pack-muted">{published ? "The audience is fixed for this published pack." : pack.items.length ? "Remove all saved files before changing the audience." : "Choose the audience before adding files. Existing dubs must match it."} Publishing never broadens a dub's permissions.</p></>}
             {!conversation && !published && details.distribution === "private" && onPrivatePublished && <PrivateDeliveryField value={delivery} onChange={setDelivery}
               buddies={buddies} title={details.title} pack disabled={pending} />}
-            {details.kind !== "dub" && <label>Usage licence<textarea ref={licenceInput} aria-label="Usage licence" aria-invalid={Boolean(error && !details.licence.trim())} maxLength={4000} value={details.licence} onChange={(event) => change("licence", event.currentTarget.value)}
-              placeholder="Explain permitted uses, attribution and any restrictions." />
-              <small>Required to publish. Download access alone does not grant reuse rights. Only license content you have permission to distribute.</small></label>}
             <DownloadPreference allowed={allowDownloads} onChange={setAllowDownloads} />
             {allowDownloads && restrictedTrack && <p className="pack-notice" role="status">A track has downloads off. The full ZIP will be unavailable.</p>}
-            <h2>Add {label}</h2><p className="pack-muted">Up to 50 files · 100 MB per file · 500 MB per pack. Successful uploads are saved individually.</p>
+            </section>
+            <section className="release-panel" data-review="files">
+            <h2><AudioLines size={19} aria-hidden="true" />Add {label}</h2><p className="pack-muted">Up to 50 files · 100 MB per file · 500 MB per pack. Successful uploads are saved individually.</p>
             {pendingRows.length > 0 && !needsConfirmation && published && pack.distribution === "private" && Boolean(pack.grants?.length) && <label className="pack-check">
-              <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.currentTarget.checked)} />
+              <input data-review="confirm" type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.currentTarget.checked)} />
               Grant existing pack recipients access to files added in this session.</label>}
-            {rows.length === 0 ? (
+            {rows.length === 0 && !selectedIds.length ? (
               <Dropzone tone="audio" accent={details.kind}
                 label="Drop audio files to add them"
                 heading="Drop audio files here" touchHeading="Choose audio files"
@@ -365,18 +374,23 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
             ) : (<>
               {rows.map((row) => {
                 const { extension } = splitFileName(row.file.name);
-                return <article className="pack-upload" key={row.id} aria-label={`Upload ${row.file.name}`}>
+                return <article className="pack-upload" data-review={`queue-${row.id}`} key={row.id} aria-label={`Upload ${row.file.name}`}>
                 <FileName name={row.file.name} className="pack-upload__name" />
                 <small className="pack-upload__meta">{extension ? `${extension.slice(1).toUpperCase()} · ` : ""}{packSize(row.file.size)}</small>
                 <span role="status">{row.state === "uploading" ? `Uploading ${row.progress}%` : row.state === "done" ? "Uploaded" : row.state === "failed" ? "Failed" : "Ready to upload"}</span>
                 {row.state === "uploading" && <ProgressBar label={`Uploading ${row.file.name}`} value={row.progress} />}
                 {row.state !== "done" && <>
-                  <PackTrackFields values={row} artists={artists} sample={details.kind !== "dub"} onChange={(patch) => updateRow(row.id, patch)} />
-                  <label className="pack-check"><input type="checkbox" checked={row.allowDownloads !== false}
+                  <details open={rows.length === 1 || row.state === "failed"}>
+                    <summary>File details</summary>
+                    <PackTrackFields values={row} artists={artists} sample={details.kind !== "dub"} onChange={(patch) => updateRow(row.id, patch)} />
+                    <label className="pack-check"><input type="checkbox" checked={row.allowDownloads !== false}
                     onChange={(event) => updateRow(row.id, { allowDownloads: event.currentTarget.checked })} /> Allow track downloads</label>
+                  </details>
                   <Button variant="tertiary" aria-label={`Remove ${row.file.name}`} onClick={() => { if (audioInput.current) audioInput.current.value = ""; uploadIds.current.delete(row.id); setRows((current) => current.filter((item) => item.id !== row.id)); setSaved(""); }}>Remove file</Button>
                 </>}
                 {row.error && <p role="alert">{row.error}</p>}
+                {row.state === "failed" && <Button variant="secondary" size="small" disabled={itemDirty}
+                  aria-label={`Retry ${row.file.name}`} onClick={() => void run(async () => { await uploadRows(row.id); })}>Retry file</Button>}
               </article>; })}
               <Dropzone tone="audio" compact accent={details.kind}
                 label="Drop audio files to add them"
@@ -398,23 +412,25 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
                 <span>{dub.title}<small>{compatible ? dub.artist : "Incompatible media type or audience. Remove this file or choose a compatible pack type."}</small></span></label>;
             })}</div></details>
             {rows.length > 0 && <p role="status" className="pack-muted">{rows.length} {rows.length === 1 ? "file" : "files"} staged - {packSize(stagedBytes)} total.</p>}
-            <h2>{packFileCount(details.kind, selectedIds.length)} · {packAudience(details)}</h2>
+            </section>
+            <section className="release-panel" hidden={!selectedIds.length && (published || details.distribution !== "private" || !onPrivatePublished)}>
+            <h2><AudioLines size={19} aria-hidden="true" />{packFileCount(details.kind, selectedIds.length)} · {packAudience(details)}</h2>
             {!published && details.distribution === "private" && onPrivatePublished && <p role="status">{conversation ? `Publish and send to ${conversation.name}.` : privateDeliverySummary(delivery)}</p>}
-            <p className="pack-muted">Drag tracks or use the arrow keys to reorder. File details apply everywhere the track appears.</p>
+            {selectedIds.length > 0 && <p className="pack-muted">Drag tracks or use the arrow keys to reorder. File details apply everywhere the track appears.</p>}
             <SortableList items={selectedIds} ariaLabel="Pack files in playing order" className="pack-order" disabled={pending}
               getItemLabel={(id) => allDubs.get(id)?.title ?? "Unavailable file"}
               onReorder={(next) => { setSelectedIds(next); setSaved(""); }}
               renderItem={(id, controls) => {
                 const dub = allDubs.get(id);
                 return <>
-                <div className="pack-order__track">
+                <div className="pack-order__track" data-review={`saved-${controls.index}`}>
                   <span className="pack-order__position" aria-hidden="true">{controls.index + 1}</span>
                   <DragHandle label={`Drag to reorder ${dub?.title ?? "unavailable file"}`} {...controls.dragHandleProps} />
                   {dub ? <NowPlaying artist={dub.artist} title={dub.title} artworkContent={<TrackArtwork dub={dub} />} isPlaying={false} /> : <strong>Unavailable file</strong>}
                 </div>
-                <div className="pack-toolbar">
-                  <Button size="small" variant="secondary" disabled={!controls.canMoveUp} aria-label={`Move ${dub?.title} up`} onClick={controls.moveUp}>Move up</Button>
-                  <Button size="small" variant="secondary" disabled={!controls.canMoveDown} aria-label={`Move ${dub?.title} down`} onClick={controls.moveDown}>Move down</Button>
+                <div className="pack-toolbar pack-order__actions">
+                  <Button size="small" variant="secondary" disabled={!controls.canMoveUp} aria-label={`Move ${dub?.title} up`} title="Move up" onClick={controls.moveUp}><ChevronDown className="pack-order__up" aria-hidden="true" size={16} /></Button>
+                  <Button size="small" variant="secondary" disabled={!controls.canMoveDown} aria-label={`Move ${dub?.title} down`} title="Move down" onClick={controls.moveDown}><ChevronDown aria-hidden="true" size={16} /></Button>
                   <Button actionDomain={dub?.mediaKind ?? details.kind} size="small" variant={editingItem === id ? "tertiary" : "primary"} aria-expanded={editingItem === id} aria-label={`Edit details for ${dub?.title ?? "unavailable file"}`} onClick={() => {
                     if (itemDirty && !window.confirm("Discard unsaved file details? Your saved pack files will remain.")) return;
                     setEditingItem(editingItem === id ? null : id); setItemDirty(false);
@@ -422,30 +438,61 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
                   <Button size="small" variant="tertiary" aria-label={`Remove ${dub?.title ?? "unavailable file"} from pack`} onClick={() => {
                     setSelectedIds(selectedIds.filter((item) => item !== id)); setSaved("");
                     if (editingItem === id) { setEditingItem(null); setItemDirty(false); }
-                  }}>Remove from pack</Button>
+                  }} title="Remove from pack"><Trash size={16} aria-hidden="true" /></Button>
                 </div>
                 {editingItem === id && dub && <PackItemEditor dub={dub} artists={artists} packId={pack.id} sample={details.kind !== "dub"} initialKey={pack.items.find((item) => item.dub.id === id)?.key}
                   onSave={(updated) => { setPack(updated); setEditingItem(null); setItemDirty(false); }} onDirty={() => setItemDirty(true)} onError={setError} onCommunityChange={onCommunityChange}
                   onBusyChange={(value) => { busy.current = value; setPending(value); }} />}
                 </>;
               }} />
-            {needsConfirmation && <label className="pack-check"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.currentTarget.checked)} />Grant existing pack recipients access to newly added files. Separate dub grants are unaffected.</label>}
-            <p>Removing a file from this pack does not delete the original upload. Removing private access cannot recall files already downloaded.</p>
+            {needsConfirmation && <label className="pack-check"><input data-review="confirm" type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.currentTarget.checked)} />Grant existing pack recipients access to newly added files. Separate dub grants are unaffected.</label>}
+            {selectedIds.length > 0 && <p>Removing a file from this pack does not delete the original upload. Removing private access cannot recall files already downloaded.</p>}
+            </section>
             </>}
             </div>
-            <aside className="pack-editor__aside release-sidebar">
-              {!bundle && <section className="release-artwork" aria-label="Artwork">
+            <ReleaseReview formId={formId} kind={details.kind} title={details.title}
+              format={bundle ? "Stems/Presets" : packTypeLabel(details.kind)} editing={published} dirty={hasChanges}
+              busy={pending} error={error} fixedAudience={bundle || Boolean(conversation)} audience={audienceText} checkLabel={conversation ? "Before sending" : undefined}
+              delivery={conversation ? "Send in this conversation" : published ? "Audience locked after publishing"
+                : details.distribution === "private" ? privateDeliverySummary(delivery) : undefined}
+              downloads={!allowDownloads ? "Downloads off" : restrictedTrack ? "Individual files only" : "Downloads allowed"}
+              warning={allowDownloads && restrictedTrack ? "A file has downloads off. The full ZIP is unavailable." : undefined}
+              files={reviewFiles}
+              fileInfo={[
+                pack.totalBytes && !orderChanged ? packSize(pack.totalBytes) + " saved" : "",
+                pendingRows.length ? `${pendingRows.length} queued · ${packSize(pendingRows.reduce((sum, row) => sum + row.file.size, 0))}` : "",
+              ].filter(Boolean).join(" · ")}
+              issues={[
+                !details.title.trim() && { label: bundle ? "Name the bundle" : "Enter a pack title", target: "title" },
+                !bundle && details.kind !== "dub" && !details.licence.trim() && { label: "Add a usage licence", target: "licence",
+                  detail: published ? "Describe permitted uses and credit." : "Required to publish. You can still save a draft." },
+                !bundle && !reviewFiles.length && { label: "Add files or choose existing uploads", target: "files" },
+                !published && details.distribution === "private" && !privateDeliveryValid(delivery)
+                  && { label: "Complete private delivery", target: "delivery" },
+                confirmAccess && !confirmed && { label: "Confirm access for existing recipients", target: "confirm" },
+                itemDirty && { label: "Save or close file details", target: "item" },
+                ...selectedIds.map((id, index) => !bundle && incompatible(id) && {
+                  label: allDubs.get(id)?.title || "Check track",
+                  detail: "The file type or audience does not match this pack.", target: "saved-" + index,
+                }),
+                ...pendingRows.map(row => {
+                  try { packTrackMetadata(row); }
+                  catch (failure) { return { label: row.file.name, detail: failure instanceof Error ? failure.message : "Check file details", target: "queue-" + row.id }; }
+                  return row.state === "failed" && { label: "Retry " + row.file.name, target: "queue-" + row.id };
+                }),
+              ]}
+              artwork={!bundle && <section className="release-artwork" aria-label="Artwork">
                 <h2>Artwork <small>Optional</small></h2>
-                <Dropzone tone="audio" compact accent={details.kind}
+                {cover && <img className="release-artwork__cover" src={cover} alt="" />}
+                <Dropzone tone="audio" disabled={pending || Boolean(refreshNeeded)} compact accent={details.kind}
                   label="Drop pack artwork to use it"
-                  browseLabel="Choose artwork"
+                  browseLabel={cover ? "Replace artwork" : "Choose artwork"}
                   accept={IMAGE_ACCEPT.split(",")} maxSizeBytes={MAX_ARTWORK_BYTES} multiple={false}
                   inputLabel="Pack artwork"
-                  onFiles={([file]) => { if (file) chooseArtwork(file); }}
+                  onFiles={([file]) => { if (file) { setArtwork(file); setSaved(""); } }}
                   showError={false} onIssues={(issues) => setError(issues.map((issue) => issue.message).join(" "))} />
-                {pack.artworkUrl && !artwork && <p className="pack-muted">Current artwork will be kept unless you choose a replacement.</p>}
-                <p className="pack-muted">Without custom artwork, the first file's artwork is used.</p>
-              </section>}
+                {!artwork && <p className="pack-muted">{pack.artworkUrl ? "Current artwork kept unless replaced." : "Defaults to the first file’s artwork."}</p>}
+              </section>}>
               <section className={`release-summary media-kind--${details.kind}`} aria-label="Release summary">
                 <h2>Release summary{cover && <img src={cover} alt="Release artwork" />}</h2>
                 <dl>
@@ -458,21 +505,20 @@ export function PackEditor({ pack: initial, dubs, artists, onSaved, onClose, onC
                   {!bundle && <div><dt>Artwork</dt><dd>{artwork ? artwork.name : pack.artworkUrl ? "Current artwork kept" : cover ? "First file" : "Not set"}</dd></div>}
                 </dl>
               </section>
-            </aside>
+            </ReleaseReview>
           </div>
         </fieldset>
-        </section>
         {error && <p role="alert" className="pack-error">{error}</p>}
         {saved && <p role="status">{saved}</p>}
         {refreshNeeded && <Button variant="secondary" disabled={pending} onClick={() => void run(() => finish(refreshNeeded))}>Retry refresh</Button>}
-        <footer className="pack-editor__footer">
+        <ModalFooter className="pack-editor__footer">
           {itemDirty && <p className="pack-muted">Save or close the file details before saving this pack.</p>}
           <Button actionDomain={details.kind} variant="primary" loading={pending}
             disabled={pending || Boolean(refreshNeeded) || (published && !hasChanges) || itemDirty || (published && !bundle && !selectedIds.length && !pendingRows.length) || (needsConfirmation && !confirmed)}
             onClick={() => void run(saveWithFiles)}>Save {published ? "changes" : "draft"}</Button>
           <Button variant="tertiary" disabled={pending} onClick={close}>Cancel</Button>
-          {!published && <Button actionDomain="general" type="submit" disabled={pending || Boolean(refreshNeeded) || (needsConfirmation && !confirmed) || (details.distribution === "private" && !privateDeliveryValid(delivery))} loading={pending}>{conversation ? "Publish and send" : "Publish pack"}</Button>}
-        </footer>
+          {!published && <Button actionDomain="general" form={formId} type="submit" disabled={pending || Boolean(refreshNeeded) || (needsConfirmation && !confirmed) || (details.distribution === "private" && !privateDeliveryValid(delivery))} loading={pending}>{conversation ? "Publish and send" : "Publish pack"}</Button>}
+        </ModalFooter>
       </form>
     </section>
   );
@@ -499,7 +545,7 @@ function PackItemEditor({ dub, artists, packId, sample, initialKey, onSave, onDi
     } catch (failure) { onError(failure instanceof Error ? failure.message : "The file details could not be saved."); }
     finally { busy.current = false; setPending(false); onBusyChange(false); }
   }
-  return <div className="pack-item-editor">
+  return <div className="pack-item-editor" data-review="item">
     <PackTrackFields values={values} artists={artists} sample={sample} editing onChange={(patch) => { setValues((current) => ({ ...current, ...patch })); onDirty(); }} />
     <label className="pack-check"><input type="checkbox" checked={trackDownloads} onChange={(event) => { setTrackDownloads(event.currentTarget.checked); onDirty(); }} /> Allow track downloads</label>
     <Button actionDomain={dub.mediaKind ?? "dub"} disabled={pending} loading={pending} onClick={() => void save()}>Save file details</Button></div>;

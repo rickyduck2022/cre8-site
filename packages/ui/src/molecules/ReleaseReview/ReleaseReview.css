@@ -1,0 +1,107 @@
+.editor-page__review-toggle:empty, .editor-page__scroll > [hidden] { display: none; }
+.editor-page__review-toggle { flex: none; }
+.editor-page__scroll :is(.pack-editor__workspace, .dub-upload-form__workspace) { grid-template-columns: minmax(0, 1fr); }
+.editor-page__review { padding: var(--spacing-4) var(--editor-inset); }
+.release-sidebar { position: sticky; top: var(--spacing-4); }
+@container (max-width: 50rem) { .release-sidebar { position: static; } }
+.release-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-4);
+  color: var(--text-primary);
+  font-size: var(--type-size-compact);
+  overflow-wrap: anywhere;
+  --review-warning: color-mix(in srgb, var(--action-primary) 65%, var(--text-primary));
+}
+.release-review :is(.release-artwork, .release-summary) {
+  padding: 0;
+  border: none;
+  gap: var(--spacing-2);
+  background: transparent;
+}
+.release-review .release-artwork h2 { font-size: var(--type-size-compact); }
+.release-review .release-artwork:has(.release-artwork__cover) {
+  grid-template-columns: minmax(3rem, 28%) minmax(0, 1fr);
+  align-items: center;
+}
+.release-review .release-artwork :is(h2, p) { grid-column: 1 / -1; }
+.release-review .release-artwork__cover { max-width: 6rem; }
+.release-review .dropzone--compact { min-height: 0; }
+.release-review .dropzone--compact .dropzone-audio__panel {
+  grid-template-columns: minmax(0, 1fr);
+  text-align: center;
+  gap: var(--spacing-1);
+  padding: var(--spacing-2);
+}
+.release-review .dropzone-audio__circle { display: none; }
+.release-review .dropzone--compact :is(.dropzone-audio__hint, .dropzone-audio__disabled) {
+  grid-column: 1;
+  font-size: var(--type-size-caption);
+}
+.release-review .dropzone--compact .dropzone-audio__browse {
+  background: transparent;
+  color: var(--text-primary);
+  font-weight: var(--type-weight-medium);
+  padding: 0;
+}
+.release-review .release-artwork p { font-size: var(--type-size-caption); color: var(--text-secondary); }
+@container (max-width: 28rem) {
+  .editor-page__heading:has(.editor-page__review-toggle button) h1 { font-size: var(--type-size-section); }
+  .editor-page__review-toggle .button { min-height: 2.75rem; padding-inline: var(--spacing-2); }
+}
+@media (max-width: 760px) {
+  .editor-page__content .dropzone--compact { min-height: 0; }
+}
+.release-review .release-summary h2 { display: none; }
+.release-review__identity { border-inline-start: var(--spacing-1) solid var(--media-accent); padding-inline-start: var(--spacing-3); display: grid; gap: var(--spacing-1); }
+.release-review__identity strong { font-size: var(--type-size-section); line-height: var(--type-leading-tight); }
+.release-review > section:not(.release-artwork), .release-review > details {
+  border-top: 1px solid var(--border-default);
+  padding-top: var(--spacing-3);
+}
+.release-review h3, .release-review h3 span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-1);
+  font-size: var(--type-size-compact);
+  margin: 0;
+}
+.release-review h3 { margin-bottom: var(--spacing-2); gap: var(--spacing-2); }
+.release-review h3 span { margin-inline-start: auto; }
+.release-review :is(.release-review__identity span, small, p, svg) { color: var(--text-secondary); }
+.release-review .needs-attention { color: var(--review-warning); }
+.release-review .checks-complete { color: color-mix(in srgb, var(--audio-stems-presets-active) 65%, var(--text-primary)); }
+.release-review .release-review__error { color: var(--status-error); }
+.release-review h3 svg { color: var(--media-accent); }
+.release-review .checks-complete svg { color: inherit; }
+.release-review__link, .release-review__issue {
+  display: flex;
+  width: 100%;
+  gap: var(--spacing-2);
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  padding: var(--spacing-2) var(--spacing-1);
+  border-radius: var(--radius-sm);
+  min-height: 2.75rem;
+  box-sizing: border-box;
+}
+.release-review :is(button, summary) { cursor: pointer; text-transform: none; }
+.release-review summary { padding-block: var(--spacing-2); font-weight: var(--type-weight-medium); }
+.release-review :is(button, summary):focus-visible { outline: 2px solid var(--media-accent); outline-offset: 1px; }
+.release-review button:hover { background: var(--surface-control); }
+.release-review :is(.release-review__link, .release-review__issue) > span { flex: 1; min-width: 0; }
+.release-review :is(.release-review__link, .release-review__issue) small { display: block; font-size: var(--type-size-caption); }
+.release-review__issue {
+  background: color-mix(in srgb, var(--action-primary) 8%, var(--surface-raised));
+  border: 1px solid color-mix(in srgb, var(--action-primary) 35%, var(--border-default));
+  padding: var(--spacing-3);
+  margin-bottom: var(--spacing-2);
+}
+.release-review__issue strong { color: var(--review-warning); }
+.release-review__issue small { margin-top: var(--spacing-1); }
+.editor-page__review .release-review { max-width: 34rem; margin: auto; }

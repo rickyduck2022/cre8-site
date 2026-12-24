@@ -165,3 +165,22 @@ it("omits Back on editor pages without an origin", () => {
   expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Close Add Dub" })).toBeVisible();
 });
+
+it("keeps the page heading and actions outside the scrolling form and submits by form ID", () => {
+  const submit = vi.fn();
+  render(<Modal isOpen presentation="page" title="Add pack" onClose={vi.fn()}>
+    <form id="test-pack" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+      <input aria-label="Pack title" />
+      <ModalFooter><button type="submit" form="test-pack">Publish pack</button></ModalFooter>
+    </form>
+  </Modal>);
+  const viewport = screen.getByRole("region", { name: "Add pack" });
+  const action = screen.getByRole("button", { name: "Publish pack" });
+  expect(viewport).toContainElement(screen.getByLabelText("Pack title"));
+  const heading = screen.getByRole("heading", { name: "Add pack" });
+  expect(viewport.previousElementSibling).toContainElement(heading);
+  expect(viewport.nextElementSibling).toContainElement(action);
+  expect(viewport).not.toContainElement(action);
+  fireEvent.click(action);
+  expect(submit).toHaveBeenCalledOnce();
+});

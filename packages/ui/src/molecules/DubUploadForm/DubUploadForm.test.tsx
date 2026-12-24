@@ -68,6 +68,8 @@ describe("DubUploadForm", () => {
     const onSubmit = vi.fn().mockResolvedValue(false);
     const { container, unmount } = render(<DubUploadForm initialMediaKind="vocal" artists={[{ id: "artist-1", name: "Artist" }]}
       buddies={buddies} onSubmit={onSubmit} onCancel={vi.fn()} />);
+    expect(screen.queryByLabelText("Artist profile")).not.toBeInTheDocument();
+    expect(container.querySelector('input[type="hidden"][name="artistId"]')).toHaveValue("artist-1");
     expect(screen.getByRole("combobox", { name: "Media type" })).toHaveValue("vocal");
     fireEvent.change(screen.getByRole("combobox", { name: "Distribution" }), { target: { value: "private" } });
     fireEvent.submit(container.querySelector("form")!);
@@ -76,10 +78,14 @@ describe("DubUploadForm", () => {
     unmount();
     const dub: Dub = { id: "vocal", title: "Vocal", artist: "Artist", artistId: "artist-1", mediaKind: "vocal", uploader: "artist",
       uploaderDisplayName: "Artist", uploadedAt: "", bpm: 0, genre: "Vocal", duration: "1:00", likes: 0, downloads: 0, artwork: "", message: "" };
-    const edit = render(<DubUploadForm initialDub={dub} artists={[{ id: "artist-1", name: "Artist" }]} onSubmit={onSubmit} onCancel={vi.fn()} />);
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ artistId: "artist-1" }));
+    const edit = render(<DubUploadForm initialDub={dub} artists={[{ id: "different", name: "Other" }]} onSubmit={onSubmit} onCancel={vi.fn()} />);
     expect(screen.getByRole("combobox", { name: "Media type" })).toHaveValue("vocal");
+    expect(screen.queryByLabelText("Artist profile")).not.toBeInTheDocument();
+    expect(edit.container.querySelector('input[type="hidden"][name="artistId"]')).toHaveValue(dub.artistId);
     fireEvent.submit(edit.container.querySelector("form")!);
     await act(async () => {});
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ artistId: "artist-1" }));
     expect(onSubmit.mock.lastCall?.[0]).not.toHaveProperty("mediaKind");
     fireEvent.change(screen.getByRole("combobox", { name: "Media type" }), { target: { value: "dub" } });
     fireEvent.submit(edit.container.querySelector("form")!);
@@ -330,6 +336,7 @@ describe("DubUploadForm audio panel", () => {
     expect(preview?.getAttribute("src")).toBe("blob:artwork-preview");
     const summary = screen.getByRole("region", { name: "Release summary" });
     expect(summary.previousElementSibling).toContainElement(artwork);
+    expect(summary.previousElementSibling?.querySelector("img")).toHaveAttribute("src", "blob:artwork-preview");
     expect(summary.querySelector("img")).toBe(preview);
     expect(summary.querySelector("img")).toHaveAttribute("src", "blob:artwork-preview");
     expect(summary).toHaveTextContent("cover.png");

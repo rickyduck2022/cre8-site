@@ -140,3 +140,19 @@
 }
 .community-panel--composed .artist-card--compact .artist-card__identity { flex: 1 1 6rem; }
 .community-panel--composed .artist-card--compact .artist-card__action { margin-inline-start: auto; }
+
+/* Keep the accessible panel name while giving the review tabs the full rail. */
+.community-panel--review.community-panel--sidebar .community-panel__header {
+  position: absolute;
+  inset: 0 auto auto 0;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  padding: 0;
+}
+.community-panel--review.community-panel--sidebar .community-panel__navigation { padding-inline: var(--spacing-1); }
+.community-panel--review .community-panel__navigation > .collection-tabs:not(.collection-tabs--pills) > .filter-tab {
+  padding-inline: var(--spacing-1);
+  font-size: var(--type-size-compact);
+}

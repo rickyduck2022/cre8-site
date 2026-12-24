@@ -1,3 +1,5 @@
+import { useMobileLayout } from "../../utils/useMobileLayout";
+import { CollectionRow, QuickFilters, draft, recordOf, useCollectionDetails } from "../shared/CollectionTools";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AudioLines, ChevronRight, Search } from "@craft/icons";
@@ -22,6 +24,10 @@ import "./MyDubsTemplate.css";
 export interface MyDubsTemplateProps {
   mediaKind?: MediaKind | "all";
   title?: string;
+  createActions?: ReactNode;
+  status?: string;
+  onStatusChange?: (value: string) => void;
+  onResume?: (pack: DubPack) => void;
   collectionSearch?: { query: string; filters: DubSearchFilters; onClear: () => void };
   searchControls?: ReactNode;
   packs?: DubPack[];
@@ -62,7 +68,7 @@ export interface MyDubsTemplateProps {
 export function MyDubsTemplate({
   mediaKind,
   title = mediaKind === "vocal" ? "Your Vocals" : mediaKind === "stems-presets" ? "Your Stems/Presets" : "My Dubs",
-  collectionSearch,
+  createActions, status = "All", onStatusChange, onResume, collectionSearch,
   searchControls,
   packs = [],
   onCollectionCountChange,
@@ -120,7 +126,7 @@ export function MyDubsTemplate({
         .some((value) => value.toLocaleLowerCase().includes(needle)),
     );
   }, [dubs, query, collectionSearch]);
-  const entries = useMemo(() => getMediaCollectionEntries(dubs, packs, {
+  const results = useMemo(() => getMediaCollectionEntries(dubs, packs, {
     matchesDub: (dub) => collectionSearch
       ? matchesOwnedFile(dub, collectionSearch.query, collectionSearch.filters)
       : filteredDubs.includes(dub),
@@ -128,13 +134,34 @@ export function MyDubsTemplate({
       ? matchesCollectionPack(pack, collectionSearch.query, collectionSearch.filters)
       : matchesCollectionPack(pack, query, allAudiencesFilters),
   }), [dubs, packs, collectionSearch, filteredDubs, query, allAudiencesFilters]);
+  const mobile = useMobileLayout();
+  const enhanced = isAllUploads && !!onStatusChange;
+  const drafts = results.filter(draft);
+  const entries = !enhanced || status === "All" ? results : status === "Drafts" ? drafts : results.filter(item => !draft(item));
   const count = entries.length;
   useEffect(() => { onCollectionCountChange?.(entries.length); }, [entries.length, onCollectionCountChange]);
   const searchActive = collectionSearch ? Boolean(collectionSearch.query
     || getDubSearchFilterCount(collectionSearch.filters, ["worldwide", "private", "alist"])) : false;
-  const pagination = usePagination(entries, collectionSearch
+  const pagination = usePagination(entries, status + (collectionSearch
     ? `${collectionSearch.query}|${JSON.stringify(collectionSearch.filters)}`
-    : query);
+    : query));
+  const details = useCollectionDetails(pagination.items, enhanced ? "Release" : "", (entry, close) => <>
+    <strong>{draft(entry) ? "Draft" : "Published"} · {recordOf(entry).distribution ?? "worldwide"}</strong>
+    {entry.type === "pack" && <>
+      {draft(entry) ? <ul className="collection-checks" aria-label="Draft checklist">
+        {[
+          [entry.pack.title.trim(), "Title saved", "Add a title"],
+          [entry.pack.items.length || entry.pack.presets?.length, "Files saved", "Add files"],
+          ...(entry.pack.kind === "vocal" ? [[entry.pack.licence.trim(), "Usage licence saved", "Add a usage licence"]] : []),
+        ].map(([done, saved, next]) => <li key={saved} data-done={!!done}>
+          <span aria-hidden="true">{done ? "\u2713" : "\u25cb"}</span>{done ? saved : next}
+        </li>)}
+      </ul> : entry.pack.licence && <span>{entry.pack.licence}</span>}
+      <span>{entry.pack.allowDownloads === false ? "Listen only" : "Downloads allowed"}</span>
+      <Button variant="primary" onClick={() => { close(); onResume?.(entry.pack); }}>{draft(entry) ? "Resume draft" : "Edit release"}</Button>
+    </>}
+    {entry.type === "dub" && <Button variant="primary" onClick={() => { close(); onEditDub(entry.dub); }}>Edit release</Button>}
+  </>);
   const manageAccess = (dubId: string) => {
     const details = statisticsRefs.current.get(dubId);
     if (!details) return;
@@ -150,18 +177,18 @@ export function MyDubsTemplate({
   />;
   const collectionHeader = (
     <>
-      <section className="page-intro">
+      <section className={createActions ? "page-intro collection-intro" : "page-intro"}>
         <div>
           <span className="eyebrow">YOUR STUDIO</span>
           <h1>{title}</h1>
-          <p>{isAll ? "All your uploaded files and packs in one searchable list, including drafts." : isVocal ? "Manage your vocals and Vocal Packs together." : isStemsPresets ? "Manage your stems, preset ZIPs and private bundles." : "Manage your dubs and Dub Packs together."}</p>
+          {!createActions && <p>{isAll ? "All your uploaded files and packs in one searchable list, including drafts." : isVocal ? "Manage your vocals and Vocal Packs together." : isStemsPresets ? "Manage your stems, preset ZIPs and private bundles." : "Manage your dubs and Dub Packs together."}</p>}
         </div>
-        <div className="my-dubs-template__intro-actions">
+        {createActions ? !mobile && createActions : <div className="my-dubs-template__intro-actions">
           <Badge dot variant="audio">{count} {countNoun}{count === 1 ? "" : "s"}</Badge>
           {onShareDub && <Button actionDomain="general" aria-label={uploadLabel} hideLabelOnMobile leadingIcon={<ShareDubIcon desktopIcon={<AudioLines />} />} onClick={onShareDub}>
             {uploadLabel}
           </Button>}
-        </div>
+        </div>}
       </section>
 
       {searchControls ?? (headerTarget && searchField
@@ -172,6 +199,10 @@ export function MyDubsTemplate({
   return (
     <div className="my-dubs-template">
       {headerTarget ? createPortal(<div className="my-dubs-template collection-header">{collectionHeader}</div>, headerTarget) : collectionHeader}
+      {mobile && createActions}
+      {enhanced && <QuickFilters choices={[["All", results.length], ["Drafts", drafts.length], ["Published", results.length - drafts.length]]}
+        value={status} change={onStatusChange} />}
+      {details.panel}
       {collectionLoading && <p role="status">Loading your packs...</p>}
       {collectionError && <div role="alert"><p>Some packs may be missing because the full pack list could not be loaded: {collectionError}</p>
         <Button variant="secondary" onClick={onRetryCollection}>Retry loading packs</Button></div>}
@@ -179,10 +210,13 @@ export function MyDubsTemplate({
       <section role="region" aria-label={title}>
         <div className="my-dubs-template__list feed-list" ref={pagination.listRef}>
         {pagination.items.map((entry) => entry.type === "pack"
-          ? <div className="my-dubs-template__pack" key={`pack-${entry.pack.id}`}>{renderPack?.(entry.pack)}</div>
+          ? enhanced ? <CollectionRow key={"pack-" + entry.pack.id} entry={entry} details={details}
+              action={<Button size="small" variant="secondary" onClick={() => onResume?.(entry.pack)}>{draft(entry) ? "Resume" : "Edit"}</Button>}>
+              {renderPack?.(entry.pack)}
+            </CollectionRow> : <div className="my-dubs-template__pack" key={entry.pack.id}>{renderPack?.(entry.pack)}</div>
           : (() => {
           const dub = entry.dub;
-          return (
+          const card = (
           <div className="my-dubs-template__track" key={dub.id}>
             <DubCard
               dub={dub}
@@ -225,6 +259,8 @@ export function MyDubsTemplate({
             </details>
           </div>
           );
+          return enhanced ? <CollectionRow key={dub.id} entry={entry} details={details}
+            action={<Button size="small" variant="secondary" onClick={() => onEditDub(dub)}>Edit</Button>}>{card}</CollectionRow> : card;
         })())}
         {entries.length === 0 && (
           <div className="empty-state">

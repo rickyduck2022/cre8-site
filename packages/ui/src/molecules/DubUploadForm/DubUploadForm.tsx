@@ -1,3 +1,5 @@
+import { AudioLines, Settings2, Users } from "@craft/icons";
+import { ReleaseReview, useReleaseArtwork } from "../ReleaseReview/ReleaseReview";
 import { DownloadPreference } from "../DownloadPreference";
 import type { FormEvent } from "react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -9,7 +11,7 @@ import { ModalFooter } from "../ModalFooter/ModalFooter";
 import { UploadProgress } from "../UploadProgress/UploadProgress";
 import { TagSelector } from "../TagSelector/TagSelector";
 import { FriendPicker } from "../FriendPicker/FriendPicker";
-import { PrivateDeliveryField, privateDeliveryValid } from "../PrivateDeliveryField/PrivateDeliveryField";
+import { PrivateDeliveryField, privateDeliverySummary, privateDeliveryValid } from "../PrivateDeliveryField/PrivateDeliveryField";
 import { ReleaseAudienceField } from "../ReleaseAudienceField/ReleaseAudienceField";
 import type { UploadProgressState } from "../notificationTypes";
 import type { Buddy, ConversationRecipient, Dub, PrivateDeliverySelection } from "../../types/domain";
@@ -74,6 +76,7 @@ export function DubUploadForm({
       return;
     }
     setAudio(file);
+    setDirty(true);
     setFileError("");
     if (!title.trim()) setTitle(file.name.replace(/\.[^.]+$/, "").slice(0, 100));
   }
@@ -83,6 +86,7 @@ export function DubUploadForm({
     if (audioInput.current) audioInput.current.value = "";
     setAudio(undefined);
     setFileError("");
+    setDirty(true);
     restoreAudioFocus.current = true;
   }
   useEffect(() => {
@@ -95,23 +99,6 @@ export function DubUploadForm({
   function replaceAudio() {
     audioInput.current?.click();
   }
-
-  function previewArtwork(file: File | null) {
-    if (artworkPreview) {
-      try { URL.revokeObjectURL(artworkPreview); } catch { /* non-browser runtimes */ }
-    }
-    if (!file) { setArtworkPreview(null); return; }
-    try { setArtworkPreview(URL.createObjectURL(file)); }
-    catch { setArtworkPreview(null); }
-  }
-
-  useEffect(() => () => {
-    if (artworkPreview) {
-      try { URL.revokeObjectURL(artworkPreview); } catch { /* non-browser runtimes */ }
-    }
-    // The preview URL is released when it is replaced or the form unmounts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     if (initialAudioFile) acceptAudioFile(initialAudioFile);
@@ -126,8 +113,11 @@ export function DubUploadForm({
   const [fileError, setFileError] = useState("");
   // The dropzone unmounts when the file row replaces it. Keep the accepted file across that transition.
   const [audio, setAudio] = useState<File>();
-  const [artworkName, setArtworkName] = useState("");
-  const [artworkPreview, setArtworkPreview] = useState<string | null>(null);
+  const [artwork, setArtwork] = useState<File>();
+  const [dirty, setDirty] = useState(false);
+  const [invalidTempo, setInvalidTempo] = useState(false);
+  const artworkPreview = useReleaseArtwork(artwork);
+  const cover = artworkPreview || initialDub?.artworkUrl;
   const [allowDownloads, setAllowDownloads] = useState(initialDub?.allowDownloads !== false);
   const [title, setTitle] = useState(initialDub?.title ?? "");
   const submission = useAsyncSubmission(`The ${noun} could not be ${isEditing ? "saved" : "shared"}. Check the notification and try again.`);
@@ -149,8 +139,13 @@ export function DubUploadForm({
     }
     const form = event.currentTarget;
     const formData = new FormData(form);
+    const artistId = String(formData.get("artistId") ?? "");
+    if (!artistId) {
+      setFileError("Create an artist profile before uploading a track.");
+      return;
+    }
     const audioFile = audio ?? formData.get("audioFile");
-    const artworkFile = formData.get("artworkFile");
+    const artworkFile = artwork ?? formData.get("artworkFile");
     const selectedAudioFile = audioFile instanceof File && audioFile.size > 0
       ? audioFile
       : undefined;
@@ -163,7 +158,7 @@ export function DubUploadForm({
     const saved = await submission.run(() => onSubmit({
       ...(initialDub?.mediaKind !== "stems-presets" && (!isEditing || mediaKind !== (initialDub?.mediaKind === "vocal" ? "vocal" : "dub")) ? { mediaKind } : {}),
       title: String(formData.get("title") ?? ""),
-      artistId: String(formData.get("artistId") ?? ""),
+      artistId,
       tags,
       bpm: bpmValue ? Number(bpmValue) : undefined,
       message: String(formData.get("message") ?? ""),
@@ -186,20 +181,22 @@ export function DubUploadForm({
       setPrivateDelivery({ mode: "none" });
       setTitle(initialDub?.title ?? "");
       setAudio(undefined);
-      setArtworkName("");
-      previewArtwork(null);
+      setArtwork(undefined);
+      setDirty(false);
+      setInvalidTempo(false);
       setFileError("");
     }
   }
 
   return (
     <>
-    <form aria-busy={isSubmitting} className="dub-upload-form" id={formId} onSubmit={submit}>
+    <form onChangeCapture={() => setDirty(true)} aria-busy={isSubmitting} className="dub-upload-form" id={formId} onSubmit={submit}>
+      <input type="hidden" name="artistId" value={initialDub?.artistId || artists[0]?.id || ""} />
       <fieldset className="dub-upload-form__fields" disabled={isSubmitting}>
-        <div className="dub-upload-form__workspace"><div className="dub-upload-form__main">
-            <section className="dub-upload-form__section" aria-label="Audio">
-              <h2>Audio</h2>
-              {initialDub && !audio && <p>Current file · <FileName name={initialDub.audioFileName || initialDub.title} /></p>}
+        <div className={`dub-upload-form__workspace media-kind--${noun}`}><div className="dub-upload-form__main">
+            <section className="dub-upload-form__section" aria-label="Audio" data-review="audio">
+              <h2><AudioLines size={19} aria-hidden="true" />Audio</h2>
+              {initialDub && !audio && <div className="dub-upload-form__filerow"><FileName className="dub-upload-form__filename" name={initialDub.audioFileName || initialDub.title} /><small>Current file</small></div>}
               {audio ? (
                 <div className="dub-upload-form__filerow">
                   <FileName name={audio.name} className="dub-upload-form__filename" />
@@ -240,7 +237,7 @@ export function DubUploadForm({
               )}
             </section>
             <section className="dub-upload-form__section" aria-label="Track details">
-              <h2>Track details</h2>
+              <h2><Settings2 size={19} aria-hidden="true" />Track details</h2>
               {lockMediaKind && mediaKind === "vocal" && <p>Adding a vocal does not grant others reuse rights. Use a Vocal Pack to include usage licence terms.</p>}
               {!lockMediaKind && initialDub?.mediaKind !== "stems-presets" && <label className="dub-upload-form__field">
                 <span>Media type</span>
@@ -251,25 +248,35 @@ export function DubUploadForm({
               </label>}
               <label className="dub-upload-form__field">
                 <span>Track title</span>
-                <input autoFocus value={title} onChange={(event) => setTitle(event.currentTarget.value)} maxLength={100} name="title" required />
-              </label>
-              <label className="dub-upload-form__field">
-                <span>Artist profile</span>
-                <select defaultValue={initialDub?.artistId} name="artistId" required>
-                  {artists.map((artist) => (
-                    <option key={artist.id} value={artist.id}>
-                      {artist.name}
-                    </option>
-                  ))}
-                </select>
+                <input data-review="title" autoFocus value={title} onChange={(event) => setTitle(event.currentTarget.value)} maxLength={100} name="title" required />
               </label>
               <label className="dub-upload-form__field">
                 <span>Message <small>Optional</small></span>
                 <textarea defaultValue={initialDub?.message} maxLength={400} name="message" rows={3} />
               </label>
+              <div className="dub-upload-form__row">
+                <TagSelector
+                  actionDomain={noun}
+                  label="Tags"
+                  options={["Jump Up", "Rollers", "Dancefloor", "Jungle", "Liquid", "Neurofunk", "Vocal", "Deep", "Minimal", "Techstep", "Atmospheric", "Old School"]}
+                  onChange={(next) => { setTags(next); setDirty(true); }}
+                  value={tags}
+                />
+                <label className="dub-upload-form__field dub-upload-form__field--bpm">
+                  <span>BPM</span>
+                  <input
+                    defaultValue={initialDub?.bpm || ""}
+                    max="300"
+                    min="1"
+                    name="bpm" data-review="tempo" onChange={(event) => setInvalidTempo(!event.currentTarget.validity.valid)}
+                    placeholder="Optional"
+                    type="number"
+                  />
+                </label>
+              </div>
             </section>
-            <section className="dub-upload-form__section" aria-label="Sharing">
-              <h2>Sharing</h2>
+            <section className="dub-upload-form__section" aria-label="Sharing" data-review="sharing">
+              <h2><Users size={19} aria-hidden="true" />Sharing</h2>
               <DownloadPreference allowed={allowDownloads} onChange={setAllowDownloads} />
               {!isEditing && !conversation && (
                 <ReleaseAudienceField className="dub-upload-form__field" value={distribution} onChange={setDistribution} />
@@ -288,33 +295,31 @@ export function DubUploadForm({
                 </div>
               )}
             </section>
-            <section className="dub-upload-form__section" aria-label="Tags and tempo">
-              <h2>Tags and tempo</h2>
-              <div className="dub-upload-form__row">
-                <TagSelector
-                  actionDomain={noun}
-                  label="Tags"
-                  options={["Jump Up", "Rollers", "Dancefloor", "Jungle", "Liquid", "Neurofunk", "Vocal", "Deep", "Minimal", "Techstep", "Atmospheric", "Old School"]}
-                  onChange={setTags}
-                  value={tags}
-                />
-                <label className="dub-upload-form__field dub-upload-form__field--bpm">
-                  <span>BPM</span>
-                  <input
-                    defaultValue={initialDub?.bpm || ""}
-                    max="300"
-                    min="1"
-                    name="bpm"
-                    placeholder="Optional"
-                    type="number"
-                  />
-                </label>
-              </div>
-            </section>
           </div>
-          <aside className="dub-upload-form__aside release-sidebar">
+          <ReleaseReview kind={noun} formId={formId} editing={isEditing} dirty={dirty} title={title}
+            checkLabel={conversation ? "Before sending" : undefined} format={noun === "vocal" ? "Vocal" : noun === "stems-presets" ? "Stems/Presets" : "Dub"}
+            audience={audienceLabel} fixedAudience={Boolean(conversation)} busy={isSubmitting} error={fileError || submissionError || submission.error || (!initialDub?.artistId && !artists.length ? "Create an artist profile before uploading." : undefined)}
+            delivery={conversation ? "Send in this conversation" : isEditing
+              ? buddyIds.length ? `Send to ${buddyIds.length} selected recipients` : "Audience locked after upload"
+              : effectiveDistribution === "private" ? privateDeliverySummary(privateDelivery) : undefined}
+            downloads={allowDownloads ? "Downloads allowed" : "Downloads off"}
+            issues={[
+              !audio && !isEditing && { label: "Choose an audio file", target: "audio" },
+              !title.trim() && { label: "Enter a track title", target: "title" },
+              invalidTempo && { label: "Enter a BPM from 1 to 300", target: "tempo" },
+              !isEditing && !conversation && distribution === "private" && !privateDeliveryValid(privateDelivery)
+                && { label: "Complete private delivery", target: "delivery" },
+            ]}
+            files={audio || initialDub ? [{
+              label: audio?.name || initialDub?.audioFileName || initialDub?.title || "",
+              detail: uploadProgress ? `${uploadProgress.phase} · ${uploadProgress.progress}%` : audio
+                ? `${formatFileSize(audio.size)} · ${isEditing ? "Replacement" : "Ready"}` : "Current audio",
+              target: "audio",
+            }] : []}
+            artwork={
             <section className="release-artwork" aria-label="Artwork">
               <h2>Artwork <small>Optional</small></h2>
+              {cover && <img src={cover} alt="" className="release-artwork__cover" />}
               <Dropzone tone="audio" compact accent={mediaKind === "vocal" ? "vocal" : "dub"}
                 label="Drop artwork to use it"
                 browseLabel={isEditing ? "Replace artwork" : "Choose artwork"}
@@ -322,21 +327,21 @@ export function DubUploadForm({
                 inputLabel={isEditing ? "Replace artwork" : "Track artwork"}
                 inputName="artworkFile" inputRef={artworkInput}
                 disabled={isSubmitting} disabledReason={isSubmitting ? (isEditing ? "Saving…" : "Sharing…") : undefined}
-                onFiles={([file]) => { assignFileToInput(artworkInput.current, file); if (file) { setArtworkName(file.name); previewArtwork(file); } }}
+                onFiles={([file]) => { assignFileToInput(artworkInput.current, file); if (file) { setArtwork(file); setDirty(true); setFileError(""); } }}
                 showError={false} onIssues={(issues) => setFileError(issues.map((issue) => issue.message).join(" "))} />
-            </section>
+            </section>}>
             <section className={`release-summary media-kind--${noun}`} aria-label="Release summary">
-              <h2>Release summary{(artworkPreview || initialDub?.artworkUrl) && <img src={artworkPreview || initialDub?.artworkUrl} alt="Release artwork" className="dub-upload-form__artwork-preview" />}</h2>
+              <h2>Release summary{cover && <img src={cover} alt="Release artwork" className="dub-upload-form__artwork-preview" />}</h2>
               <dl>
                 <div><dt>Track</dt><dd>{title.trim() || "Untitled track"}</dd></div>
                 <div><dt>Format</dt><dd>{noun === "vocal" ? "Vocal" : noun === "stems-presets" ? "Stems/Presets" : "Dub"}</dd></div>
                 <div><dt>Audio</dt><dd>{audio?.name || initialDub?.audioFileName || "No file chosen yet"}</dd></div>
-                <div><dt>Artwork</dt><dd>{artworkName || (initialDub?.artworkUrl ? "Current artwork kept" : "Not set")}</dd></div>
+                <div><dt>Artwork</dt><dd>{artwork?.name || (initialDub?.artworkUrl ? "Current artwork kept" : "Not set")}</dd></div>
                 <div><dt>Downloads</dt><dd>{allowDownloads ? "Allowed" : "Off"}</dd></div>
                 <div><dt>Audience</dt><dd>{audienceLabel}</dd></div>
               </dl>
             </section>
-          </aside>
+          </ReleaseReview>
         </div>
       </fieldset>
       {(submissionError || submission.error) && (

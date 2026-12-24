@@ -170,3 +170,34 @@ describe("SharedWithMeTemplate", () => {
   });
 });
 
+
+it("keeps restricted shares out of downloads and shows details without a rail", () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  render(<SharedWithMeTemplate dubs={[{ ...dub, allowDownloads: false }]} played={new Set([dub.id])}
+    onReply={vi.fn()} currentUsername="meladee" onPlay={vi.fn()} onDownload={vi.fn()} />);
+  expect(screen.getByRole("button", { name: "Unplayed 0" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Listen only.*Secret track details/ }));
+  const dialog = screen.getByRole("dialog", { name: "Shared details" });
+  expect(within(dialog).getByText("Listen only")).toBeVisible();
+  expect(within(dialog).queryByRole("button", { name: /Download/ })).toBeNull();
+});
+
+it("filters shared music by download permission", () => {
+  render(<SharedWithMeTemplate dubs={[dub, { ...dub, id: "restricted", title: "Stream", canDownload: false }]}
+    played={new Set()} currentUsername="meladee" onPlay={vi.fn()} onDownload={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Downloadable 1" }));
+  expect(screen.queryByText("Stream")).toBeNull();
+  expect(screen.getAllByText(dub.title).length).toBeGreaterThan(0);
+});
+
+it("matches the message sender while ignoring retracted messages", () => {
+  const message = { id: "m", sender: "them" as const, text: "Try this", sentAt: "2026-11-02T12:00:00Z", dubId: dub.id };
+  render(<SharedWithMeTemplate dubs={[dub, { ...dub, id: "other", title: "Other track" }]}
+    buddies={[{ id: "b", username: "mira", displayName: "Mira K", presence: "online", genre: "Jungle", role: "DJ", bio: "", groups: [] }]}
+    conversations={[{ buddyId: "b", messages: [message, { ...message, id: "n", dubId: "other", unsent: true }] }]}
+    onReply={vi.fn()} played={new Set()} currentUsername="meladee" onPlay={vi.fn()} onDownload={vi.fn()} />);
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "mira" } });
+  expect(screen.getByText("Secret track")).toBeVisible();
+  expect(screen.queryByText("Other track")).toBeNull();
+  expect(screen.getByText(/From Mira K/)).toBeVisible();
+});

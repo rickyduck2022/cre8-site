@@ -67,6 +67,7 @@ function filterSelectionKey(filters: DubSearchFilters) {
 }
 
 export interface DubSearchProps {
+  searchPlaceholder?: string;
   mediaKind?: MediaKind | "all";
   showMediaKindFilter?: boolean;
   query: string;
@@ -145,6 +146,7 @@ function RangeInput({
 }
 
 export function DubSearch({
+  searchPlaceholder,
   query,
   onQueryChange,
   filters,
@@ -164,7 +166,7 @@ export function DubSearch({
   showMediaKindFilter = false,
 }: DubSearchProps) {
   const reportActivity = useReportTutorialActivity();
-  const noun = mediaKind === "all" ? "files" : mediaKind === "vocal" ? "vocals" : mediaKind === "stems-presets" ? "stems-presets-vault" : "dubs";
+  const noun = mediaKind === "all" ? "files" : mediaKind === "vocal" ? "vocals" : mediaKind === "stems-presets" ? "Stems/Presets" : "dubs";
   const resultNoun = resultLabel ? resultCount === 1 ? resultLabel.slice(0, -1) : resultLabel : resultCount === 1 ? mediaKind === "all" ? "file" : mediaKind : noun;
   const searchLabel = mediaKind === "all" ? "Search your uploads" : mediaKind === "vocal" ? "Search vocals, artists, tags, or genres" : mediaKind === "stems-presets" ? "Search Stems/Presets, artists, tags, or genres" : "Search tracks, artists, tags, or genres";
   const panelId = useId();
@@ -429,7 +431,7 @@ export function DubSearch({
               if (event.target.value.trim()) reportActivity({ type: "search" });
               else reportActivity({ type: "search-cleared" });
             }}
-            placeholder={searchLabel}
+            placeholder={searchPlaceholder ?? searchLabel}
             value={query}
           />
           {query && <Button aria-label="Clear search text" className="dub-search__clear-query" leadingIcon={<X />}

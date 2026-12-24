@@ -2424,20 +2424,58 @@ button {
 }
 
 .community-dashboard-template .dashboard-template__page-viewport > .dashboard-template__content > .app-content[hidden],
-.community-dashboard-template .app-content[hidden],
-.upload-workspace[hidden] { display: none; }
+.community-dashboard-template .app-content[hidden] { display: none; }
+/* The editor owns the only vertical scrollbar in the active page column. */
+.community-dashboard-template :is(.dashboard-template__page-viewport, .dashboard-template__body.scroll-viewport):has(> .dashboard-template__content > .upload-workspace:not([hidden])) {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+.community-dashboard-template .dashboard-template__content:has(> .upload-workspace:not([hidden])),
 .upload-workspace {
   box-sizing: border-box;
-  container-type: inline-size;
-  width: 100%;
-  padding-top: var(--spacing-4);
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: block;
+}
+.upload-workspace[hidden] { display: none; }
+.upload-workspace { container-type: inline-size; }
+.modal.editor-page {
+  --editor-inset: max(var(--inset-page-inline), calc(50% - 31rem + var(--inset-page-inline)));
+  position: static;
+  max-width: none;
+  max-height: none;
+  height: 100%;
+  margin: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0;
   min-width: 0;
 }
-.modal.editor-page { position: static; max-width: none; max-height: none; margin: 0; display: grid; gap: var(--spacing-4); min-width: 0; }
-.editor-page__heading { display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-2); }
-.editor-page__heading h1 { overflow-wrap: anywhere; }
+.editor-page__content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-4);
+  padding: var(--spacing-4) var(--editor-inset);
+}
+.editor-page > .modal__footer {
+  margin: 0;
+  padding: var(--spacing-3) var(--editor-inset);
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--surface-raised);
+}
+.editor-page > .modal__footer .modal__footer-content > .button:first-child { margin-right: 0; }
+.editor-page__heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3) var(--editor-inset);
+  border-bottom: 1px solid var(--border-default);
+}
+.editor-page__heading h1 { margin: 0; overflow-wrap: anywhere; }
 .editor-page > * { min-width: 0; }
-.community-dashboard-template--messenger .dashboard-template__content:has(.upload-workspace:not([hidden])) { overflow: auto; overscroll-behavior: contain; }
 .dashboard-template__body:has(.upload-workspace:not([hidden])) .dashboard-template__collection-header { display: none; }
 
 /* Only expanded footer playback. Floating, edge, header and fullscreen keep their own geometry. */

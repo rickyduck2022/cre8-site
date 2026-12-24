@@ -1,3 +1,4 @@
+import { DubUploadForm, Modal, ReleaseRailProvider } from "@craft/ui";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
@@ -197,4 +198,36 @@ it("distinguishes initial loading from empty results on both tabs", () => {
   expect(screen.getByText("Loading online friends…")).toBeVisible();
   fireEvent.click(screen.getByRole("tab", { name: "Music", exact: true }));
   expect(screen.getByText("Loading music…")).toBeVisible();
+});
+
+it("keeps the release draft and selected artwork across rail tabs and mobile review", async () => {
+  const submit = vi.fn().mockResolvedValue(false);
+  const options = props();
+  const page = (desktop: boolean) => <ReleaseRailProvider>
+    <Modal isOpen presentation="page" hidePageActions title="Add Dub" onClose={vi.fn()}>
+      <DubUploadForm lockMediaKind artists={[{ id: "one", name: "Amber" }]} onSubmit={submit} onCancel={vi.fn()} />
+    </Modal>
+    {desktop && <CommunityRail {...options} />}
+  </ReleaseRailProvider>;
+  const { rerender } = render(page(true));
+  expect(screen.getByRole("tab", { name: "Release" })).toHaveAttribute("aria-selected", "true");
+  const rail = screen.getByRole("tabpanel", { name: "Release" });
+  const audio = new File(["audio"], "Sunrise.wav", { type: "audio/wav" });
+  const art = new File(["cover"], "Sunrise.png", { type: "image/png" });
+  fireEvent.change(screen.getByLabelText("Audio file"), { target: { files: [audio] } });
+  fireEvent.change(within(rail).getByLabelText("Track artwork"), { target: { files: [art] } });
+  expect(rail).toHaveTextContent("Sunrise");
+  fireEvent.click(screen.getByRole("tab", { name: "Social" }));
+  expect(rail).not.toBeVisible();
+  fireEvent.click(screen.getByRole("tab", { name: "Music" }));
+  expect(screen.getByRole("tab", { name: "Recently Played" })).toBeVisible();
+  fireEvent.click(screen.getByRole("tab", { name: "Release" }));
+  expect(rail).toHaveTextContent("Sunrise.png");
+  rerender(page(false));
+  fireEvent.click(screen.getByRole("button", { name: "Review" }));
+  expect(screen.getByRole("region", { name: "Release checks" })).toHaveTextContent("Ready");
+  fireEvent.keyDown(screen.getByRole("button", { name: "Back" }), { key: "Escape" });
+  expect(screen.getByLabelText("Track title")).toHaveValue("Sunrise");
+  fireEvent.click(screen.getByRole("button", { name: "Add Dub" }));
+  await waitFor(() => expect(submit).toHaveBeenCalledWith(expect.objectContaining({ audioFile: audio, artworkFile: art })));
 });

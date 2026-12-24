@@ -43,7 +43,7 @@ import {
   BuddyListTemplate,
   Button,
   DismissibleNotice,
-  DashboardTemplate,
+  DashboardTemplate, ReleaseRailProvider,
   DubManagementDialogs,
   DubUploadForm,
   EditProfileDialog,
@@ -54,11 +54,10 @@ import {
   WindowLayer,
   Workspace,
   workspaceWindows,
-  ModalFooterOutlet,
   LatestDubsTemplate,
   HistoryNavigation,
   LibraryTemplate,
-  MyDubsTemplate,
+  MyDubsTemplate, UploadPicker,
   MessengerTemplate,
   MobileNavigation,
   Modal,
@@ -454,6 +453,13 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
   const [allUploadsFilters, setAllUploadsFilters] = useState<DubSearchFilters>(() => ({
     ...createEmptyDubSearchFilters(), distributions: ["worldwide", "private", "alist"],
   }));
+  const [uploadStatus, setUploadStatus] = useState("All");
+  const [played, setPlayed] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => { setPlayed(new Set()); }, [state.member?.id]);
+  useEffect(() => {
+    const id = state.nowPlayingId;
+    if (state.isPlaying && id) setPlayed(previous => previous.has(id) ? previous : new Set([...previous, id]));
+  }, [state.isPlaying, state.nowPlayingId]);
   const [allUploadsQuery, setAllUploadsQuery] = useState("");
   const [ownedVaultQuery, setOwnedVaultQuery] = useState({ dub: "", vocal: "" });
   const [ownedVaultFilters, setOwnedVaultFilters] = useState(() => {
@@ -751,6 +757,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
     : [];
   const ownedMedia = isAllUploads ? myDubs : myDubs.filter((dub) => (dub.mediaKind ?? "dub") === ownedMediaKind);
   function clearAllUploadsFilters() {
+    setUploadStatus("All");
     setAllUploadsQuery("");
     setAllUploadsFilters({ ...createEmptyDubSearchFilters(), distributions: ["worldwide", "private", "alist"] });
   }
@@ -934,9 +941,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
     tutorialUpload.current = false;
   }
 
-  function editorGoBack(confirmed = false) {
-    if (!confirmed && (uploadProgress || isUploadSubmitting || packJourneyBusy)) return;
-    if (!confirmed && (packJourneyDirty || uploadFormDirty) && !window.confirm("Leave the editor? Unsaved edits and files not yet uploaded will be lost. Saved files remain in the pack.")) return;
+  function editorGoBack() {
     clearEditor();
     const origin = editorOriginRef.current;
     if (origin && origin !== activeSection) navigateTo(origin);
@@ -1558,6 +1563,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
         })),
       ]}
       featureWindows={{ stack: windowStack, onActivate: raiseWindow, onRemove: dropWindow }}>
+    <ReleaseRailProvider>
     <DashboardTemplate
       className={`community-dashboard-template vault-theme ${playerLayout.dashboardClassName}${activeSection === "messenger" ? " community-dashboard-template--messenger" : ""}`}
       scrollContent
@@ -1713,7 +1719,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
         {isUploadOpen && state.account?.canUpload === true && <>
         {uploadMode === "dub" && <div className="single-upload-editor" onChangeCapture={() => setUploadFormDirty(true)} onClickCapture={(event) => {
           if (event.target instanceof Element && event.target.closest("button[aria-pressed]")) setUploadFormDirty(true);
-        }}><ModalFooterOutlet><DubUploadForm
+        }}><DubUploadForm
           initialDub={editingDub ?? undefined} key={editingDub?.id ?? `${uploadMediaKind}-${uploadConversation?.id ?? "standalone"}`} initialMediaKind={uploadMediaKind} lockMediaKind={!editingDub}
           artists={state.artists}
           buddies={state.buddies}
@@ -1724,7 +1730,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
             setIsUploadSubmitting(true);
             try {
               const saved = await handleUpdateDub(editingDub.id, values);
-              if (saved && editorOriginRef.current) editorGoBack(true);
+              if (saved && editorOriginRef.current) editorGoBack();
               return Boolean(saved);
             } finally { setIsUploadSubmitting(false); }
           } : handleShareDub}
@@ -1732,15 +1738,14 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
           uploadProgress={uploadProgress}
           onCancel={() => {
             if (uploadFormDirty && !window.confirm("Discard this upload? Unsaved details and selected files will be lost.")) return;
-            editorGoBack(true);
+            editorGoBack();
           }}
-        /></ModalFooterOutlet></div>}
-        <div hidden={uploadMode !== "pack"}>
-          {uploadPackMounted ? <PackWorkspace onActivity={reportUpload} key={packJourneyRequest} username={state.member.username}
+        /></div>}
+        {uploadMode === "pack" && uploadPackMounted ? <PackWorkspace onActivity={reportUpload} key={packJourneyRequest} username={state.member.username}
             initialFiles={packSeedFiles.length ? packSeedFiles : undefined}
             conversation={uploadConversation ?? undefined}
             onPrivatePublished={(media, selection) => handlePrivatePublished(media, selection, uploadConversation ?? undefined)} renderDeliveryResult={renderDeliveryResults}
-            onEditorExit={windowUpload ? undefined : () => editorGoBack(true)}
+            onEditorExit={windowUpload ? undefined : editorGoBack}
             mediaKind={packJourneyKind} onEditorHeadingChange={setPackHeading} {...packPlaybackControls}
             dubs={myDubs} artists={state.artists} buddies={state.buddies} playback={state} communityPacks={state.packs}
             onPlay={togglePlayback} onPlayAll={playPack} onSeek={seekPlaybackProgress} onVolume={setVolume}
@@ -1748,12 +1753,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
             onCommunityChange={async () => { await refreshCommunity(); refreshOwnedPacks(); }} create={createPack} pendingDub={pendingPackDub} editPack={pendingEditPack}
             onOpenPack={openPackWindow} onDeletePack={handleDeletePack} onBusyChange={setPackJourneyBusy} onDirtyChange={setPackJourneyDirty}
             onOpened={() => { setCreatePack(false); setPendingPackDub(null); setPendingEditPack(null); refreshOwnedPacks(); }} /> : null}
-          {uploadMode === "pack" && !windowUpload && (
-            <Button variant="tertiary" disabled={packJourneyBusy || isUploadSubmitting || Boolean(uploadProgress)} onClick={() => editorGoBack()}>
-              Leave pack editor
-            </Button>
-          )}
-        </div></>}
+        </>}
       </Modal>
       </div>
       <div hidden={editorOpen} className={`app-content${activeSection === "messenger" ? " app-content--messenger" : ""}`}>
@@ -1906,7 +1906,9 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
           />
         )}
         {(activeSection === "shared-with-me" || activeSection === "stems-presets" || activeSection === "shared-vocals") && (
-          <SharedWithMeTemplate key={sharedMediaKind} mediaKind={sharedMediaKind}
+          <SharedWithMeTemplate played={played} onReply={openChat}
+            conversations={state.conversations} groups={groups} buddies={state.buddies}
+            key={sharedMediaKind} mediaKind={sharedMediaKind}
             dubs={sharedDubs.filter((dub) => (dub.mediaKind ?? "dub") === sharedMediaKind && (sharedMediaKind !== "stems-presets" || dub.distribution === "private"))}
             packs={state.packs.filter((pack) => pack.kind === sharedMediaKind && state.sharedPackIds?.has(pack.id) && (sharedMediaKind !== "stems-presets" || pack.distribution === "private"))}
             onUploadStems={sharedMediaKind === "stems-presets" && state.account?.canUpload ? () => openStemUpload() : undefined}
@@ -1969,19 +1971,18 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
             }} />;
         })()}
         {(isMyStemsPresets || isAllUploads) && <div className="owned-media">
-          <section className="owned-media__create" aria-label={`Add to ${ownedMediaTitle}`}>
-          <div className="owned-media__create-copy"><strong>{ownedMediaTitle}</strong><p>{isAllUploads ? "Your files, packs and drafts. Add music by choosing a media type and a single file or pack." : isMyStemsPresets ? "Upload stems and preset ZIPs together in a private bundle." : "Upload a single file or bring a release together as a pack."}</p></div>
-          <div className="owned-media__actions" role="group" aria-label={`${ownedMediaTitle} actions`}>
-            <Button actionDomain="general" leadingIcon={<Upload />} onClick={() => {
-              if (isAllUploads) { showUploadPicker(); return; }
-              if (isMyStemsPresets) openStemUpload();
-              else openSingleUpload(isMyVocals ? "vocal" : "dub");
-            }}>{isAllUploads ? "Start an upload" : `Add ${isMyVocals ? "Vocal" : isMyStemsPresets ? "Stems/Presets" : "Dub"}`}</Button>
-            <Button actionDomain="general" variant="primary" leadingIcon={<Folder />} onClick={() => openPackJourney(ownedMediaKind)}>Add Pack</Button>
-          </div>
-          {isMyStemsPresets && <p className="owned-media__hint">Private only. Only you and people you explicitly share with can access the pack.</p>}
-          </section>
-          <MyDubsTemplate key={ownedMediaKind ?? "all"} mediaKind={isAllUploads ? "all" : ownedMediaKind} title={ownedMediaTitle}
+          {!isAllUploads && <section className="owned-media__create" aria-label={`Add to ${ownedMediaTitle}`}>
+            <div className="owned-media__create-copy"><strong>{ownedMediaTitle}</strong><p>Upload stems and preset ZIPs together in a private bundle.</p></div>
+            <div className="owned-media__actions" role="group" aria-label={`Add to ${ownedMediaTitle}`}>
+              <Button actionDomain="general" leadingIcon={<Upload />} onClick={() => openStemUpload()}>Add Stems/Presets</Button>
+              <Button actionDomain="general" variant="primary" leadingIcon={<Folder />} onClick={() => openPackJourney(ownedMediaKind)}>Add Pack</Button>
+            </div>
+            <p className="owned-media__hint">Private only. Only you and people you explicitly share with can access the pack.</p>
+          </section>}
+          <MyDubsTemplate createActions={isAllUploads && <div className="owned-media__actions" role="group" aria-label="All Uploads actions">
+            <Button variant="secondary" leadingIcon={<Folder />} onClick={() => openPackJourney(ownedMediaKind)}>Add Pack</Button>
+            <Button actionDomain="general" variant="primary" leadingIcon={<Upload />} onClick={showUploadPicker}>Start an upload</Button>
+          </div>} status={uploadStatus} onStatusChange={setUploadStatus} onResume={beginPackEdit} key={ownedMediaKind ?? "all"} mediaKind={isAllUploads ? "all" : ownedMediaKind} title={ownedMediaTitle}
             searchControls={isAllUploads ? <DubSearchToolbar query={allUploadsQuery}
               activeCount={getDubSearchFilterCount(allUploadsFilters, ["worldwide", "private", "alist"]) + (allUploadsQuery.trim() ? 1 : 0)}>
             {(onSearch) => <DubSearch mediaKind={ownedMediaKind ?? "all"} showMediaKindFilter
@@ -2146,14 +2147,12 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
         onClose={closeUploadPicker}
         title="Upload"
       >
-        <div className="upload-picker" role="group" aria-label="Upload options">
-          <Button actionDomain="dub" leadingIcon={<Disc3 aria-hidden="true" />} onClick={() => chooseUploadKind("dub")}>Dubs</Button>
-          <Button actionDomain="dub" leadingIcon={<Folder />} onClick={() => chooseUploadKind("dub", true)}>Dub Pack</Button>
-          <Button actionDomain="vocal" leadingIcon={<Microphone aria-hidden="true" />} onClick={() => chooseUploadKind("vocal")}>Vocals</Button>
-          <Button actionDomain="vocal" leadingIcon={<Folder />} onClick={() => chooseUploadKind("vocal", true)}>Vocal Pack</Button>
-          <Button actionDomain="stems-presets" leadingIcon={<AudioLines aria-hidden="true" />} onClick={() => chooseUploadKind("stems-presets")}>Stems/Presets</Button>
-          <Button variant="tertiary" onClick={closeUploadPicker}>Cancel</Button>
-        </div>
+        <UploadPicker choose={chooseUploadKind} cancel={closeUploadPicker} drafts={() => {
+          closeUploadPicker();
+          clearAllUploadsFilters();
+          setUploadStatus("Drafts");
+          navigateTo("all-uploads");
+        }} />
       </Modal>
       {isProfileEditOpen && state.member && <EditProfileDialog
         profile={state.member}
@@ -2220,6 +2219,7 @@ export function App({ appStatus }: { appStatus?: ReactNode } = {}) {
         uploadProgress={uploadProgress}
       />
     </DashboardTemplate>
+    </ReleaseRailProvider>
     </Workspace>
     {appDropActive && <div className={`dropzone__overlay dropzone__overlay--global media-kind--${activeSection.includes("stems") ? "stems-presets" : activeSection.includes("vocal") ? "vocal" : "dub"}`} role="status">
       <Upload aria-hidden="true" />

@@ -100,14 +100,7 @@
 .pack-order__position { color: var(--text-secondary); flex: 0 0 1.5rem; font-variant-numeric: tabular-nums; text-align: right; }
 .pack-item-editor { border-top: 1px solid var(--border-default); padding-top: 1rem; display: grid; gap: 1rem; }
 .pack-danger { border-top: 1px solid var(--border-default); padding-top: 1rem; }
-.upload-workspace .modal.editor-page {
-  height: auto;
-  margin-inline: auto;
-  width: calc(min(100%, 62rem) - 2 * var(--inset-page-inline));
-}
-
-.editor-page .single-upload-editor > .modal__footer,
-.pack-editor__footer {
+.pack-editor__form > .pack-editor__footer {
   background: var(--surface-canvas);
   border-top: 1px solid var(--border-default);
   bottom: 0;
@@ -116,6 +109,7 @@
   position: sticky;
   z-index: 1;
 }
+.pack-editor__footer { justify-content: flex-end; }
 .pack-editor__footer > p { flex-basis: 100%; margin: 0; }
 .pack-error { color: var(--color-danger); }
 .pack-tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
@@ -131,34 +125,43 @@
 /* Creation workspace: spacious two-column Add/Edit layout shared by the
    pack editor and the bundle upload. Main column holds files and fields;
    the side panel holds the release summary. */
-.pack-editor__workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(15rem, 21rem);
-  gap: 1.5rem;
-  align-items: start;
-}
-.pack-editor__main { display: grid; gap: 1.25rem; min-width: 0; align-content: start; }
-.pack-editor__aside { position: sticky; top: 1rem; min-width: 0; }
 .pack-upload__name { font-weight: 600; min-width: 0; }
 .pack-upload__meta { color: var(--text-secondary); font-size: var(--type-size-compact); }
-.pack-editor__main .dropzone:not(.dropzone--compact) { padding: 1.75rem 1.25rem; }
-/* Span the editor viewport while aligning actions with the centered form. */
-.upload-workspace .editor-page :is(.pack-editor__footer, .single-upload-editor > .modal__footer) {
-  --bar-gutter: calc(50cqi - 50%);
-  box-sizing: border-box;
-  margin-inline: calc(-1 * var(--bar-gutter));
-  padding-inline: calc(var(--bar-gutter) + var(--spacing-3));
-  border-radius: 0;
-  box-shadow: none;
-  background: var(--surface-raised);
+.release-panel .pack-upload, .release-panel .pack-order > li {
+  background: var(--surface-canvas);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-3);
+  min-width: 0;
 }
-@media (max-width: 900px) {
-  .pack-editor__workspace { grid-template-columns: minmax(0, 1fr); }
-  .pack-editor__aside { position: static; }
+.release-panel .pack-order { padding: 0; margin: 0; }
+.release-panel .pack-field-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.release-panel > label, .release-panel .pack-field-grid label {
+  color: var(--text-primary);
+  font-size: var(--type-size-compact);
+  font-weight: var(--type-weight-medium);
 }
 
 .pack-editor__main summary { cursor: pointer; font-weight: 600; padding-block: .75rem; }
 .pack-editor__main details[open] { display: grid; gap: .75rem; }
 
-.pack-editor__main > h2 { font-size: var(--type-size-body); margin: 0; }
-.pack-editor__main > h2 + p { margin-top: -.75rem; }
+.pack-order__up { transform: rotate(180deg); }
+.pack-order .pack-order__actions { gap: var(--spacing-1); }
+.pack-order .pack-order__actions > :first-child { margin-right: 0; }
+.pack-order__actions .button:has(svg) { padding-inline: var(--spacing-2); min-width: 2.5rem; }
+@container (min-width: 38rem) {
+  .release-panel .pack-order > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--spacing-2);
+  }
+  .pack-order .pack-item-editor { grid-column: 1 / -1; }
+}
+@media (pointer: coarse) {
+  .pack-order__actions .button:has(svg) { min-width: 2.75rem; }
+}
+
+.release-panel[hidden] { display: none; }
+.pack-upload > details { min-width: 0; }
+.pack-upload > details > summary { font-size: var(--type-size-compact); }
+.pack-upload > .button { justify-self: start; }

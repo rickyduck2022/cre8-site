@@ -1,4 +1,5 @@
-import { DownloadPreference } from "@craft/ui";
+import { AudioLines, Settings2, Users } from "@craft/icons";
+import { DownloadPreference, ModalFooter, ReleaseReview, privateDeliverySummary } from "@craft/ui";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button, Dropzone, FileName, Modal, PrivateDeliveryField, ProgressBar, packSize, privateDeliveryValid, type UploadResult, type Buddy, type ConversationRecipient, type DubPack, type PrivateDeliverySelection } from "@craft/ui";
 import { packRequest } from "../services/packs";
@@ -157,9 +158,11 @@ export function StemBundleUpload({ onActivity, buddies, groups, initialRecipient
   return <Modal isOpen title={conversation ? "Send Stems/Presets" : "Add Stems/Presets"} presentation="page" hidePageActions className="pack-editor" closeDisabled={pending} onClose={() => void close()}>
     <form id={formId} className="pack-editor__form form-controls" onSubmit={(event) => void submit(event)}>
       <p className="pack-notice"><strong>Private only.</strong> Save for yourself or send one bundle to a friend or group.</p>
-      <div className="pack-editor__workspace"><div className="pack-editor__main">
+      <div className="pack-editor__workspace media-kind--stems-presets"><div className="pack-editor__main">
       <fieldset className="pack-fields" disabled={pending || Boolean(saved)}>
         <legend className="sr-only">Bundle details</legend>
+        <section className="release-panel" data-review="files">
+          <h2><AudioLines size={19} aria-hidden="true" />Files</h2>
         {files.length === 0 ? (
           <Dropzone tone="audio" accent="stems-presets"
             label="Drop audio stems or preset ZIPs to add them"
@@ -171,7 +174,7 @@ export function StemBundleUpload({ onActivity, buddies, groups, initialRecipient
             onFiles={addFiles}
             showError={false} onIssues={(issues) => setError(issues.map((issue) => issue.message).join(" "))} />
         ) : (<>
-          <ul className="stems-upload__files" aria-label="Selected files">{files.map((file, index) => <li key={index}>
+          <ul className="stems-upload__files" aria-label="Selected files">{files.map((file, index) => <li key={index} data-review={`file-${index}`}>
             <div><FileName name={file.name} /><small>{isZip(file) ? "Preset ZIP" : "Audio stem"} · {packSize(file.size)} · Ready</small></div>
             <Button size="small" variant="tertiary" aria-label={`Remove ${file.name}`} onClick={async () => {
               if (busy.current) return;
@@ -191,12 +194,37 @@ export function StemBundleUpload({ onActivity, buddies, groups, initialRecipient
             onFiles={addFiles}
             showError={false} onIssues={(issues) => setError(issues.map((issue) => issue.message).join(" "))} />
         </>)}
-        <label>Bundle name<input required maxLength={100} value={title} onChange={(event) => setTitle(event.currentTarget.value)} /></label>
-        <DownloadPreference allowed={allowDownloads} onChange={setAllowDownloads} />
+        </section>
+        <section className="release-panel">
+          <h2><Settings2 size={19} aria-hidden="true" />Bundle details</h2>
+        <label>Bundle name<input data-review="title" required maxLength={100} value={title} onChange={(event) => setTitle(event.currentTarget.value)} /></label>
         <label>Usage note (optional)<textarea maxLength={4000} value={note} onChange={(event) => setNote(event.currentTarget.value)} /></label>
+        </section>
       </fieldset>
+      <section className="release-panel" data-review="sharing">
+              <h2><Users size={19} aria-hidden="true" />Sharing</h2>
+        <fieldset className="pack-fields" disabled={pending || Boolean(saved)}><DownloadPreference allowed={allowDownloads} onChange={setAllowDownloads} /></fieldset>
+      <PrivateDeliveryField value={delivery} onChange={setDelivery} buddies={buddies} title={title} disabled={pending || Boolean(saved)}
+        conversation={conversation} bundleGroups={{ options: groups, selected: existingGroup, onSelect: setExistingGroup }} />
+      </section>
       </div>
-      <aside className="pack-editor__aside"><section className="release-summary media-kind--stems-presets" aria-label="Bundle summary">
+      <ReleaseReview kind="stems-presets" formId={formId} title={title} format="Stems/Presets"
+        audience="Private only" fixedAudience={Boolean(conversation)} checkLabel={conversation || existingGroup || delivery.mode !== "none" ? "Before sending" : "Before saving"} busy={pending} error={error}
+        delivery={conversation ? `Send to ${conversation.name}` : existingGroup
+          ? `Send to ${groups.find(group => group.id === existingGroup)?.name ?? "selected group"}`
+          : privateDeliverySummary(delivery)}
+        downloads={allowDownloads ? "Downloads allowed" : "Downloads off"}
+        issues={[
+          !title.trim() && { label: "Name your bundle", target: "title" },
+          !files.length && { label: "Add stems or preset ZIPs", target: "files" },
+          !deliveryValid && { label: "Check the recipients", target: "delivery" },
+        ]}
+        fileInfo={`${packSize(total)} of 500 MB${pending ? " · " + progress + "%" : ""}`}
+        files={files.map((file, index) => ({
+          label: file.name, detail: `${isZip(file) ? "Preset ZIP" : "Audio stem"} · ${packSize(file.size)}`,
+          target: `file-${index}`,
+        }))}>
+        <section className="release-summary media-kind--stems-presets" aria-label="Bundle summary">
         <h2>Bundle summary</h2>
         <dl>
           <div><dt>Downloads</dt><dd>{allowDownloads ? "Allowed" : "Off"}</dd></div>
@@ -204,19 +232,18 @@ export function StemBundleUpload({ onActivity, buddies, groups, initialRecipient
           <div><dt>Files</dt><dd>{files.length ? `${files.length} ${files.length === 1 ? "file" : "files"}` : "No files yet"}</dd></div>
           <div><dt>Total size</dt><dd>{files.length ? `${packSize(total)} of 500 MB` : "-"}</dd></div>
         </dl>
-      </section></aside>
+      </section>
+      </ReleaseReview>
       </div>
-      <PrivateDeliveryField value={delivery} onChange={setDelivery} buddies={buddies} title={title} disabled={pending || Boolean(saved)}
-        conversation={conversation} bundleGroups={{ options: groups, selected: existingGroup, onSelect: setExistingGroup }} />
       {conversation && !deliveryValid && <p role="alert">This conversation is no longer available. Close this upload and choose an available conversation.</p>}
       {pending && !saved && <ProgressBar value={progress} label="Uploading bundle" />}
       {error && <p role="alert">{error}</p>}
-      <div className="pack-actions pack-editor__footer">
-        <Button actionDomain="general" type="submit" loading={pending} disabled={pending || (Boolean(conversation) && !deliveryValid) || (!saved && (!files.length || !title.trim() || !deliveryValid))}>
+      <ModalFooter className="pack-actions pack-editor__footer">
+        <Button actionDomain="general" form={formId} type="submit" loading={pending} disabled={pending || (Boolean(conversation) && !deliveryValid) || (!saved && (!files.length || !title.trim() || !deliveryValid))}>
           {saved ? "Retry sending" : conversation || existingGroup !== null || delivery.mode !== "none" ? "Upload and send" : "Save privately"}
         </Button>
         <Button variant="secondary" disabled={pending} onClick={() => void close()}>{saved ? "Done" : "Cancel"}</Button>
-      </div>
+      </ModalFooter>
     </form>
   </Modal>;
 }

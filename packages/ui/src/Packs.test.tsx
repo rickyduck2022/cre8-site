@@ -5,7 +5,7 @@ import { PackView } from "../../../apps/web/src/components/PackView";
 import { PackWorkspace } from "../../../apps/web/src/components/PackWorkspace";
 import { PackWindows } from "../../../apps/web/src/components/PackWindows";
 import { StemBundleUpload } from "../../../apps/web/src/components/StemBundleUpload";
-import { Workspace } from "@craft/ui";
+import { Modal, Workspace } from "@craft/ui";
 import type { Pack } from "../../../apps/web/src/services/packs";
 
 const mocks = vi.hoisted(() => ({ request: vi.fn(), upload: vi.fn(), duration: vi.fn(), download: vi.fn() }));
@@ -938,4 +938,34 @@ it("edits a preset-only private bundle without changing files or recipients", as
   fireEvent.click(screen.getByLabelText("Allow downloads"));
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(mocks.request).toHaveBeenCalledWith("/api/packs/pack", "PATCH", { title: pack.title, licence: "", allowDownloads: false }));
+});
+
+it("links mobile review to a missing licence without clearing the pack", async () => {
+  const vocal = { ...dub, mediaKind: "vocal" as const };
+  render(<Modal isOpen presentation="page" hidePageActions title="Add Vocal Pack" onClose={vi.fn()}>
+    <PackEditor {...editorProps} dubs={[vocal]} pack={{ ...pack, kind: "vocal", items: [{ dub: vocal }] }} />
+  </Modal>);
+  fireEvent.click(screen.getByRole("button", { name: "Review · 1" }));
+  fireEvent.click(screen.getByRole("button", { name: /Add a usage licence/ }));
+  await waitFor(() => expect(screen.getByLabelText("Usage licence")).toHaveFocus());
+  fireEvent.change(screen.getByLabelText("Usage licence"), { target: { value: "Credit the vocalist" } });
+  expect(screen.getByRole("button", { name: "Review" })).toBeVisible();
+  expect(screen.getByLabelText("Pack title")).toHaveValue(pack.title);
+});
+
+it("retries just the requested failed file in a multi-file queue", async () => {
+  mocks.duration.mockResolvedValue(60);
+  mocks.upload.mockRejectedValueOnce(new Error("First failed")).mockRejectedValueOnce(new Error("Second failed"))
+    .mockResolvedValueOnce({ uploadId: "second-retry" });
+  mocks.request.mockResolvedValue({ pack });
+  render(<PackEditor {...editorProps} />);
+  const files = ["First.wav", "Second.wav"].map(name => new File(["audio"], name, { type: "audio/wav" }));
+  fireEvent.change(screen.getByLabelText("Upload audio files"), { target: { files } });
+  fireEvent.click(screen.getByRole("button", { name: "Upload 2 queued files" }));
+  await screen.findByText(/2 file uploads failed/);
+  fireEvent.click(screen.getByRole("button", { name: "Retry Second.wav" }));
+  await screen.findByText("File uploaded and saved.");
+  expect(mocks.upload).toHaveBeenCalledTimes(3);
+  expect(mocks.upload.mock.calls[2][0]).toBe(files[1]);
+  expect(screen.getByRole("button", { name: "Retry First.wav" })).toBeEnabled();
 });

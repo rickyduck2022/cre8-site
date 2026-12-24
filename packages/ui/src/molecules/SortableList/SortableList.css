@@ -29,6 +29,9 @@
   height: 1px;
   overflow: hidden;
   position: absolute;
+  /* The list can scroll inside a different ancestor than the live region's containing block. */
+  inset-block-start: 0;
+  inset-inline-start: 0;
   white-space: nowrap;
   width: 1px;
 }

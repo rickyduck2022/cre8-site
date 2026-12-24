@@ -464,10 +464,16 @@ it("locks pack close until pack creation finishes without offering type-switch t
   fireEvent.click(screen.getByRole("button", { name: "Add Pack", exact: true }));
   const upload = screen.getByRole("dialog", { name: "Add Dub Pack", exact: true });
   expect(within(upload).queryByRole("group", { name: "Upload type" })).not.toBeInTheDocument();
-  expect(within(upload).getByRole("button", { name: "Leave pack editor" })).toBeDisabled();
+  expect(within(upload).queryByRole("button", { name: "Leave pack editor" })).not.toBeInTheDocument();
+  fireEvent.keyDown(upload, { key: "Escape" });
+  expect(upload).toBeVisible();
   await act(async () => { finish?.({ pack: { ...pack, status: "draft" } }); });
   expect(await within(upload).findByLabelText("Pack title")).toHaveValue(pack.title);
-  expect(within(upload).getByRole("button", { name: "Leave pack editor" })).toBeEnabled();
+  expect(within(upload).queryByRole("button", { name: "Leave pack editor" })).not.toBeInTheDocument();
+  const cancel = within(upload).getByRole("button", { name: "Cancel" });
+  expect(cancel).toBeEnabled();
+  fireEvent.click(cancel);
+  expect(upload).not.toBeInTheDocument();
 });
 
 it.each(["dub", "stems-presets", "vocal"] as const)("groups a received %s pack with its conversation and reuses the group", (kind) => {

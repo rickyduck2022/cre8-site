@@ -219,9 +219,9 @@ unmigrated consumers retain their existing contracts.
 
 ## Browse the vaults
 
-**Dub Vault** contains dubs and Dub Packs. **Stems/Presets Vault** is a separate
-navigation destination (`#samples`; available in More on mobile) containing
-Stems/Presets Packs and their samples. **Vocal Vault** (`#vocals`, also in More)
+**Dub Vault** contains dubs and Dub Packs. **Stems/Presets** menus link to private shares and owned uploads. The legacy
+**Stems/Presets Vault** remains reachable by direct link (`#samples`) for
+existing Stems/Presets Packs and their samples. **Vocal Vault** (`#vocals`, also in More)
 contains vocals and Vocal Packs. All three reuse the same release cards, ordered
 playlists, sorting and search components, with independent distribution filters.
 Navigation counts include files in the matching public feed, not pack cards.
@@ -525,6 +525,9 @@ requires a public pack, so draft and empty packs have no working share
 action; pack cards disable Share for drafts.
 
 ### Reordering tracks on Add/Edit Pack
+
+Reorder announcements stay accessible without adding document scroll below
+the editor. Scrolling to the final track keeps the dashboard sidebars in place.
 
 The playing order list sequences the pack with the design system's
 `SortableList` and `DragHandle` primitives (`@craft/ui`). Only the drag handle
@@ -1127,6 +1130,12 @@ schema migration is required for this optional pack JSON field.
 
 Choose **Dub Pack** or **Vocal Pack** in the upload picker, or use **Add Pack**
 on an owned media page. **Add to pack** remains available on existing files.
+
+On desktop, Release opens beside Social and Music while editing. On mobile,
+choose Review in the header. Select a requirement or file to return to its
+field. Review shows the current file order, audience, download restrictions
+and queue. Retry file processes just the selected failure. Upload queued
+files still processes all outstanding files and skips completed uploads.
 
 The single-page editor combines details, artwork, distribution, licensing,
 file selection, playing order and a live summary. Drag or choose several files

@@ -1,6 +1,6 @@
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useState } from "react";
 import { Disc3, Headphones, ListMusic, Mail, MessageCircle, UserPlus, Users } from "@craft/icons";
-import { ArtistCard, AudioPlayer, Badge, Button, Checkbox, CollectionTabs, CommunityPanel, GroupInvitationCard, InviteCard, Modal, SidebarSection, TrackArtwork, useAsyncSubmission,
+import { useReleaseRail, ArtistCard, AudioPlayer, Badge, Button, Checkbox, CollectionTabs, CommunityPanel, GroupInvitationCard, InviteCard, Modal, SidebarSection, TrackArtwork, useAsyncSubmission,
   type Buddy, type Dub, type DubPack, type GroupInvitation, type MemberProfile } from "@craft/ui";
 import { changeOnlineVisibility, railRequest, type useCommunityRail } from "../hooks/useCommunityRail";
 import "./CommunityRail.css";
@@ -108,11 +108,18 @@ function InviteManager({ ownerId, rail, onClose }: Pick<Props, "ownerId" | "rail
 export function CommunityRail({ variant = "sidebar", ownerId, username, rail, connected, approved, buddies, suggestions, invitations, dubs, packs, playback,
   onRespond, onAdd, onProfile, onMessage, onFriends, onMessenger, onDub, onReplay, onSeekProgress, onPack }: Props) {
   const headingId = useId();
+  const review = useReleaseRail();
+  const reviewing = variant === "sidebar" && !!(review?.kind || review?.collection);
+  const releaseTab = { id: `${headingId}-release`, panelId: `${headingId}-release-panel`, label: review?.kind ? "Release" : review?.collection ?? "Release", kind: review?.kind ?? undefined };
   const circleTabs = [
     { id: `${headingId}-social`, panelId: `${headingId}-social-panel`, label: "Social", icon: <Users /> },
     { id: `${headingId}-music`, panelId: `${headingId}-music-panel`, label: "Music", icon: <ListMusic /> },
   ];
-  const [circleTab, setCircleTab] = useState(circleTabs[0].id);
+  const [selected, setSelected] = useState(circleTabs[0].id);
+  const [reviewTab, setReviewTab] = useState(releaseTab.id);
+  useLayoutEffect(() => { setReviewTab(releaseTab.id); }, [reviewing, releaseTab.id, review?.reveal, review?.collection, review?.kind]);
+  const circleTab = reviewing ? reviewTab : selected;
+  const tabs = reviewing ? [releaseTab, ...circleTabs.map(tab => ({ ...tab, icon: undefined }))] : circleTabs;
   const musicTabs = [
     { id: `${headingId}-recent`, panelId: `${headingId}-recent-panel`, label: "Recently Played" },
     { id: `${headingId}-releases`, panelId: `${headingId}-releases-panel`, label: "Latest Releases" },
@@ -165,14 +172,16 @@ export function CommunityRail({ variant = "sidebar", ownerId, username, rail, co
     />;
   };
   return <div className={`community-rail community-rail--${variant}`}>
-    <CommunityPanel variant={variant} circleName="Your Circle" circleDetail={`${buddies.length} ${buddies.length === 1 ? "friend" : "friends"}`}
-      scrollResetKey={`${circleTab}:${musicTab}`}
+    <CommunityPanel className={reviewing ? "community-panel--review" : undefined} variant={variant} circleName="Your Circle" circleDetail={`${buddies.length} ${buddies.length === 1 ? "friend" : "friends"}`}
+      scrollResetKey={`${circleTab}:${musicTab}:${review?.reveal}`}
       navigation={<>
-        <CollectionTabs className="community-rail__tabs" tabs={circleTabs} selectedId={circleTab} onSelect={setCircleTab} label="Your Circle sections" />
+        <CollectionTabs className="community-rail__tabs" tabs={tabs} selectedId={circleTab} onSelect={reviewing ? setReviewTab : setSelected} label="Your Circle sections" />
         {circleTab === circleTabs[1].id && <CollectionTabs tabs={musicTabs} selectedId={musicTab} onSelect={setMusicTab}
           label="Circle music" variant="pills" className="community-rail__music-tabs" />}
       </>}>
-    {rail.error && <div role="alert"><p>{rail.error}</p><Button variant="secondary" size="small" onClick={() => void rail.refresh()}>Retry</Button></div>}
+    {reviewing && <div id={releaseTab.panelId} role="tabpanel" aria-labelledby={releaseTab.id}
+      ref={review?.setHost} hidden={circleTab !== releaseTab.id} />}
+    {circleTab !== releaseTab.id && rail.error && <div role="alert"><p>{rail.error}</p><Button variant="secondary" size="small" onClick={() => void rail.refresh()}>Retry</Button></div>}
     <div className="community-rail__social" id={circleTabs[0].panelId} role="tabpanel" aria-labelledby={circleTabs[0].id} hidden={circleTab !== circleTabs[0].id}>
     {invitations.length > 0 && <SidebarSection title="Group Invitations" icon={<Mail />} aside={<Badge variant="default">{invitations.length}</Badge>}>
       {invitations.slice(0, 3).map((invite) => <GroupInvitationCard key={invite.id} invite={invite} onRespond={onRespond} compact />)}

@@ -46,3 +46,7 @@ export * from "./SortableList/SortableList";
 export * from "./Dropzone/Dropzone";
 export * from "./Dropzone/dropzoneFiles";
 export * from "./Dropzone/FileName";
+
+export * from "./ReleaseReview/ReleaseReview";
+
+export { UploadPicker } from "./UploadPicker";

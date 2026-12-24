@@ -76,7 +76,8 @@ it("offers My Uploads below the media menus and filters owned files and packs by
   const allUploads = within(nav).getByRole("link", { name: "All Uploads", exact: true });
   expect(allUploads).toHaveAttribute("aria-current", "page");
   expect(allUploads.closest(".navigation__items")).not.toHaveClass("navigation__items--nested");
-  expect(navigationLink("#samples")).toHaveTextContent("Explore vault");
+  expect(navigationLink("#stems-presets")).toHaveTextContent("Shared with you");
+  expect(nav.querySelector('a[href="#samples"]')).toBeNull();
   expect(navigationLink("#my-stems-presets")).toHaveTextContent("My Uploaded Stems/Presets");
   const collection = () => screen.getByRole("region", { name: "All Uploads", exact: true });
   expect(await screen.findByRole("article", { name: "Dub Pack: Night Dubs" })).toBeVisible();
@@ -178,6 +179,8 @@ it("shows every accessible media type in Full Library without treating tracks as
 it("opens owned packs in a normal window and plays the exact pack queue from My Uploads", async () => {
   setup("#all-uploads");
   const community = mocks.community.mock.results.at(-1)!.value;
+  const row = await screen.findByRole("article", { name: "Dub Pack: Night Dubs" });
+  fireEvent.click(within(row).getByRole("button", { name: "More actions for Night Dubs" }));
   const card = await screen.findByRole("article", { name: "Dub Pack: Night Dubs" });
   fireEvent.click(within(card).getByRole("button", { name: "Play pack" }));
   expect(community.activatePackQueue).toHaveBeenCalledWith([dub], pack.id);
@@ -207,7 +210,8 @@ it("offers Vocal Vault, owned vocals, received vocals, uploads and Library witho
   fireEvent.click(addVocal);
   expect(screen.getByRole("dialog", { name: "Add Vocal", exact: true })).toBeVisible();
   expect(screen.queryByRole("combobox", { name: "Media type" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Close Add Vocal", exact: true }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Add Vocal" })).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog", { name: "Add Vocal" })).toBeNull();
   fireEvent.click(navigationLink("#shared-vocals"));
   expect(screen.getByRole("list", { name: "Vocals shared with me" })).toHaveTextContent("Vocal take");
   expect(screen.getByRole("searchbox", { name: "Search vocals, artists, tags, or genres" })).toBeVisible();
@@ -253,9 +257,9 @@ it("separates the two vaults, navigation counts, cards and search domains", () =
   expect(within(feed).queryByText("Break Toolkit")).not.toBeInTheDocument();
   const nav = screen.getByRole("navigation", { name: "Main navigation" });
   expect(navigationLink("#dubs")).toHaveTextContent("1");
-  const sampleLink = navigationLink("#samples");
-  expect(sampleLink).toHaveTextContent("3");
-  fireEvent.click(sampleLink);
+  expect(nav.querySelector('a[href="#samples"]')).toBeNull();
+  cleanup();
+  setup("#samples");
   expect(window.location.hash).toBe("#samples");
   expect(screen.getByRole("heading", { name: "Stems/Presets Vault" })).toBeInTheDocument();
   feed = screen.getByRole("region", { name: "Community uploads" });
@@ -263,11 +267,11 @@ it("separates the two vaults, navigation counts, cards and search domains", () =
   expect(within(feed).getByRole("region", { name: "Audio player: Standalone Sample" })).toHaveClass("media-kind--stems-presets");
   expect(within(feed).queryByText("Night Dubs")).not.toBeInTheDocument();
   expect(within(feed).queryByText("Private Sample")).not.toBeInTheDocument();
-  fireEvent.click(within(screen.getByRole("region", { name: "Search samples" })).getByRole("button", { name: "Filters" }));
+  fireEvent.click(within(screen.getByRole("region", { name: "Search Stems/Presets" })).getByRole("button", { name: "Filters" }));
   expect(screen.getByText("3 releases found")).toBeVisible();
   expect(mocks.search.mock.lastCall?.at(-1)).toBe("stems-presets");
   fireEvent.change(screen.getByRole("searchbox", { name: "Search Stems/Presets, artists, tags, or genres" }), { target: { value: "nonexistent" } });
-  expect(screen.getByText("No samples found")).toBeVisible();
+  expect(screen.getByText("No Stems/Presets found")).toBeVisible();
   expect(mocks.search.mock.lastCall?.[0]).toBe("nonexistent");
 });
 
@@ -279,7 +283,7 @@ it("groups navigation and scopes Your Stems/Presets and Your Dubs to owned media
   expect(dubs).toHaveClass("media-kind--dub");
   expect(samples).toHaveClass("media-kind--stems-presets");
   expect(dubs.closest(".navigation__section")).toHaveTextContent("DubsExplore vault");
-  expect(samples.closest(".navigation__section")).toHaveTextContent("SamplesExplore vault");
+  expect(samples.closest(".navigation__section")).toHaveTextContent("Stems/PresetsShared with you");
   expect(samples).toHaveAttribute("aria-current", "page");
   expect(screen.getByRole("heading", { name: "My Uploaded Stems/Presets" })).toBeVisible();
   let list = screen.getByRole("region", { name: "My Uploaded Stems/Presets", exact: true });
@@ -289,7 +293,7 @@ it("groups navigation and scopes Your Stems/Presets and Your Dubs to owned media
   expect(screen.queryByText("Other Artist Sample", { exact: true })).not.toBeInTheDocument();
   expect(await screen.findByRole("article", { name: "Stems/Presets Bundle: Break Toolkit" })).toBeVisible();
   expect(screen.queryByRole("article", { name: "Dub Pack: Night Dubs" })).not.toBeInTheDocument();
-  fireEvent.change(screen.getByRole("searchbox", { name: "Search your samples" }), { target: { value: "private" } });
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search your Stems/Presets" }), { target: { value: "private" } });
   expect(within(list).queryByText("Break Slice", { exact: true })).not.toBeInTheDocument();
   fireEvent.click(navigationLink("#my-dubs"));
   expect(window.location.hash).toBe("#my-dubs");
@@ -302,28 +306,30 @@ it("groups navigation and scopes Your Stems/Presets and Your Dubs to owned media
   openMore();
   fireEvent.click(navigationLink("#my-stems-presets", screen.getByRole("dialog", { name: "Navigation" })));
   expect(window.location.hash).toBe("#my-stems-presets");
-  expect(screen.getByRole("searchbox", { name: "Search your samples" })).toHaveValue("");
+  expect(screen.getByRole("searchbox", { name: "Search your Stems/Presets" })).toHaveValue("");
 });
 
-it("places discovery in mobile primary navigation and personal vaults in More", () => {
-  setup("#samples");
-  expect(screen.getByRole("heading", { name: "Stems/Presets Vault" })).toBeInTheDocument();
-  const primary = screen.getByRole("navigation", { name: "Main sections" });
-  const samples = within(primary).getByRole("link", { name: /Stems\/Presets Vault/ });
-  expect(samples).toHaveAttribute("href", "#samples");
-  expect(samples).toHaveAttribute("aria-current", "page");
-  expect(samples).toHaveClass("media-kind--stems-presets");
-  expect(within(primary).getByRole("link", { name: /Dub Vault/ })).toHaveClass("media-kind--dub");
-  expect(within(primary).queryByRole("link", { name: /^My .* Vault/ })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "More", exact: true })).not.toHaveAttribute("aria-current");
-  fireEvent.click(within(primary).getByRole("link", { name: /Dub Vault/ }));
+it("groups mobile vaults in media menus and keeps private stems in More", () => {
+  setup("#stems-presets");
+  const primary = within(screen.getByRole("navigation", { name: "Main sections" }));
+  const stems = primary.getByRole("button", { name: "Stems/Presets menu" });
+  expect(stems).toHaveClass("media-kind--stems-presets");
+  expect(stems).toHaveAttribute("aria-current", "page");
+  fireEvent.click(primary.getByRole("button", { name: "Dubs menu" }));
+  fireEvent.click(navigationLink("#dubs", screen.getByRole("dialog", { name: "Dubs" })));
   expect(window.location.hash).toBe("#dubs");
-  fireEvent.click(samples);
-  expect(window.location.hash).toBe("#samples");
+  fireEvent.click(stems);
+  fireEvent.click(navigationLink("#stems-presets", screen.getByRole("dialog", { name: "Stems/Presets" })));
+  expect(window.location.hash).toBe("#stems-presets");
+  expect(primary.getByRole("button", { name: "Dubs menu" })).toHaveClass("media-kind--dub");
+  expect(primary.queryByRole("link", { name: /^My .* Vault/ })).not.toBeInTheDocument();
+  expect(primary.getByRole("button", { name: "More" })).not.toHaveAttribute("aria-current");
   openMore();
   const menu = screen.getByRole("dialog", { name: "Navigation" });
-  expect(navigationLink("#my-stems-presets-vault", menu)).toHaveTextContent("My Stems/Presets Vault");
-  expect(navigationLink("#samples", menu)).toHaveAttribute("aria-current", "page");
+  expect(navigationLink("#my-dub-vault", menu)).toHaveTextContent("My Dub Vault");
+  expect(navigationLink("#my-stems-presets", menu)).toHaveTextContent("My Uploaded Stems/Presets");
+  expect(navigationLink("#stems-presets", menu)).toHaveAttribute("aria-current", "page");
+  expect(menu.querySelector('a[href="#samples"], a[href="#my-stems-presets-vault"]')).toBeNull();
   fireEvent.click(navigationLink("#dubs", menu));
   expect(window.location.hash).toBe("#dubs");
   expect(mocks.search.mock.lastCall?.at(-1)).toBe("dub");
@@ -335,13 +341,13 @@ it("shows only received private samples and keeps search and mobile navigation w
   const dubs = navigationLink("#shared-with-me");
   const samples = navigationLink("#stems-presets");
   expect(dubs).toHaveTextContent("1");
-  expect(samples).toHaveTextContent("Stems/Presets");
+  expect(samples).toHaveTextContent("Shared with you");
   expect(samples).toHaveAttribute("aria-current", "page");
   expect(dubs.closest(".navigation__section")).toHaveTextContent("My Uploaded Dubs");
   expect(samples).toHaveClass("media-kind--stems-presets");
   expect(navigationLink("#dubs")).toHaveClass("media-kind--dub");
-  expect(screen.getByRole("heading", { name: "Stems/Presets", level: 1 })).toBeVisible();
-  expect(screen.getByRole("tab", { name: "Shared With You", selected: true })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Stems/Presets shared with you", level: 1 })).toBeVisible();
+  expect(screen.getByRole("region", { name: "Stems/Presets shared with you" })).toHaveTextContent("Private collaboration");
   const list = screen.getByRole("list", { name: "Stems/Presets shared with me" });
   expect(within(list).queryByText("Break Slice", { exact: true })).not.toBeInTheDocument();
   expect(within(list).getByText("Private Sample", { exact: true })).toBeVisible();

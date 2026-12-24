@@ -40,6 +40,13 @@ function mobileRuleFor(css, selector) {
 }
 
 describe("footer player tab layout", () => {
+  it("keeps reorder announcements from extending the document below the editor viewport", () => {
+    const css = readFileSync(resolve("src", "molecules", "SortableList", "SortableList.css"), "utf8");
+    const announcer = ruleFor(css, ".sortable-list__announcer");
+    expect(announcer.position).toBe("absolute");
+    expect(announcer.getPropertyValue("inset-block-start")).toMatch(/^0(px)?$/);
+  });
+
   it("places volume at the right of the capped wide footer waveform", () => {
     const css = readFileSync(resolve("src", "templates", "CommunityPageTemplates.css"), "utf8");
     const wide = css.split("@container global-player-footer (width > 48rem) {")[1].split(/\r?\n  }/)[0];
